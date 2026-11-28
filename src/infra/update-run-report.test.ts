@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import { expectText } from "../test-utils/text-assertions.js";
+import { createUpdateFailureFact, normalizeUpdateFailureFacts } from "./update-failure-facts.js";
 import { prepareUpdateFailureReport } from "./update-failure-report-prepare.js";
+import {
+  createUpdatePreflightFailure,
+  UPDATE_PREFLIGHT_DETAILS,
+} from "./update-preflight-details.js";
 import type { UpdateRunRecord } from "./update-run-record.js";
 
 function run(patch: Partial<UpdateRunRecord> = {}): UpdateRunRecord {
@@ -112,4 +117,40 @@ it("reports legacy expiry in manual failure reports", async () => {
   expect(text).toContain(
     "A 2026.9.2-era update never progressed past admission; treated as abandoned after 24 h; run `openclaw update` to retry.",
   );
+});
+
+it("keeps the shared-installation cause and next step that path redaction used to drop", async () => {
+  const root = "/home/operator/.npm-global/lib/node_modules/openclaw";
+  const local = `Cannot replace ${root}: another managed Gateway (systemd user unit "openclaw-gateway-rescue.service") is still using this installation. Stop that Gateway through its own service manager or Startup process, then retry the update. Its files and service were left unchanged.`;
+  const env = { HOME: "/home/operator" };
+  // A fact built from the local message keeps nothing after the installation root.
+  expect(
+    createUpdateFailureFact(
+      {
+        check: "runtime-artifact-publication",
+        code: "runtime-artifact-publication",
+        message: local,
+      },
+      env,
+    ).message,
+  ).toBe("Cannot replace [redacted-path]");
+  const facts = normalizeUpdateFailureFacts(
+    createUpdatePreflightFailure(
+      "shared-installation-gateway-running",
+      undefined,
+      "runtime-artifact-publication",
+    ).failureFacts,
+    env,
+  );
+  const detail = UPDATE_PREFLIGHT_DETAILS["shared-installation-gateway-running"];
+  const record = failed({
+    reason: "runtime-artifact-publication",
+    steps: [
+      { step: "activating", status: "failed", startedAtMs: 1, endedAtMs: 301, exitCode: 1, failureFacts: facts },
+    ],
+  });
+  const shared = await failureReport(record);
+  expect(shared.body).toContain(detail);
+  expect(shared.body).not.toContain("operator");
+  expect(shared.body).not.toContain("openclaw-gateway-rescue");
 });
