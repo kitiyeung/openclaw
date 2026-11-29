@@ -97,6 +97,8 @@ export async function inspectUpdateRecoveryBackups(readRun = getUpdateRunAsync) 
             kind: "unreadable" as const,
             directory: item.path,
             error: "directory permissions deny reading it",
+            fault: undefined as UpdateRecoveryCaptureFault | undefined,
+            detail: undefined as string | undefined,
           })),
           ...(await readUpdateRecoveryBackups(readRun, [...byDirectory.keys()])),
         ],
