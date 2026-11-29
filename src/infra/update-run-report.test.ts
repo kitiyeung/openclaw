@@ -146,7 +146,14 @@ it("keeps the shared-installation cause and next step that path redaction used t
   const record = failed({
     reason: "runtime-artifact-publication",
     steps: [
-      { step: "activating", status: "failed", startedAtMs: 1, endedAtMs: 301, exitCode: 1, failureFacts: facts },
+      {
+        step: "activating",
+        status: "failed",
+        startedAtMs: 1,
+        endedAtMs: 301,
+        exitCode: 1,
+        failureFacts: facts,
+      },
     ],
   });
   const shared = await failureReport(record);
