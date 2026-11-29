@@ -31,6 +31,7 @@ function resolveUpdateRecoveryTerminalOutcome(
 function unreadableCapture(
   directory: string,
   error: string,
+  isCapture = true,
   fault?: UpdateRecoveryCaptureFault,
   detail?: string,
 ) {
@@ -53,12 +54,16 @@ function unreadableCapture(
       message: `Update capture at ${directory} could not be verified: ${reason}. This may be temporary; run \`openclaw update status\` again. Retained files are unverified evidence for manual inspection.`,
     };
   }
+  const subject = isCapture ? "Update capture" : "Update capture root";
+  const retained = isCapture
+    ? "Retained files are unverified evidence for manual inspection."
+    : "Captures inside it are retained but cannot be listed.";
   return {
     directory,
     status: "unreadable" as const,
     nextAction:
       "Preserve this capture and current state; inspect with openclaw update status --json before manual recovery.",
-    message: `Update capture at ${directory} is unreadable: ${reason}. Retained files are unverified evidence for manual inspection.`,
+    message: `${subject} at ${directory} is unreadable: ${reason}. ${retained}`,
   };
 }
 
@@ -79,12 +84,24 @@ export async function inspectUpdateRecoveryBackups(readRun = getUpdateRunAsync) 
       if (invalidRoot) {
         throw new Error(`Capture root is aliased or not a directory: ${invalidRoot.path}`);
       }
+      const unreadableRoots = inventory.artifacts.filter(
+        (item) => item.reason === "unreadable-capture-root",
+      );
       const byDirectory = new Map(
         inventory.artifacts.filter((item) => item.captureSource).map((item) => [item.path, item]),
       );
       return {
         captures: byDirectory,
-        evidence: await readUpdateRecoveryBackups(readRun, [...byDirectory.keys()]),
+        evidence: [
+          ...unreadableRoots.map((item) => ({
+            kind: "unreadable" as const,
+            directory: item.path,
+            error: "directory permissions deny reading it",
+            fault: undefined as UpdateRecoveryCaptureFault | undefined,
+            detail: undefined as string | undefined,
+          })),
+          ...(await readUpdateRecoveryBackups(readRun, [...byDirectory.keys()])),
+        ],
       };
     },
     { lazy: true },
@@ -92,7 +109,13 @@ export async function inspectUpdateRecoveryBackups(readRun = getUpdateRunAsync) 
   const classified = await Promise.all(
     evidence.map(async (entry) => {
       if (entry.kind === "unreadable") {
-        return unreadableCapture(entry.directory, entry.error, entry.fault, entry.detail);
+        return unreadableCapture(
+          entry.directory,
+          entry.error,
+          captures.has(entry.directory),
+          entry.fault,
+          entry.detail,
+        );
       }
       const directory = entry.kind === "sealed" ? entry.ref.directory : entry.directory;
       const cleanup = captures.get(directory)!;
