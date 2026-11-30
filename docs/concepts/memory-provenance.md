@@ -280,7 +280,9 @@ one trust record per file with the file hash, origin class, time, and session
 of the latest tracked write. Tracked writes are the agent `write`, `edit`, and
 `apply_patch` tools, dreaming promotion, and `memory forget` rewrites. A tool
 write records `untrusted` when the turn is not an owner turn or when the turn
-is tainted by network-sourced tool results.
+is tainted by network-sourced tool results. Every MCP server's results count as
+network-sourced unless the operator sets `mcp.servers.<name>.resultSource` to
+`"local"` for a server they run and trust.
 
 A record applies only to the exact content it hashed. A Control UI save, a
 shell command, an editor, git, or a sync client changes the file without a
