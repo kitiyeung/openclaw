@@ -492,7 +492,7 @@ type ShortTermRecallRetentionOptions = {
 // Reserving a quarter of the window for recall-evidenced rows keeps that queue
 // safe while guaranteeing the rest of the store keeps turning over for fresh
 // staging admission (openclaw/openclaw#150635).
-export const MAX_PROTECTED_RECALL_ENTRIES = Math.floor(SHORT_TERM_RECALL_MAX_ENTRIES / 4);
+const MAX_PROTECTED_RECALL_ENTRIES = Math.floor(SHORT_TERM_RECALL_MAX_ENTRIES / 4);
 
 // Only an interactive recall records userQueryHashes, and a nightly staging row
 // never carries query provenance, so this is the durable signal the retention
