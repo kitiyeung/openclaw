@@ -3,6 +3,7 @@ import { resolveStateDir } from "../config/paths.js";
 import { withOpenClawStateDatabaseReadSnapshot } from "../state/openclaw-state-db-readonly.js";
 import { formatErrorMessage } from "./errors.js";
 import {
+  type UpdateRecoveryBackupRead,
   type UpdateRecoveryCaptureFault,
   hasUpdateRecoveryForwardResolution,
   readUpdateRecoveryBackups,
@@ -93,12 +94,10 @@ export async function inspectUpdateRecoveryBackups(readRun = getUpdateRunAsync) 
       return {
         captures: byDirectory,
         evidence: [
-          ...unreadableRoots.map((item) => ({
-            kind: "unreadable" as const,
+          ...unreadableRoots.map((item): UpdateRecoveryBackupRead => ({
+            kind: "unreadable",
             directory: item.path,
             error: "directory permissions deny reading it",
-            fault: undefined as UpdateRecoveryCaptureFault | undefined,
-            detail: undefined as string | undefined,
           })),
           ...(await readUpdateRecoveryBackups(readRun, [...byDirectory.keys()])),
         ],
