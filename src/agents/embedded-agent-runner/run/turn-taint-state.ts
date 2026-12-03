@@ -1,7 +1,9 @@
+import { hasNetworkChildResult } from "../../../sessions/session-controller.child-result.js";
+import type { ReplyOperation } from "../../../sessions/session-controller.contracts.js";
 import type { ToolOutcomeObservation } from "../../tool-outcome-observation.js";
 
 /** Sticky current-turn taint shared by retries and runtime-specific tool owners. */
-export function createAgentTurnTaintState(initiallyTainted = false) {
+export function createAgentTurnTaintState(initiallyTainted = false, operation?: ReplyOperation) {
   let tainted = initiallyTainted;
   return {
     observe(observation: ToolOutcomeObservation): void {
@@ -9,6 +11,6 @@ export function createAgentTurnTaintState(initiallyTainted = false) {
         tainted = true;
       }
     },
-    isTainted: () => tainted,
+    isTainted: () => (tainted ||= hasNetworkChildResult(operation)),
   };
 }
