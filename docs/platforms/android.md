@@ -662,6 +662,8 @@ Android can forward device notifications to the Gateway as `node.event` items. T
 | Max Events / Minute         | Per-device rate limit on forwarded notifications. Default 20.                                                                                                                                          |
 | Route Session Key           | Optional. Pins forwarded notification events into a specific session instead of the device's default notification route.                                                                               |
 
+Notifications that arrive without a Route Session Key go to the main session of the agent named by `gateway.nodes.notifications.agentId` in Gateway config, or to the system agent's main session (`agents.defaults.systemAgent`) when that is unset. This lets a Gateway with a dedicated system agent send notifications to another agent without moving its system work.
+
 <Note>
 Notification forwarding requires the Android Notification Listener permission. The app prompts for this during setup.
 </Note>
