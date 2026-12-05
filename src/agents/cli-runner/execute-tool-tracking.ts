@@ -593,7 +593,7 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
   const resolveCliLoopbackTerminalOutcome = (toolCallId: string) => {
     const activeTool = activeCliTools.get(toolCallId);
     if (activeTool?.loopbackAmbiguous) {
-      return { outcome: "unknown" } as const;
+      return { outcome: "unknown" } as Deadline.CliToolTerminalOutcome;
     }
     return activeTool?.loopbackCall?.outcome;
   };
