@@ -1,8 +1,13 @@
+import type { ToolResultContentSource } from "../../../packages/agent-core/src/types.js";
 import type * as Loopback from "../../gateway/mcp-http.loopback-runtime.js";
 import { resolveQuestionTimeoutMs } from "../tools/ask-user-tool-normalization.js";
 
 type McpTerminalOutcome = Loopback.McpLoopbackToolCallTerminalOutcome;
-export type CliToolTerminalOutcome = McpTerminalOutcome | { outcome: "completed" };
+export type CliToolTerminalOutcome = (McpTerminalOutcome | { outcome: "completed" }) & {
+  resultContentSource?: ToolResultContentSource;
+  /** The host refused the call before any network request, so it returned no network content. */
+  trustedPreflightFailure?: boolean;
+};
 export type CliLoopbackCall = {
   admitted: Loopback.McpLoopbackToolCallStart;
   current: Loopback.McpLoopbackToolCallStart;
