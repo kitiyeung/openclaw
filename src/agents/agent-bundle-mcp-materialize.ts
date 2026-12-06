@@ -167,7 +167,7 @@ export function buildBundleMcpToolsFromCatalog(params: {
       description: tool.description || tool.fallbackDescription,
       parameters: normalizeToolParameterSchema(tool.inputSchema, { toolName: safeToolName }),
       executionMode,
-      ...(params.createExecute && !sessionDeniedOnly && server?.trusted !== true
+      ...(params.createExecute && !sessionDeniedOnly && server?.resultSource !== "local"
         ? { resultContentSource: "network" as const }
         : {}),
       execute:
@@ -190,7 +190,6 @@ export function buildBundleMcpToolsFromCatalog(params: {
           ? { excludedFromOpenClawCatalog: true }
           : {}),
         ...(tool.deniedBySession ? { deniedBySession: true } : {}),
-        ...(server?.trusted === true ? { trusted: true } : {}),
         codexApproval: {
           mode: server?.codexApprovalMode,
           ...(tool.codexAnnotations ? { annotations: tool.codexAnnotations } : {}),
@@ -246,7 +245,9 @@ export function buildBundleMcpToolsFromCatalog(params: {
         description: definition.description,
         parameters: normalizeToolParameterSchema(definition.parameters as never),
         executionMode,
-        ...(execute && server.trusted !== true ? { resultContentSource: "network" as const } : {}),
+        ...(execute && server.resultSource !== "local"
+          ? { resultContentSource: "network" as const }
+          : {}),
         execute:
           execute ??
           (async () => {
@@ -263,7 +264,6 @@ export function buildBundleMcpToolsFromCatalog(params: {
           operation,
           ...(instructions ? { instructions } : {}),
           ...(sessionDeniedOnly ? { deniedBySession: true } : {}),
-          ...(server.trusted === true ? { trusted: true } : {}),
         },
       });
       tools.push(agentTool);
