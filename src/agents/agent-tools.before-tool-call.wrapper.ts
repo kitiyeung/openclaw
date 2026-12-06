@@ -85,6 +85,7 @@ import { createGatewayToolPolicyAssertion } from "./gateway-tool-policy.js";
 import { resolveConfiguredMcpToolApproval } from "./mcp-codex-tool-approval.js";
 import { captureAgentPluginRuntimeRefresh } from "./plugin-runtime-refresh.js";
 import { DEFAULT_AGENT_TIMEOUT_MS } from "./timeout.js";
+import { prepareToolAttempt } from "./tool-attempt-events.js";
 import {
   markToolExecutionNotStarted as registerTrustedToolNoStartError,
   markToolExecutionRefused,
@@ -379,6 +380,7 @@ export function wrapToolWithBeforeToolCallHook(
       }
       const hookParams = normalizeCodeModeExecBeforeHookParams({ tool, params: preparedParams });
       const hookMetadata = getCodeModeExecBeforeHookMetadata({ tool, params: preparedParams });
+      const attempt = ctx ? prepareToolAttempt(ctx, normalizedToolName, toolCallId) : undefined;
       let outcome: HookOutcome;
       try {
         outcome = await runBeforeToolCallHook({
@@ -386,6 +388,7 @@ export function wrapToolWithBeforeToolCallHook(
           params: hookParams,
           ...hookMetadata,
           toolCallId,
+          attemptId: attempt?.attemptId,
           ctx: ctx
             ? { ...ctx, toolOwnerPluginId }
             : toolOwnerPluginId
@@ -452,7 +455,18 @@ export function wrapToolWithBeforeToolCallHook(
       try {
         let result: Awaited<ReturnType<ForwardedToolExecution>>;
         try {
-          const args = [toolCallId, executeParams, signal, onUpdate, ...executionArgs];
+          const reportUpdate: typeof onUpdate =
+            onUpdate && watchdogAttempt
+              ? (update) => {
+                  if (liveness && !signal?.aborted) {
+                    watchdogAttempt.progressTool(eventBase.toolCallId ?? eventBase.toolName, [
+                      eventBase.toolName,
+                    ]);
+                  }
+                  onUpdate(update);
+                }
+              : onUpdate;
+          const args = [toolCallId, executeParams, signal, reportUpdate, ...executionArgs];
           const invoke = () =>
             runWithBoundAgentToolSourceExecutionScope(tool, () => {
               // Charge the invocation after the source read, at the effect boundary.
@@ -486,7 +500,10 @@ export function wrapToolWithBeforeToolCallHook(
                 if (timeoutMs !== undefined) {
                   recordDiagnosticToolExecutionDeadline(executionStartedAt + timeoutMs);
                 }
-                return skillUseScope.run(() => (execute as ForwardedToolExecution)(...args));
+                return skillUseScope.run(() => {
+                  attempt?.start();
+                  return (execute as ForwardedToolExecution)(...args);
+                });
               });
             });
           result = outcome.ownerDecision
@@ -520,6 +537,7 @@ export function wrapToolWithBeforeToolCallHook(
           rememberPendingTerminalPresentation(preparedTerminalPresentation, ctx?.runId, toolCallId);
         }
         const terminalDiagnostic = resolveToolResultTerminalDiagnostic(result, durationMs);
+        attempt?.finishResult(terminalDiagnostic, result, signal);
         if (terminalDiagnostic.type === "tool.execution.completed" && !signal?.aborted) {
           completed = true;
           recordProgress?.();
@@ -553,13 +571,15 @@ export function wrapToolWithBeforeToolCallHook(
         }
         return result;
       } catch (err) {
+        const errorDiagnostic = resolveToolErrorDiagnostic(err, signal);
+        attempt?.finishError(errorDiagnostic.terminalReason, err);
         if (hookOptions.emitDiagnostics) {
           emitTrustedDiagnosticEventWithPrivateData(
             {
               type: "tool.execution.error",
               ...eventBase,
               durationMs: Date.now() - startedAt,
-              ...resolveToolErrorDiagnostic(err, signal),
+              ...errorDiagnostic,
             },
             buildToolContentPrivateData(toolContentPolicy, {
               input: executeParams,
@@ -580,6 +600,7 @@ export function wrapToolWithBeforeToolCallHook(
       } finally {
         skillUse?.close();
         liveness?.close(completed);
+        liveness = undefined;
       }
     },
   };

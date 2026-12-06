@@ -384,6 +384,8 @@ export function registerCompletedRequestCustodySpawnCases(options: RequestCustod
             expectDefined(nativeCompletion, "native child completion"),
             signal,
           ).catch(reportNativeFailure);
+          // Native completion can precede its detached requester-settlement wake.
+          await withinTest(options.settleRootWork(true), signal);
           expect(runningCommand.exited).toBe(true);
           expect(
             isPidDefinitelyDead(expectDefined(runningCommand.pid, "completed child command pid")),
@@ -564,9 +566,10 @@ export function registerCompletedRequestCustodySpawnCases(options: RequestCustod
             },
             true,
           );
+          // The consumed request left nothing to stop, as the channel fast path reports.
           expect(stopped).toMatchObject({
             shouldContinue: false,
-            reply: { text: "⚙️ Agent was aborted." },
+            reply: { text: "⚙️ Nothing was running." },
           });
           expect(readSession(original.sessionKey)).toMatchObject({
             abortedLastRun: true,
@@ -594,9 +597,12 @@ export function registerCompletedRequestCustodySpawnCases(options: RequestCustod
           const stopped = requireLastRespondCall(
             await stop(original.ownerConnId, mode === "retained-exact"),
           );
+          // An exact Stop cancels the retained commands and names the run they belong to.
           expect(stopped.slice(0, 2)).toEqual([
             true,
-            { ok: true, aborted: mode === "retained-exact", runIds: [] },
+            mode === "retained-exact"
+              ? { ok: true, aborted: true, runIds: [original.runId] }
+              : { ok: true, aborted: false, runIds: [] },
           ]);
         }
         if (mode !== "consumed-generation-replaced") {

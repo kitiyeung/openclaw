@@ -64,7 +64,7 @@ reply retains the settings it started with. The same behavior applies to account
 `channels.slack.streaming` controls live preview behavior:
 
 - `off`: disable live preview streaming.
-- `partial`: replace preview text with the latest partial output. Set this to restore the pre-2026.8.1 default, before `progress` became the default ([#122552](https://github.com/openclaw/openclaw/pull/122552)).
+- `partial`: replace preview text with the latest partial output. Set this to restore the pre-2026.8.1 default instead of `progress`.
 - `block`: append chunked preview updates.
 - `progress` (default): show structured progress in a reply thread using a native task card when Slack supports it, with a Block Kit session-card fallback. Outside reply threads, leave only the final answer by default.
 - `streaming.progress.toolProgress`: `progress` mode is quiet by default (`false`). Set `true` to add one task row per tool call on the native card, or tool activity, the plan checklist, and tool/file/time totals on the Block Kit card. Finished Block Kit cards retain only file diff totals. `streaming.preview.toolProgress` controls tool previews in `partial` and `block` modes (default: `true`).
@@ -129,6 +129,7 @@ Both surfaces link the session with **Open in OpenClaw**, but only when that lin
 When a turn spawns a visible work session, the finished card instead links to that child with **Open work session**. For multiple visible work sessions, it shows up to five links in acceptance order, using their labels or numbered **Open work session** links; hidden subagents do not replace the conversation link.
 
 - A reply thread must be available for native text streaming and Slack session status to appear. Thread selection still follows `replyToMode`.
+- If someone replies in the thread while a native progress card is visible, the next update or final answer appears in a new message below their reply. This also applies when the original mention was in the channel.
 - Channel, group-chat, and top-level DM roots use draft previews when explicitly selected. Default `progress` turns without a reply thread use only the temporary typing reaction.
 - Top-level Slack DMs stay off-thread by default; Agent View and Assistant View retain their thread-based native progress.
 - Custom outbound username/icon settings keep portable previews enabled. OpenClaw keeps the preview or session card app-authored and delivers the customized final separately. Slack does not allow impersonated messages to be deleted.

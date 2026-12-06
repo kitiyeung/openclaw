@@ -12,6 +12,7 @@ import { prepareCommandOwnerAuthority } from "../../auto-reply/command-owner-fac
 import { formatCommandOwnerHint } from "../../commands/doctor-command-owner.js";
 import { GatewayClientRequestError } from "../../gateway/client.js";
 import { readOperatorToolRunAuthority } from "../../gateway/operator-invocation-authority.js";
+import { ADMIN_SCOPE, READ_SCOPE } from "../../gateway/operator-scopes.js";
 import {
   DEFAULT_UPDATE_TIMEOUT_MS,
   summarizeUpdateRunResponse,
@@ -313,7 +314,16 @@ export function createGatewayTool(options?: {
 
       if (action === "config.get") {
         const path = readToolStringParam(params, "path");
-        const snapshot = await callConfigGateway("config.get", {});
+        const hasExplicitTransport =
+          gatewayOpts.gatewayUrl?.trim() || gatewayOpts.gatewayToken?.trim();
+        // The owner projection applies to the default connection, not a tool-selected transport.
+        // Hosted dispatch still narrows the request to the admitted operator's scopes.
+        const snapshot = await callGatewayTool(
+          "config.get",
+          gatewayOpts,
+          {},
+          { signal, scopes: hasExplicitTransport ? undefined : [READ_SCOPE, ADMIN_SCOPE] },
+        );
         let result = snapshot;
         if (path) {
           const record = asOptionalObjectRecord(snapshot);

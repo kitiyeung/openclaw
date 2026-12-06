@@ -35,6 +35,7 @@ import {
   sessionDeliveryOrigin,
 } from "../../utils/delivery-context.read.js";
 import type { ReplyPayload } from "../reply-payload.js";
+import { readChannelOperatorRefusal } from "../requester-profile.js";
 import type { RuntimeMsgContext as MsgContext } from "../templating.js";
 import { normalizeThinkLevel } from "../thinking.js";
 import { finishCommandTurn } from "./command-turn-completion.js";
@@ -104,6 +105,12 @@ async function resolveReplyFromConfig(
   configOverride: OpenClawConfig | undefined,
   baseline: ReplyDiffBaseline,
 ): Promise<ReplyPayload | ReplyPayload[] | undefined> {
+  const operatorRefusal = readChannelOperatorRefusal(ctx);
+  if (operatorRefusal) {
+    return operatorRefusal.text === undefined
+      ? undefined
+      : { text: operatorRefusal.text, isError: true };
+  }
   let opts = prepareInternalGetReplyOptions(options, ctx);
   const isFastTestEnv = isFastTestRuntimeEnv();
   const preparedReplyDispatchRuntime = configOverride
@@ -656,6 +663,18 @@ async function resolveReplyFromConfig(
       provider = resolvedChannelModelOverride.ref.provider;
       model = resolvedChannelModelOverride.ref.model;
     }
+    // An event turn continues on its producing run's model where only the agent default applied.
+    const producingRunModel = opts?.internalEventExecution?.producingRunModel;
+    if (
+      producingRunModel &&
+      !sessionModelSelectionLocked &&
+      !hasResolvedTurnModelOverride &&
+      !hasEffectiveStoredModelOverride &&
+      !resolvedChannelModelOverride
+    ) {
+      provider = producingRunModel.provider;
+      model = producingRunModel.model;
+    }
 
     const conversation =
       resolvedOpts?.replyConversation ??
@@ -962,4 +981,3 @@ async function resolveReplyFromConfig(
     }
   }
 }
-/* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */

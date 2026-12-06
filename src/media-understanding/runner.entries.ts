@@ -19,6 +19,7 @@ import {
   resolveVideoMaxBase64Bytes,
 } from "../../packages/media-understanding-common/src/video.js";
 import { resolveImageCompressionModelPolicy } from "../agents/image-compression-policy.js";
+import { normalizeBaseUrl } from "../agents/provider-request-config.js";
 import type { RuntimeMsgContext as MsgContext, TemplateContext } from "../auto-reply/templating.js";
 import { applyTemplate } from "../auto-reply/templating.js";
 import { formatCliCommand } from "../cli/command-format.js";
@@ -84,24 +85,28 @@ function resolveProviderQuery(
 ): ProviderQuery | undefined {
   const { providerId, config, entry } = params;
   const query: ProviderQuery = {};
-  for (const [key, value] of Object.entries({
-    ...config?.providerOptions?.[providerId],
-    ...entry.providerOptions?.[providerId],
-  })) {
-    if (value !== undefined) {
-      // Preserve assignment semantics for prototype-named query keys.
-      query[key] = value;
+  const layers = [config?.providerOptions?.[providerId], entry.providerOptions?.[providerId]];
+  for (const options of layers) {
+    if (!options) {
+      continue;
     }
-  }
-  if (providerId === "deepgram") {
-    for (const [input, output] of [
-      ["detectLanguage", "detect_language"],
-      ["smartFormat", "smart_format"],
-    ] as const) {
-      const value = query[input];
+    for (const [key, value] of Object.entries(options)) {
       if (value !== undefined) {
-        query[output] = value;
-        delete query[input];
+        // Preserve assignment semantics for prototype-named query keys.
+        query[key] = value;
+      }
+    }
+    if (providerId === "deepgram") {
+      // Resolve aliases within this layer before applying the next layer's overrides.
+      for (const [input, output] of [
+        ["detectLanguage", "detect_language"],
+        ["smartFormat", "smart_format"],
+      ] as const) {
+        const value = options[input];
+        if (value !== undefined) {
+          query[output] = value;
+          delete query[input];
+        }
       }
     }
   }
@@ -250,7 +255,18 @@ export async function runProviderEntry(params: {
       throw error;
     }
     const provider = getMediaUnderstandingProvider(requestProviderId, params.providerRegistry);
+    const imageBaseUrl = normalizeBaseUrl(params.config?.baseUrl);
+    const baseUrl = normalizeBaseUrl(entry.baseUrl, imageBaseUrl);
     const imageInput = {
+      ...(baseUrl && {
+        requestEndpoint: {
+          baseUrl,
+          headers: {
+            ...(baseUrl === imageBaseUrl ? params.config?.headers : undefined),
+            ...entry.headers,
+          },
+        },
+      }),
       buffer: optimizedMedia.buffer,
       fileName: optimizedMedia.fileName ?? media.fileName,
       mime: optimizedMedia.mime,

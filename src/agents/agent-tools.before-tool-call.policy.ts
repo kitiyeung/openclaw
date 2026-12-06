@@ -38,10 +38,12 @@ import type {
   HookContext,
   HookOutcome,
 } from "./agent-tools.before-tool-call.types.js";
+import { hasMixedCliInput } from "./cli-runner/input-attribution.js";
 import {
   getCodeModeExecBeforeHookMetadataForToolKind,
   reconcileCodeModeExecBeforeHookParams,
 } from "./code-mode-control-tools.js";
+import type { OperationalRunInstanceRef } from "./operational-run-instance.js";
 import { normalizeToolPolicyName } from "./tool-policy.js";
 import { getGatewayToolCallerIdentity } from "./tools/gateway-caller-context.js";
 
@@ -71,18 +73,26 @@ export function hasBeforeToolCallPolicy(): boolean {
   );
 }
 
-export async function runBeforeToolCallHook(args: {
+export function runBeforeToolCallHook(args: {
   toolName: string;
   params: unknown;
   toolKind?: PluginHookToolKind;
   toolInputKind?: PluginHookToolInputKind;
   toolCallId?: string;
+  attemptId?: string;
   ctx?: HookContext;
   signal?: AbortSignal;
   approvalMode?: "request" | "report" | "deny" | "defer";
   /** Operator approval a configured MCP server's approval mode asks after the hooks. */
   configuredMcpApproval?: NonNullable<PluginHookBeforeToolCallResult["requireApproval"]>;
 }): Promise<HookOutcome> {
+  return runBeforeToolCallHookForRun(args);
+}
+
+export async function runBeforeToolCallHookForRun(
+  args: Parameters<typeof runBeforeToolCallHook>[0],
+  nativeRun?: OperationalRunInstanceRef,
+): Promise<HookOutcome> {
   const toolName = normalizeToolPolicyName(args.toolName || "tool");
   const params = args.params;
   // Final owner approval: hooks may still block or rewrite the call first, and a call
@@ -263,6 +273,13 @@ export async function runBeforeToolCallHook(args: {
         : policyAdjustedParams;
       const hookEventParams = isPlainObject(hookParamsValue) ? hookParamsValue : {};
       const callerIdentity = getGatewayToolCallerIdentity();
+      // Native tool calls and the Gateway caller carry the admitted run object.
+      // Its submitted input, not the hook's correlation ID, determines authorship.
+      const run = nativeRun ?? callerIdentity?.operationalRunInstance;
+      if (policyAdjustedToolContext.requester?.senderIsOwner && hasMixedCliInput(run)) {
+        const { senderIsOwner: _opener, ...requester } = policyAdjustedToolContext.requester;
+        policyAdjustedToolContext.requester = requester;
+      }
       const receipt =
         callerIdentity?.executionIdentityToken && callerIdentity.receiptAuthority
           ? {
@@ -280,6 +297,7 @@ export async function runBeforeToolCallHook(args: {
           ...policyAdjustedToolIdentity,
           ...(args.ctx?.runId && { runId: args.ctx.runId }),
           ...(args.toolCallId && { toolCallId: args.toolCallId }),
+          ...(args.attemptId && { attemptId: args.attemptId }),
           ...(policyAdjustedDerivedToolParams.derivedPaths
             ? { derivedPaths: policyAdjustedDerivedToolParams.derivedPaths }
             : {}),
