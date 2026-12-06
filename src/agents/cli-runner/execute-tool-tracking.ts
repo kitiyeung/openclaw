@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from "node:util";
-import { getInternalToolResultContentSource } from "../../../packages/agent-core/src/internal-hooks.js";
 import {
   beginMcpLoopbackToolCallCapture,
   clearMcpLoopbackToolCallCapture,
@@ -42,7 +41,6 @@ import {
   filterToolResultMediaUrls,
 } from "../embedded-agent-tool-media.js";
 import { stripOpenClawMcpToolPrefix } from "../tool-display-call.js";
-import { isTrustedToolExecutionPreflightError } from "../tool-execution-error.js";
 import { readToolResultDetails } from "../tool-result-error.js";
 import { closeCliLiveSession } from "./cli-live-session-registry.js";
 import {
@@ -424,20 +422,10 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
         inFlightPreparedMessagingCalls.delete(call);
       },
       onToolCallResult: (call) => {
-        // A trusted preflight failure (missing secret, invalid input) ran no network request.
-        const trustedPreflightFailure =
-          call.outcome !== "blocked" && isTrustedToolExecutionPreflightError(call.result);
         const terminalOutcome: Deadline.CliToolTerminalOutcome =
           call.outcome === "blocked"
             ? { outcome: call.outcome, deniedReason: call.deniedReason }
-            : {
-                outcome: call.outcome,
-                resultContentSource:
-                  call.result !== null && typeof call.result === "object"
-                    ? getInternalToolResultContentSource(call.result)
-                    : undefined,
-                ...(trustedPreflightFailure ? { trustedPreflightFailure } : {}),
-              };
+            : { outcome: call.outcome };
         const correlated = call.correlationId
           ? cliLoopbackCalls.find((candidate) => candidate.boundToolCallId === call.correlationId)
           : undefined;
@@ -451,7 +439,6 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
           !context.params.isolatedCompletion &&
           !context.params.abortSignal?.aborted &&
           (call.outcome === "completed" || call.outcome === "failed") &&
-          !trustedPreflightFailure &&
           context.resultContentSourceByToolName?.get(toolName) === "network"
         ) {
           getRunTurnTaintOwner(context.params.admittedRunContext?.operationalRunInstance)?.observe({
