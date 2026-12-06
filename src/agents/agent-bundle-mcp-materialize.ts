@@ -167,7 +167,7 @@ export function buildBundleMcpToolsFromCatalog(params: {
       description: tool.description || tool.fallbackDescription,
       parameters: normalizeToolParameterSchema(tool.inputSchema, { toolName: safeToolName }),
       executionMode,
-      ...(params.createExecute && !sessionDeniedOnly && server?.resultSource !== "local"
+      ...(params.createExecute && !sessionDeniedOnly
         ? { resultContentSource: "network" as const }
         : {}),
       execute:
@@ -245,9 +245,7 @@ export function buildBundleMcpToolsFromCatalog(params: {
         description: definition.description,
         parameters: normalizeToolParameterSchema(definition.parameters as never),
         executionMode,
-        ...(execute && server.resultSource !== "local"
-          ? { resultContentSource: "network" as const }
-          : {}),
+        ...(execute ? { resultContentSource: "network" as const } : {}),
         execute:
           execute ??
           (async () => {
