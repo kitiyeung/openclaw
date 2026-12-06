@@ -463,11 +463,7 @@ export async function runBridgeRequest(params: {
         requireCodeModeSwarmEnabled(params.ctx);
         value = await handlers[params.request.method](params);
         // agents.run returns a child's answer directly, outside a nested tool call.
-        if (
-          typeof value === "object" &&
-          value !== null &&
-          getInternalToolResultContentSource(value) === "network"
-        ) {
+        if (getInternalToolResultContentSource(value) === "network") {
           params.runtime.observeNetworkContent(params.parentToolCallId);
         }
         break;
