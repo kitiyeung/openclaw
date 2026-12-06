@@ -1,5 +1,4 @@
 import { asOptionalRecord, isRecord } from "@openclaw/normalization-core/record-coerce";
-import type { ToolResultContentSource } from "../../../packages/agent-core/src/types.js";
 import { stripMixedSilentReplyTokens } from "../../auto-reply/reply/mixed-silent-reply-tokens.js";
 import { isSilentReplyText, SILENT_REPLY_TOKEN } from "../../auto-reply/tokens.js";
 import { projectAgentToolActivity } from "../../infra/agent-activity-events.js";
@@ -52,8 +51,8 @@ function resolveCliToolResultContentSource(
   context: PreparedCliRunContext,
   eventName: string,
   tracked: boolean,
-  loopbackSource: ToolResultContentSource | undefined,
-): ToolResultContentSource | undefined {
+  loopbackSource: ObservedToolResultContentSource | undefined,
+): ObservedToolResultContentSource | undefined {
   const strippedName = stripOpenClawMcpToolPrefix(eventName);
   if (tracked) {
     const prepared = context.resultContentSourceByToolName?.get(strippedName) ?? loopbackSource;

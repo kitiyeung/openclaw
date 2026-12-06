@@ -94,8 +94,7 @@ function wrapLoopbackNetworkTool(
   assertExecutionCurrent: () => void,
 ): AnyAgentTool {
   const execute = tool.execute;
-  // An MCP server the operator marks trusted adds no network taint (carried fix #51).
-  if (!execute || getPluginToolMeta(tool)?.mcp?.trusted === true) {
+  if (!execute) {
     return tool;
   }
   const observeNetworkOutcome = () => {
