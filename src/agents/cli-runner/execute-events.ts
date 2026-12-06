@@ -292,16 +292,12 @@ export function createCliEventHandlers(params: {
       }).catch(() => {});
     }
     const strippedName = stripOpenClawMcpToolPrefix(event.name);
-    // A blocked or cancelled loopback call returned a host refusal, not network content.
-    const resultContentSource =
-      loopbackOutcome?.outcome === "blocked" || loopbackOutcome?.outcome === "cancelled"
-        ? undefined
-        : resolveCliToolResultContentSource(
-            context,
-            event.name,
-            tracked,
-            loopbackOutcome?.resultContentSource,
-          );
+    const resultContentSource = resolveCliToolResultContentSource(
+      context,
+      event.name,
+      tracked,
+      loopbackOutcome?.resultContentSource,
+    );
     if (
       resultContentSource === "network" &&
       !runParams.isolatedCompletion &&
