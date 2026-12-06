@@ -59,7 +59,9 @@ native resume fails, OpenClaw refuses the acknowledgment before creating or savi
 a replacement. Restore the original tools and runtime configuration and retry
 from the original conversation. The review remains pending until Codex accepts
 the continuation; acknowledgment does not bypass the review checks or repair a
-binding that was already replaced by an earlier failed attempt.
+binding that was already replaced by an earlier failed attempt. When the stored
+binding no longer points at the reviewed thread, the acknowledgment fails with
+that cause before any native request; reset the chat or start a new one.
 
 ## Shared output projection
 
@@ -114,7 +116,10 @@ so existing orphan registration and descendant cleanup still apply. Each retaine
 app-server has one transport worker; shared-client idle retirement closes both.
 
 The native session catalog keeps one resident index per Codex home, shared across
-agents, working-directory filters, searches, and pages. Lists normally filter and page
+agents, working-directory filters, searches, and pages. After a config reload,
+discovery can retain an index for the same home and connection without reopening
+its file watchers or re-listing native threads. Requests bound to the old
+configuration cannot use that index. Lists normally filter and page
 bounded display rows in memory. They do not expire or restart native discovery
 on the normal sidebar polling interval. Row publication maintains one sorted view
 of eligible display rows and prepares their case-folded title text. A row change
@@ -798,7 +803,7 @@ same child result after the parent replies.
 - The official `@openclaw/codex` plugin installed. Include `codex` in
   `plugins.allow` if your config uses an allowlist.
 - Managed Codex app-server `0.160.0` or newer. The plugin ships
-  `@openai/codex` `0.172.0` and uses a newer stable `codex` from `PATH` only
+  `@openai/codex` `0.174.0` and uses a newer stable `codex` from `PATH` only
   after it passes a version check and an app-server handshake; see
   [Newer installed Codex](/plugins/codex-harness-reference/app-server-transport#newer-installed-codex).
   Explicit custom, remote, and macOS desktop-owned

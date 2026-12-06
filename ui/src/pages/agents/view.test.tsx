@@ -58,6 +58,7 @@ function renderFiles(
       presentationRetired: createProps().presentationRetired,
       agentId: "alpha",
       listRead: null,
+      listLoading: false,
       agentFileConflict: null,
       canWrite: true,
       agentFilesLoading: false,
@@ -737,7 +738,9 @@ it.each([
     const link = [...container.querySelectorAll("a")].find(
       (entry) => entry.textContent?.trim() === "Edit",
     );
-    expect(link?.getAttribute("href")).toBe("/gateway/automations?job=job%20%2F%3F%26");
+    expect(link?.getAttribute("href")).toBe(
+      "/gateway/automations?job=job%20%2F%3F%26&tab=settings",
+    );
 
     const jobRow = [...container.querySelectorAll(".settings-row")].find(
       (row) => row.querySelector(".settings-row__title")?.textContent?.trim() === job.name,

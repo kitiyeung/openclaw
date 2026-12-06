@@ -14,8 +14,6 @@ export type PluginToolMcpMeta = {
   operation: "tool" | "resources_list" | "resources_read" | "prompts_list" | "prompts_get";
   excludedFromOpenClawCatalog?: true;
   deniedBySession?: true;
-  /** The operator vouches for this server, so its results and metadata do not taint a turn. */
-  trusted?: true;
   /** Server-level instructions advertised by this tool's MCP server, if any. */
   instructions?: string;
   /** Trusted requester OAuth sign-in bootstrap; exempt from per-call MCP approval. */
@@ -85,7 +83,7 @@ export function copyPluginToolMeta(source: AnyAgentTool, target: AnyAgentTool): 
 }
 
 /** Builds a collision-proof key for plugin-owned tool metadata lookups. */
-function buildPluginToolMetadataKey(pluginId: string, toolName: string): string {
+export function buildPluginToolMetadataKey(pluginId: string, toolName: string): string {
   return JSON.stringify([pluginId, toolName]);
 }
 

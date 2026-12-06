@@ -17,6 +17,7 @@ import {
   classifyClaudeCliErrorCode,
   parseClaudeCliJsonlEvent,
   parseClaudeCliJsonlLifecycleEvent,
+  createClaudeCompactionValidator,
 } from "./cli-output.js";
 import {
   normalizeClaudeBackendConfig,
@@ -191,7 +192,6 @@ export function buildAnthropicCliBackend(
   options: {
     ensureDynamicSystemPromptSectionsSupport?: () => Promise<void>;
     supportsDynamicSystemPromptSections?: () => boolean;
-    supportsThinkingDisplay?: () => boolean;
   } = {},
 ): CliBackendPlugin {
   return {
@@ -235,30 +235,13 @@ export function buildAnthropicCliBackend(
       // Live turns send OpenClaw's prompt as Claude Code's replacement system prompt;
       // the resumed compaction process must too, or its prefix misses their cache.
       systemPromptFileArg: "--system-prompt-file",
-      validateOutput: (rawOutput) => {
+      createJsonlValidator: createClaudeCompactionValidator,
+      validateOutput(rawOutput) {
+        const validator = createClaudeCompactionValidator();
         for (const line of rawOutput.split("\n")) {
-          try {
-            const event = JSON.parse(line) as {
-              compact_result?: unknown;
-              type?: unknown;
-              subtype?: unknown;
-            };
-            // Claude Code 2.0.76, 2.1.225, and 2.1.226 emit these terminal
-            // records; system/status with status=compacting is progress only.
-            if (
-              event.compact_result === "success" ||
-              (event.type === "system" && event.subtype === "compact_boundary")
-            ) {
-              return { ok: true };
-            }
-          } catch {
-            // Ignore non-JSON process noise; the positive acknowledgement is authoritative.
-          }
+          validator.observeLine(line);
         }
-        return {
-          ok: false,
-          reason: "Claude CLI did not confirm that native compaction ran.",
-        };
+        return validator.finish();
       },
     },
     // Anthropic routes direct anthropic-messages calls on subscription OAuth
@@ -366,7 +349,6 @@ export function buildAnthropicCliBackend(
     resolveExecutionArgs: (context) =>
       resolveClaudeCliExecutionArgs(context, {
         excludeDynamicSystemPromptSections: options.supportsDynamicSystemPromptSections?.(),
-        thinkingDisplay: options.supportsThinkingDisplay?.(),
       }),
   };
 }

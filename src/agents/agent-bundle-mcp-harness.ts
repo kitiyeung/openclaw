@@ -162,7 +162,6 @@ type MaterializeRequesterScopedMcpToolsForHarnessRunParams = {
   cfg?: OpenClawConfig;
   manifestRegistry?: Pick<PluginManifestRegistry, "plugins">;
   metadata?: PluginMetadataSnapshot;
-  isTurnTainted?: () => boolean;
   toolOverrides?: Pick<SessionToolOverrides, "mcpServers" | "mcpToolsDeny">;
   requesterSenderId?: string | null;
   agentAccountId?: string | null;
@@ -302,7 +301,6 @@ export async function materializeStaticMcpToolsForHarnessRunCore(
           senderIsOwner:
             params.policyContext?.senderIsOwner ?? conversationCapabilityProfile?.sender.isOwner,
           chatType: params.policyContext?.chatType,
-          isTurnTainted: params.isTurnTainted,
           toolOverrides: params.toolOverrides,
           toolDenylist: conversationCapabilityProfile?.policy.explicitToolDenylist,
         }

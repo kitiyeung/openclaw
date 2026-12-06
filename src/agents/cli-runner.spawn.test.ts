@@ -172,7 +172,6 @@ describe("runCliAgent spawn path", () => {
       "bypassPermissions",
       "--strict-mcp-config",
       "--exclude-dynamic-system-prompt-sections",
-      ...["--thinking-display", "summarized"],
       "--mcp-config",
       "/tmp/gateway-mcp.json",
       "--allowedTools",
@@ -255,7 +254,8 @@ describe("runCliAgent spawn path", () => {
     );
     const argv = invokeNode.mock.calls[0]?.[0].argv ?? [];
     expect(argv).not.toContain("--mcp-config");
-    expect(argv.join(" ")).not.toMatch(/--permission-mode|bypass|--thinking-display|summarized/);
+    expect(argv).not.toContain("--permission-mode");
+    expect(argv).not.toContain("bypassPermissions");
     expect(argv).not.toContain("--strict-mcp-config");
     expect(argv).not.toContain("--exclude-dynamic-system-prompt-sections");
     expect(argv).not.toContain("--allowedTools");
@@ -1469,4 +1469,3 @@ describe("runCliAgent spawn path", () => {
     expect(input.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("100000");
   });
 });
-/* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */

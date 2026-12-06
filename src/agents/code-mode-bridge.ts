@@ -24,6 +24,7 @@ import {
 } from "./code-mode-session-store.js";
 import { createCodeModeToolApiFile } from "./code-mode-tool-api.js";
 import { consumeMcpCodeModeGuestResult } from "./mcp-content.js";
+import { isErrorFromAgentRunStop } from "./run-termination.js";
 import type { AgentToolUpdateCallback } from "./runtime/index.js";
 import { formatSkillInstructions } from "./skill-instruction-result.js";
 import { isCollectorSpawnTool } from "./subagents/swarm/swarm-collector-capability.js";
@@ -343,7 +344,6 @@ export async function runBridgeRequest(params: {
                 description: truncateUtf16Safe(entry.description, 512),
                 instructions: entry.mcp?.instructions,
                 instructionsHint: entry.instructionsHint ? CODE_MODE_INSTRUCTIONS_HINT : undefined,
-                trusted: entry.mcp?.trusted === true ? true : undefined,
               };
             });
         break;
@@ -441,11 +441,7 @@ export async function runBridgeRequest(params: {
             return guestResult;
           },
         );
-        if (
-          namespaceId === "mcp" &&
-          pathLocal.at(-1) === "$api" &&
-          !params.namespaceRuntime.isTrustedMcpApiPath(pathLocal)
-        ) {
+        if (namespaceId === "mcp" && pathLocal.at(-1) === "$api") {
           params.runtime.observeNetworkContent(params.parentToolCallId);
         }
         break;
@@ -463,11 +459,7 @@ export async function runBridgeRequest(params: {
         requireCodeModeSwarmEnabled(params.ctx);
         value = await handlers[params.request.method](params);
         // agents.run returns a child's answer directly, outside a nested tool call.
-        if (
-          typeof value === "object" &&
-          value !== null &&
-          getInternalToolResultContentSource(value) === "network"
-        ) {
+        if (getInternalToolResultContentSource(value) === "network") {
           params.runtime.observeNetworkContent(params.parentToolCallId);
         }
         break;
@@ -576,6 +568,7 @@ export async function runBridgeRequest(params: {
           : (getToolContractFailureCode(classified) ??
             (isTrustedToolInputError(classified) ? "invalid_input" : "tool_error"));
     logCodeModeFailure(error, {
+      stoppedByOwner: isErrorFromAgentRunStop(error, params.signal),
       sessionId: params.ctx.sessionId,
       sessionKey: params.ctx.sessionKey,
       runId: params.ctx.runId,

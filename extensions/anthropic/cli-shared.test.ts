@@ -6,7 +6,6 @@ import {
   normalizeClaudeBackendConfig,
   resolveClaudeCliExecutionArgs,
   supportsClaudeDynamicSystemPromptSections,
-  supportsClaudeThinkingDisplay,
 } from "./cli-shared.js";
 
 type ClaudePreparedExecutionWithSecret = {
@@ -151,9 +150,26 @@ describe("Claude CLI adapter equivalence", () => {
       "/compact keep operator decisions",
     );
     expect(manualCompaction?.input).toBe("arg");
-    expect(validate([compactingStatus, compactResult, compactBoundary], "")).toEqual({ ok: true });
     expect(validate([compactResult])).toEqual({ ok: true });
-    expect(validate([compactBoundary])).toEqual({ ok: true });
+    expect(validate([compactingStatus, compactResult, compactBoundary], "")).toEqual({
+      ok: true,
+      resumeCheckpointId: null,
+    });
+    expect(
+      validate([
+        compactResult,
+        { ...compactBoundary, uuid: "boundary" },
+        { type: "user", isSynthetic: true, isReplay: false, uuid: "summary" },
+        { type: "user", isReplay: true, uuid: "command-output" },
+      ]),
+    ).toEqual({ ok: true, resumeCheckpointId: "summary" });
+    expect(
+      validate([
+        { type: "system", subtype: "status", compact_result: "failed" },
+        { type: "result", subtype: "success", result: "Not enough messages to compact." },
+      ]),
+    ).toEqual({ ok: true, compacted: false, reason: "Not enough messages to compact." });
+    expect(validate([compactBoundary])).toEqual({ ok: true, resumeCheckpointId: null });
     expect(validate([compactingStatus, { type: "system", subtype: "local_command" }])).toEqual({
       ok: false,
       reason: "Claude CLI did not confirm that native compaction ran.",
@@ -384,60 +400,6 @@ describe("resolveClaudeCliExecutionArgs", () => {
   });
 });
 
-describe("Claude CLI thinking display", () => {
-  // Claude Code returns adaptive thinking as an empty block unless the launch asks
-  // for summaries, and managed turns run with no setting sources, so the user's
-  // showThinkingSummaries setting never applies. Without the flag, reasoning
-  // visibility has no text to show.
-  const THINKING_DISPLAY = ["--thinking-display", "summarized"];
-  const managedTurn = (adapter: Backend, overrides: Record<string, unknown> = {}) =>
-    adapter.resolveExecutionArgs?.({
-      workspaceDir: "/tmp",
-      provider: "claude-cli",
-      modelId: "claude-opus-5-5",
-      useResume: false,
-      thinkingLevel: "high",
-      executionMode: "agent",
-      toolAvailability: { native: ["Read"], openClaw: ["message"] },
-      baseArgs: adapter.config.args ?? [],
-      ...overrides,
-    }) ?? [];
-  const supported = buildAnthropicCliBackend({ supportsThinkingDisplay: () => true });
-  const hasDisplay = (args: readonly string[], value = "summarized") =>
-    args.some((arg, i) => arg === "--thinking-display" && args[i + 1] === value);
-
-  it("asks Claude Code for thinking summaries on managed agent turns", () => {
-    const args = managedTurn(supported);
-    expect(args).toContain("--setting-sources");
-    expect(hasDisplay(args)).toBe(true);
-    expect(hasDisplay(managedTurn(supported, { useResume: true }))).toBe(true);
-    expect(hasDisplay(managedTurn(supported, { controlOperation: "compact" }))).toBe(true);
-  });
-
-  it("keeps one-shot side questions on their isolated argv", () => {
-    expect(hasDisplay(managedTurn(supported, { executionMode: "side-question" }))).toBe(false);
-  });
-
-  it("keeps an operator's own thinking display choice", () => {
-    const args = managedTurn(supported, {
-      baseArgs: [...(supported.config.args ?? []), "--thinking-display", "omitted"],
-    });
-    expect(args.filter((arg) => arg === "--thinking-display")).toHaveLength(1);
-    expect(hasDisplay(args, "omitted")).toBe(true);
-  });
-
-  it("gates the flag on the installed Claude Code version", () => {
-    expect(supportsClaudeThinkingDisplay("2.1.92 (Claude Code)")).toBe(false);
-    expect(supportsClaudeThinkingDisplay("2.1.94 (Claude Code)")).toBe(true);
-    expect(supportsClaudeThinkingDisplay("2.1.326 (Claude Code)")).toBe(true);
-    expect(supportsClaudeThinkingDisplay("2.1.94-beta.1")).toBe(false);
-    expect(supportsClaudeThinkingDisplay(undefined)).toBe(false);
-    const unsupported = buildAnthropicCliBackend({ supportsThinkingDisplay: () => false });
-    expect(managedTurn(unsupported)).not.toContain(THINKING_DISPLAY[0]);
-    expect(managedTurn(buildAnthropicCliBackend())).not.toContain(THINKING_DISPLAY[0]);
-  });
-});
-
 describe("normalizeClaudeBackendConfig", () => {
   it("normalizes I/O defaults while deferring argument normalization until execution", () => {
     const streamArgs = argv("-p --output-format stream-json --verbose");
@@ -549,7 +511,7 @@ describe("normalizeClaudeBackendConfig", () => {
 
   it.each([
     ["selected-api-key", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"],
-    // Legacy imports stored subscription tokens as api_key profiles (#197169).
+    // Legacy imports stored subscription tokens as api_key profiles.
     ["sk-ant-oat01-synthetic-subscription-token", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"],
   ])("forwards api_key profile %s through %s", async (key, envName) => {
     const prepared = (await prepare(backend, {

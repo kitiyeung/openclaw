@@ -94,8 +94,7 @@ function wrapLoopbackNetworkTool(
   assertExecutionCurrent: () => void,
 ): AnyAgentTool {
   const execute = tool.execute;
-  // An MCP server the operator marks trusted adds no network taint (carried fix #51).
-  if (!execute || getPluginToolMeta(tool)?.mcp?.trusted === true) {
+  if (!execute) {
     return tool;
   }
   const observeNetworkOutcome = () => {
@@ -516,6 +515,7 @@ export async function resolveGatewayScopedTools(
     sandboxSessionRenameOnly,
     conversationReadOrigin: params.conversationReadOrigin,
     inputProvenance: params.inputProvenance,
+    recordedInputProvenance: params.recordedInputProvenance,
     allowGatewaySubagentBinding: params.allowGatewaySubagentBinding,
     skillLibraryAuthoring: params.skillLibraryAuthoring,
     allowMediaInvokeCommands: params.allowMediaInvokeCommands,
