@@ -396,7 +396,6 @@ describe("agents delete command", () => {
         entries: { main: { workspace }, ops: { workspace } },
       },
       talk: { agentId: "ops", provider: "test-provider" },
-      gateway: { nodes: { notifications: { agentId: "ops" } } },
     };
     await state.setup({ cfg });
     const cronIds = await seedCron({ id: "keep", agentId: "ops" });
@@ -407,11 +406,7 @@ describe("agents delete command", () => {
       workspaceRetained: true,
       workspaceRetainedReason: "shared",
       cronCleanupSkipped: true,
-      clearedOwnerRefs: [
-        "agents.defaults.systemAgent.agentId",
-        "talk.agentId",
-        "gateway.nodes.notifications.agentId",
-      ],
+      clearedOwnerRefs: ["agents.defaults.systemAgent.agentId", "talk.agentId"],
     });
     expect(readJson()).not.toHaveProperty("purgeFailed");
     expect(readJson()).not.toHaveProperty("transport");
