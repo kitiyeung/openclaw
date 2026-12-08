@@ -275,11 +275,17 @@ const workerBuildTargets = [
   ],
   ["code-mode-node", "worker/code-mode-node.worker", "src/agents/code-mode-node.worker.ts"],
   [
+    "code-mode-quickjs",
+    "worker/code-mode-quickjs.worker",
+    "extensions/code-mode-quickjs/src/code-mode.worker.ts",
+  ],
+  [
     "file-tool-planning",
     "worker/file-tool-planning.worker",
     "src/worker/worker-deploy-file-tool-planning.ts",
   ],
   ["file-tool-read", "worker/file-tool-read.worker", "src/worker/worker-deploy-file-tool-read.ts"],
+  ["fs-safe-copy", "worker/fs-safe-copy.worker", "src/infra/fs-safe-copy.worker.ts"],
   [
     "gateway-state-owner-heartbeat",
     "worker/gateway-state-owner-heartbeat.worker",
@@ -996,6 +1002,24 @@ assert.equal(process.env.OPENCLAW_FIXTURE_LAZY_LOADED, "yes");
       outDir: root,
       dts: false,
       logLevel: "silent",
+      plugins: [
+        selected?.plugins,
+        {
+          name: "test:retained-doctor-gateway-config-boundary",
+          moduleParsed({ id, importedIds, dynamicallyImportedIds }) {
+            if (id.replaceAll("\\", "/").endsWith("/src/plugin-sdk/gateway-config-runtime.ts")) {
+              // Check before tree-shaking and pruning can hide the runtime edge.
+              const sessionRun = [...importedIds, ...dynamicallyImportedIds].find((dependency) =>
+                dependency.replaceAll("\\", "/").endsWith("/src/gateway/operator-session-run.ts"),
+              );
+              expect(
+                sessionRun,
+                "Gateway config facade must not import session execution",
+              ).toBeUndefined();
+            }
+          },
+        },
+      ],
     });
     try {
       const chunks = new Map(
@@ -1005,6 +1029,10 @@ assert.equal(process.env.OPENCLAW_FIXTURE_LAZY_LOADED, "yes");
             .map((chunk) => [chunk.fileName, chunk] as const),
         ),
       );
+      // The updater counts every emitted chunk, even ones no repair imports.
+      for (const chunk of chunks.values()) {
+        expect(chunk.code, chunk.fileName).not.toContain("src/gateway/operator-session-run.ts");
+      }
       const queue = Object.keys(entries).map((entry) => `${entry}.js`);
       const visited = new Set<string>();
       const dependencies = JSON.parse(fs.readFileSync("package.json", "utf8")).dependencies;
@@ -1064,6 +1092,23 @@ assert.equal(process.env.OPENCLAW_FIXTURE_LAZY_LOADED, "yes");
           ),
         ).toEqual([]);
       }
+      // Static config imports can pass while Rolldown still emits thousands of
+      // unreachable dynamic migration chunks into the installed package.
+      const reachable = new Set(
+        [...chunks.values()].filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName),
+      );
+      for (const name of reachable) {
+        const chunk = chunks.get(name);
+        if (!chunk) {
+          throw new Error("Missing reachable retained config chunk: " + name);
+        }
+        for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
+          if (chunks.has(dependency)) {
+            reachable.add(dependency);
+          }
+        }
+      }
+      expect(chunks.size).toBe(reachable.size);
       const script = `
         import assert from "node:assert/strict";
         import path from "node:path";
@@ -1247,12 +1292,6 @@ console.log("relocated Bash parser works without native grammar package");
       fs.writeFileSync(path.join(installed, "package.json"), JSON.stringify({ type: "module" }));
       fs.renameSync(outDir, path.join(installed, "dist"));
       const require = createRequire(import.meta.url);
-      // Install only the entity decoder the highlighter keeps external.
-      fs.cpSync(
-        fs.realpathSync(path.resolve("node_modules/entities")),
-        path.join(installed, "node_modules/entities"),
-        { recursive: true },
-      );
       expect(fs.readFileSync(path.join(installed, "dist/highlight.js.LICENSE"))).toEqual(
         fs.readFileSync(
           path.join(path.dirname(require.resolve("highlight.js/package.json")), "LICENSE"),

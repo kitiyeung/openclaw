@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import type { StreamFn } from "openclaw/plugin-sdk/agent-core";
 import { buildTimeoutAbortSignal } from "openclaw/plugin-sdk/extension-shared";
+import { shouldUseEnvHttpProxyForUrl } from "openclaw/plugin-sdk/fetch-runtime";
 import type {
   AssistantMessage,
   ModelRequestHeaders,
@@ -31,6 +33,7 @@ import {
   recordSuppressedReasoning,
   sortPromptCacheToolsByName,
 } from "openclaw/plugin-sdk/provider-stream-shared";
+import { isLoopbackHost } from "openclaw/plugin-sdk/ssrf-runtime";
 import {
   isRecord,
   normalizeOptionalString,
@@ -42,7 +45,7 @@ import {
   OLLAMA_CLOUD_PROVIDER_ID,
   OLLAMA_DEFAULT_BASE_URL,
 } from "./defaults.js";
-import { isLocalOllamaBaseUrl } from "./discovery-shared.js";
+import { isLocalOllamaBaseUrl, OLLAMA_PROVIDER_ID } from "./discovery-shared.js";
 import { normalizeOllamaWireModelId } from "./model-id.js";
 import { applyOllamaThinkingFloor } from "./model-reasoning.js";
 import { resolveOllamaBaseUrlForRun, resolveOllamaChatUrl } from "./provider-base-url.js";
@@ -56,8 +59,7 @@ import { openOllamaChatResponse } from "./stream-chat-http.js";
 import {
   type OllamaThinkValue,
   resolveOllamaConfiguredNumCtx,
-  resolveOllamaConfiguredThink,
-  supportsNativeOllamaMax,
+  resolveOllamaThink,
 } from "./stream-compat.js";
 import { OLLAMA_INCOMPLETE_STREAM_ERROR, resolveOllamaStopReason } from "./stream-contract.js";
 import {
@@ -391,6 +393,33 @@ type OllamaStreamOptions = NonNullable<Parameters<StreamFn>[2]> & {
   seed?: number;
 };
 
+function refusedConfiguredSocket(error: unknown, url: string): boolean {
+  const endpoint = URL.parse(url);
+  if (!endpoint || !isLoopbackHost(endpoint.hostname)) {
+    return false;
+  }
+  // Even the same loopback address and port can belong to a configured proxy.
+  if (process.env["OPENCLAW_PROXY_ACTIVE"] === "1" && shouldUseEnvHttpProxyForUrl(url)) {
+    return false;
+  }
+  const host = endpoint.hostname.replace(/^\[|\]$/gu, "");
+  const port = Number(endpoint.port || (endpoint.protocol === "https:" ? 443 : 80));
+  const cause = error instanceof TypeError ? error.cause : error;
+  const sockets = cause instanceof AggregateError ? cause.errors : [cause];
+  return (
+    sockets.length > 0 &&
+    sockets.every(
+      (socket: unknown) =>
+        isRecord(socket) &&
+        socket.code === "ECONNREFUSED" &&
+        socket.syscall === "connect" &&
+        socket.port === port &&
+        typeof socket.address === "string" &&
+        (isIP(host) ? socket.address === host : isLoopbackHost(socket.address)),
+    )
+  );
+}
+
 function createRawOllamaStreamFn(
   providerBaseUrl: string,
   defaultHeaders?: ModelRequestHeaders,
@@ -412,6 +441,7 @@ function createRawOllamaStreamFn(
 
     const run = async () => {
       let suppressedThinkingChars = 0;
+      let finishPartialContent: (() => AssistantMessage["content"]) | undefined;
       try {
         const availableToolNames = buildOllamaToolNameSet(context.tools);
         const toolCallNameOptions: OllamaToolCallNameOptions = availableToolNames
@@ -451,10 +481,7 @@ function createRawOllamaStreamFn(
                 baseUrl,
                 modelId: model.id,
               }) ?? model.params?.format);
-        // Direct completions skip the agent wrapper; configured thinking still wins over off.
-        const think =
-          resolveOllamaConfiguredThink(model, supportsNativeOllamaMax(model, baseUrl)) ??
-          (options?.reasoning === "off" ? false : undefined);
+        const think = resolveOllamaThink(model, baseUrl, options?.reasoning);
         const requestParams = {
           // OpenClaw owns history compaction. Ask local servers to reject overflow
           // instead of silently discarding messages or shifting the context window.
@@ -514,6 +541,7 @@ function createRawOllamaStreamFn(
           )
           .finally(acquisitionDeadline?.cleanup);
         wait.start();
+        let receivedHeaders = false;
         const { response, release, refreshTimeout } = await openOllamaChatResponse({
           request: {
             url: chatUrl,
@@ -521,6 +549,9 @@ function createRawOllamaStreamFn(
             policy: buildOllamaBaseUrlSsrFPolicy(chatUrl),
             ...(options?.signal ? { signal: options.signal } : {}),
             timeoutMs: requestTimeoutMs,
+            onResponse: () => {
+              receivedHeaders = true;
+            },
             auditContext: "ollama-stream.chat",
           },
           body: serializedBody,
@@ -530,6 +561,20 @@ function createRawOllamaStreamFn(
             notifyProviderHttpResponse({ options, response: received, model }),
         }).catch((error: unknown) => {
           localServiceLease?.release();
+          if (
+            !receivedHeaders &&
+            !options?.signal?.aborted &&
+            !localServiceLease &&
+            localModel &&
+            !model.remote &&
+            model.provider === OLLAMA_PROVIDER_ID &&
+            refusedConfiguredSocket(error, chatUrl)
+          ) {
+            throw Object.assign(new Error("connect ECONNREFUSED", { cause: error }), {
+              type: "local_daemon_connection_refused",
+              code: "ECONNREFUSED",
+            });
+          }
           throw error;
         });
 
@@ -616,6 +661,17 @@ function createRawOllamaStreamFn(
               content: accumulatedVisibleContent,
               partial: buildPartial(),
             });
+          };
+
+          let discardPartialContent = false;
+          finishPartialContent = () => {
+            closeThinkingBlock();
+            // A text_end can flush a buffered reply. Never finalize text the guard rejected.
+            if (discardPartialContent) {
+              return [];
+            }
+            closeTextBlock();
+            return buildCurrentContent().filter((part) => part.type !== "toolCall");
           };
 
           const flushVisibleText = (
@@ -729,6 +785,7 @@ function createRawOllamaStreamFn(
               modelId: model.id,
             })
           ) {
+            discardPartialContent = true;
             throw new Error(
               `Ollama returned non-linguistic garbled visible text for ${model.id}; retry or switch models`,
             );
@@ -821,10 +878,11 @@ function createRawOllamaStreamFn(
           }
         }
       } catch (err) {
+        const content = finishPartialContent?.() ?? [];
         const stopReason = options?.signal?.aborted ? "aborted" : "error";
         const output = buildStreamAssistantMessage({
           model,
-          content: [],
+          content,
           stopReason,
           usage: { ...createEmptyTransportUsage(), cacheTelemetry: { state: "unavailable" } },
         });

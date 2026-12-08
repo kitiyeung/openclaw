@@ -13,6 +13,7 @@ import type {
 import type { PluginCommandScheduledTurns } from "../plugins/runtime/types-scheduled-turns.js";
 import { normalizeAcceptedSessionSpawnResult } from "./accepted-session-spawn.js";
 import type { AdmittedRunContext } from "./admitted-run-context.js";
+import { isAgentToolExecutionAvailable } from "./agent-tool-availability.js";
 import { runWithToolExecutionValidation } from "./agent-tools.execution-validation.js";
 import type { AnyAgentTool } from "./agent-tools.types.js";
 import type { NativeSubagentRequestSource } from "./plugin-native-subagent.types.js";
@@ -188,7 +189,7 @@ export function createRequestNativeSubagentRuntime(
             ? await source.prepareCurrentCapabilityProfile(currentConfig)
             : undefined;
         assertCurrent();
-        return createOpenClawCodingToolsInternalAsync(
+        const surface = await createOpenClawCodingToolsInternalAsync(
           {
             ...source.options,
             ...(currentConfig
@@ -202,6 +203,8 @@ export function createRequestNativeSubagentRuntime(
           undefined,
           { assertCurrent },
         );
+        // Every facade reader acts on the tools this turn may call, not on every listed definition.
+        return surface.filter(isAgentToolExecutionAvailable);
       });
     const result = await (currentConfig ? prepare() : (preparedTools ??= prepare()));
     assertCurrent();

@@ -17,7 +17,7 @@ export type SpillOwner = { agentId: string; sessionKey: string };
 // Process-local exact paths only: restart or cap eviction makes old notices unreadable.
 const ownSpillFiles = new Map<string, Set<string>>();
 
-async function recordOwnSpillFile(owner: SpillOwner, filePath: string): Promise<void> {
+export async function recordOwnSpillFile(owner: SpillOwner, filePath: string): Promise<void> {
   const resolved = await realpath(filePath);
   const key = JSON.stringify([owner.agentId, owner.sessionKey]);
   const files = ownSpillFiles.get(key) ?? new Set<string>();
@@ -82,10 +82,10 @@ export async function writePrivateTempFile(
       assertCurrent: () => options.assertCurrent?.(),
     });
   }
-  const { capturePathRemovalGuard, removePathWithinRoot } =
+  const { capturePathRemovalGuardAsync, removePathWithinRoot } =
     await import("../../../infra/fs-safe-remove.js");
   const filePath = createPrivateTempFilePath(prefix);
-  const assertRoot = capturePathRemovalGuard(tmpdir());
+  const assertRoot = await capturePathRemovalGuardAsync(tmpdir());
   if (!assertRoot) {
     throw new Error("Private output directory is unavailable");
   }
@@ -106,7 +106,7 @@ export async function writePrivateTempFile(
     });
   };
   try {
-    assertFile = capturePathRemovalGuard(filePath);
+    assertFile = await capturePathRemovalGuardAsync(filePath);
     if (!assertFile) {
       throw new Error("Private output disappeared during creation");
     }
