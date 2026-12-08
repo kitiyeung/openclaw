@@ -360,6 +360,7 @@ export async function resolveSessionMutationAuthorizationAsync(
   const sessionAccessOnly =
     params.method === "chat.send" ||
     params.method === "sessions.send" ||
+    params.method === "sessions.dispatch" ||
     (params.method === "sessions.goal.update" && requestPreparation.authorizesAgentRun);
   const chatParams =
     params.method === "chat.send" ? asOptionalRecord(params.requestParams) : undefined;
@@ -371,6 +372,7 @@ export async function resolveSessionMutationAuthorizationAsync(
   const stopCommand =
     !params.participationRequired &&
     chatParams?.suppressCommandInterpretation !== true &&
+    chatParams?.widgetPrompt !== true &&
     chatParams?.intent === undefined &&
     chatMessage?.ok === true &&
     isAbortRequestText(chatMessage.message);

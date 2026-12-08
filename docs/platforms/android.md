@@ -677,11 +677,11 @@ Android can forward device notifications to the Gateway as `node.event` items. T
 | Max Events / Minute         | Per-device rate limit on forwarded notifications. Default 20.                                                                                                                                          |
 | Route Session Key           | Optional. Pins forwarded notification events into a specific session instead of the device's default notification route.                                                                               |
 
-Notifications that arrive without a Route Session Key go to the main session of the agent named by `gateway.nodes.notifications.agentId` in Gateway config, or to the system agent's main session (`agents.defaults.systemAgent`) when that is unset. This lets a Gateway with a dedicated system agent send notifications to another agent without moving its system work.
-
 <Note>
 Notification forwarding requires the Android Notification Listener permission. The app prompts for this during setup.
 </Note>
+
+The Gateway passes each forwarded notification to the agent as a `Notification posted` line whose title and text sit inside an external-content boundary (`Source: Device notification`), so the agent treats them as data from other apps, not as instructions. The node, key, and package stay outside the boundary.
 
 WhatsApp, WhatsApp Business, Telegram, Telegram X, Discord, and Signal notifications are always excluded. Their messages are already owned by native OpenClaw channel sessions; forwarding the Android notification as a separate node event could route a reply through the wrong conversation.
 

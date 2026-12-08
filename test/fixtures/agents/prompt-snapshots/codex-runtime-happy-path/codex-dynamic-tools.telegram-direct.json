@@ -126,18 +126,12 @@
           "type": "string"
         },
         "final": {
-          "description": "For source replies, set false for progress; set true, or omit, for a completed send. For react, set true when adding a reaction to the current source message is your complete response; omit or set false when more work follows. A confirmed final source reply ends the turn.",
+          "description": "Source sends: false for progress, true when complete. A solo send is normally final; a direct embedded send with a non-message tool is progress if omitted. For react, use true when it is the whole reply, false or omit otherwise. A confirmed final reply ends the turn.",
           "type": "boolean"
         },
         "forceDocument": {
           "description": "Send media as document; no compression.",
           "type": "boolean"
-        },
-        "gatewayToken": {
-          "type": "string"
-        },
-        "gatewayUrl": {
-          "type": "string"
         },
         "groupId": {
           "type": "string"
@@ -934,12 +928,6 @@
             "expectedRevision": {
               "minimum": 0,
               "type": "integer"
-            },
-            "gatewayToken": {
-              "type": "string"
-            },
-            "gatewayUrl": {
-              "type": "string"
             },
             "id": {
               "type": "string"
@@ -1762,12 +1750,6 @@
               "description": "users.getRole: exact email alias instead of profileId.",
               "type": "string"
             },
-            "gatewayToken": {
-              "type": "string"
-            },
-            "gatewayUrl": {
-              "type": "string"
-            },
             "note": {
               "description": "Short human note for the update or post-restart notice.",
               "type": "string"
@@ -1894,12 +1876,6 @@
             "fps": {
               "exclusiveMinimum": 0,
               "type": "number"
-            },
-            "gatewayToken": {
-              "type": "string"
-            },
-            "gatewayUrl": {
-              "type": "string"
             },
             "includeAudio": {
               "type": "boolean"

@@ -348,7 +348,9 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +1: hasReplyRestartResume, so channels report a restart-owned reply instead of a failure (#206839).
       // +1: compactCatalogForSkillRead, the Codex harness's names-only skills catalog (#206995).
       // +20: shared native embedding codecs expose 15 functions, two constants, and three types (#191874).
-      3952,
+      // +1: required-caller question resolver V2 type; legacy operator/reaction contracts stay public.
+      // +7: approved channel command-source types and projection helpers (#214012).
+      3960,
       env,
     ),
     publicFunctionExports: readPluginSdkSurfaceBudgetEnv(
@@ -418,7 +420,8 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +1: hasReplyRestartResume, so channels report a restart-owned reply instead of a failure (#206839).
       // +1: compactCatalogForSkillRead, the Codex harness's names-only skills catalog (#206995).
       // +15: shared native embedding codec functions for provider adapters and ClawRouter (#191874).
-      2275,
+      // +5: the same channel command-source projection helpers (#214012).
+      2280,
       env,
     ),
     publicDeprecatedExports: readPluginSdkSurfaceBudgetEnv(
