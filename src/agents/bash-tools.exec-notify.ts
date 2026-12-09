@@ -40,6 +40,7 @@ import {
 import {
   appendExecTimeoutRetryGuidance,
   hasExitWake,
+  renderExecDroppedOutputNote,
   renderExecExitLabel,
   renderExecOutputFile,
 } from "./bash-tools.exec-output.js";
@@ -225,7 +226,6 @@ function prepareExecExitWake(
   if (session.exitReason === "manual-cancel" && session.finalizationFailed !== true) {
     return undefined;
   }
-  // The retained tail (last 2,000 chars) lets the woken turn act; the output file has the rest.
   const tail = session.tail;
   const output = tail.trim();
   if (
@@ -239,19 +239,18 @@ function prepareExecExitWake(
   const header = `Exec ${status} (${session.id.slice(0, 8)}, ${renderExecExitLabel(session)}, ${
     formatDurationCompact((session.endedAt ?? Date.now()) - session.startedAt) ?? "0s"
   })`;
-  const file = session.outputFile;
-  const summary = !output
-    ? `${header} with no output.`
-    : session.totalOutputChars <= tail.length
-      ? `${header}:\n${output}`
-      : file
-        ? `${header}, last ${tail.length} of ${session.totalOutputChars} output chars:\n${output}\n${renderExecOutputFile(file)}`
-        : // Sandbox, node and durable commands keep no host output file.
-          `${header}, last ${tail.length} of ${session.totalOutputChars} output chars (${
-            session.totalOutputChars > session.aggregated.length
-              ? `process log keeps the last ${session.aggregated.length}; earlier output was discarded`
-              : "process log has the rest"
-          }):\n${output}`;
+  let summary = output ? `${header}:\n${output}` : `${header} with no output.`;
+  if (output && session.totalOutputChars > tail.length) {
+    const preview = `${header}, last ${tail.length} of ${session.totalOutputChars} output chars`;
+    if (session.outputFile) {
+      summary = `${preview}:\n${output}\n${renderExecOutputFile(session.outputFile)}`;
+    } else {
+      const note = renderExecDroppedOutputNote(session);
+      summary = note
+        ? `${preview}:\n${note}${output}`
+        : `${preview} (process log has the rest):\n${output}`;
+    }
+  }
   return appendExecTimeoutRetryGuidance(summary, session.exitReason);
 }
 
@@ -295,24 +294,23 @@ export async function captureOwedRequesterTarget(
 }
 
 /**
- * The one exec wake: it delivers a stored exec result through session-event admission. A live
- * wake passes the producer's captured target; restart recovery passes none, so admission
- * captures the chat's current target. Its settlement reads the stored row; `retries` stored
- * wakes follow a failed one. Resolves once the last attempt settles, so a caller holding the
- * target's admission keeps it for the retry too.
+ * Deliver a command result through session-event admission. A stored result has at most one
+ * retry from its owed row. Without that row the occurrence itself holds the only notification.
+ * Keep the target's admission until the final attempt settles.
  */
 export function wakeOwedExec(
   owed: Owed,
   options: Omit<SessionEventOptions, "agentId" | "sessionKey" | "source"> = {},
   onWake?: (cancel: () => boolean) => void,
-  retries = 0,
+  storedRetries?: 0 | 1,
 ): Promise<void> {
   const wakeAgain =
-    retries > 0 ? (stored: Owed) => wakeOwedExec(stored, options, onWake, retries - 1) : undefined;
+    storedRetries === 1 ? (stored: Owed) => wakeOwedExec(stored, options, onWake, 0) : undefined;
   let receipt: ReturnType<typeof enqueueSessionEvent>;
   try {
     receipt = enqueueSessionEvent(owed.text, {
       ...options,
+      ...(storedRetries !== undefined ? { execResultStored: true } : {}),
       agentId: owed.to.agentId,
       sessionKey: owed.to.sessionKey,
       source: "exec",
@@ -442,9 +440,11 @@ async function notifyOnExit(
               return;
             }
           }
-          // Admission resolves the chat by key: a deleted chat refuses the wake. The captured
-          // target and request owners carry the requester's authority into the one retry too.
-          // The admission is held until the last attempt settles, so the retry keeps it too.
+          // A live process releases its execution hold at finalization. Keep its requester
+          // across the gap between a failed receipt and the retry from the stored row.
+          const release =
+            admitted?.release ??
+            (stored ? readSessionEventTargetOperatorAuthority(target)?.retain?.() : undefined);
           void wakeOwedExec(
             owed,
             {
@@ -453,8 +453,8 @@ async function notifyOnExit(
               expectedTarget: admitted?.target ?? target,
             },
             (cancel) => recordNotifyOnExitRemoval(session, cancel),
-            stored ? 1 : 0,
-          ).finally(() => admitted?.release());
+            stored ? 1 : undefined,
+          ).finally(() => release?.());
         }),
       );
     } catch (error) {
