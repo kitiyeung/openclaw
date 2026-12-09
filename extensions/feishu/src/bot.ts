@@ -1112,6 +1112,7 @@ export async function handleFeishuMessage(params: {
             requireMention,
             mentionedBot: ctx.mentionedBot,
             contextBinding,
+            parentId: parentPeer?.id,
             threadId: ctx.rootId && isTopicSession ? ctx.rootId : undefined,
           })
         : await resolveFeishuDmIngressAccess({
@@ -1307,6 +1308,7 @@ export async function handleFeishuMessage(params: {
         runtime: runtime as RuntimeEnv,
         chatId: ctx.chatId,
         sendTarget: feishuReplyTarget,
+        sourceTarget: feishuTo,
         replyToMessageId: replyTargetMessageId,
         typingTargetMessageId,
         skipReplyToInMessages: !isGroup && !directThreadReply,
