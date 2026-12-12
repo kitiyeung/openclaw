@@ -37,6 +37,7 @@ import {
   cancelChatDelivery,
   chatSubmitKey,
   clearSubmittedComposerState,
+  type ChatComposerRetention,
   settleChatCommandComposer,
   snapshotChatAttachments,
   submittedCommandScopeIsVisible,
@@ -140,20 +141,19 @@ export async function handleSendChat(
   const submitted = trimHumanMentions(draft.text, draftMentions);
   const userMessage = intent ? draft.text : submitted.text;
   const submittedAtMs = performance.now();
+  const createdAt = performance.timeOrigin + submittedAtMs;
   const submittedSessionKey = host.sessionKey;
   const submittedSessionId = host.currentSessionId;
   const submittedConnectionIsCurrent = captureChatConnectionOwner(host, false);
   const submittedOwnerIsCurrent = captureOutboxPayloadOwner(host);
+  const scopeIsCurrent = () => submittedOwnerIsCurrent() && host.sessionKey === submittedSessionKey;
   let expectedLeafEntryId = resolveDisplayedLeafEntryId(host);
   const submitGuardOptions = {
     attachments: messageOverride == null ? attachmentsToSend : [],
     scope: resolveUiConversationIdentity(host, submittedSessionKey),
-    isCurrent: () =>
-      submittedOwnerIsCurrent() &&
-      submittedConnectionIsCurrent() &&
-      host.sessionKey === submittedSessionKey,
+    isCurrent: () => scopeIsCurrent() && submittedConnectionIsCurrent(),
   };
-  const clearComposer = (retainAttachments: "none" | "annotations" | "all" = "none") =>
+  const clearComposer = (retainAttachments: ChatComposerRetention = "references") =>
     messageOverride == null
       ? clearSubmittedComposerState(
           host,
@@ -165,9 +165,10 @@ export async function handleSendChat(
         )
       : {};
   const hasAttachments = draft.attachments.length > 0;
-  // Selection comments and pasted text travel as message text, so only real files need uploads.
+  // Selection comments and pasted text travel as message text and references as work
+  // context, so only real files need uploads.
   if (
-    draft.attachments.some((item) => !item.selectionAnnotation) &&
+    draft.attachments.some((item) => !item.selectionAnnotation && !item.workContext) &&
     !uploadsEnabled(host.uploadConfig)
   ) {
     setChatError(host, uploadsDisabledMessage());
@@ -250,7 +251,10 @@ export async function handleSendChat(
   // Slash commands may use ordinary files, but annotations belong to the next model prompt.
   // Selection comments are already message text and never upload as files.
   const deliveredAttachments = draft.attachments.filter(
-    (item) => !item.selectionAnnotation && !(rawParsedCommand && item.browserAnnotation),
+    (item) =>
+      !item.selectionAnnotation &&
+      !item.workContext &&
+      !(rawParsedCommand && item.browserAnnotation),
   );
   const rejectOversizedAttachments = () => {
     const error = attachmentBatchRejection(deliveredAttachments, host.hello?.policy);
@@ -447,7 +451,7 @@ export async function handleSendChat(
           recordNonTranscriptInputHistory(host, userMessage);
           if (parsed.command.key !== "export-session") {
             recoveryComposer = clearComposer(
-              forksConversation ? "all" : isRunCommand ? "annotations" : "none",
+              forksConversation ? "all" : isRunCommand ? "annotations" : "references",
             );
           }
         }
@@ -498,12 +502,17 @@ export async function handleSendChat(
   const quotedMessage =
     replyTarget && !replyToId && !intent ? prependReplyQuote(message, replyTarget) : message;
   const acceptsAmbientContext = acceptsChatAmbientContext(userMessage, quotedMessage, intent);
+  const attachedContext = draft.attachments.find((item) => item.workContext)?.workContext;
   const context = acceptsAmbientContext
     ? isInlineEditSubmission
       ? inlineEdit.source.workContext
-      : host.getWorkContext?.()
+      : attachedContext
+        ? { ...host.getWorkContext?.(), ...attachedContext }
+        : host.getWorkContext?.()
     : undefined;
   const workContext = context ? captureChatWorkContext(context) : undefined;
+  // An attached plugin reference stays for the next message unless this one carries it.
+  const keepsReference = !(workContext && attachedContext);
   const appContext = acceptsAmbientContext
     ? isInlineEditSubmission
       ? inlineEdit.source.appContext
@@ -527,6 +536,9 @@ export async function handleSendChat(
     attachmentsToSend,
     effectiveMentions,
   );
+  const connectionBound = Boolean(rawParsedCommand || intent || isInlineEditSubmission);
+  const submissionIsCurrent = () =>
+    scopeIsCurrent() && (!connectionBound || submittedConnectionIsCurrent());
   let accepted = false;
   const submitMessage = async (guard: ChatSubmitGuard) => {
     if (host.chatLoading && (intent || rawParsedCommand || isInlineEditSubmission)) {
@@ -541,8 +553,7 @@ export async function handleSendChat(
     }
     const submittedAgentId = scopedAgentIdForSession(host, submittedSessionKey);
     const submissionOwnerIsCurrent = () =>
-      submitGuardOptions.isCurrent() &&
-      visibleSessionMatches(host, submittedSessionKey, submittedAgentId);
+      submissionIsCurrent() && visibleSessionMatches(host, submittedSessionKey, submittedAgentId);
     if (!visibleSessionMatches(host, submittedSessionKey, submittedAgentId)) {
       setChatError(host, t("mcpServers.sessionUnavailable"));
       return;
@@ -600,9 +611,9 @@ export async function handleSendChat(
       ...(queuedText.mentions ? { mentions: queuedText.mentions } : {}),
       ...(workContext ? { workContext } : {}),
       ...(appContext ? { appContext } : {}),
-      createdAt: Date.now(),
+      createdAt,
       ...(opts?.widgetPrompt ? { widgetPrompt: true } : {}),
-      ...(resumedEdit?.orderKey !== undefined ? { orderKey: resumedEdit.orderKey } : {}),
+      orderKey: resumedEdit?.orderKey ?? (deliveredAttachments.length ? createdAt : undefined),
       attachments: deliveredAttachments.length ? deliveredAttachments : undefined,
       refreshSessions: Boolean(intent) || isChatResetCommand(message),
       sendAttempts: 0,
@@ -646,12 +657,13 @@ export async function handleSendChat(
         }
         return;
       }
-      // Retain a picker captured before storage, including its rejected result;
-      // delivery follows the latest picker tail before issuing the request.
+      // Retain the picker captured before storage; delivery follows the latest picker tail.
       pendingSettings ??= getPendingChatPickerPatch(host, submittedSessionKey);
       queued.sendState = pendingSettings ? "waiting-model" : reconnectSafeQueuedSendState(host);
     }
-    const cleared = clearComposer(rawParsedCommand ? "annotations" : "none");
+    const cleared = clearComposer(
+      rawParsedCommand ? "annotations" : keepsReference ? "references" : "none",
+    );
     if (messageOverride == null) {
       recordNonTranscriptInputHistory(host, userMessage);
     }
@@ -677,7 +689,8 @@ export async function handleSendChat(
       if (messageOverride == null && !rawParsedCommand && !intent && submissionOwnerIsCurrent()) {
         // Pending admissions retain their files until their own composer snapshot can settle.
         const attachments = host.chatAttachments.filter(
-          (attachment) => !guard.canRetireAttachment(attachment),
+          (attachment) =>
+            (keepsReference && attachment.workContext) || !guard.canRetireAttachment(attachment),
         );
         if (attachments.length !== host.chatAttachments.length) {
           host.chatAttachments = attachments;
@@ -713,7 +726,7 @@ export async function handleSendChat(
       queued,
       {
         yieldToInput: admittedDurably && Boolean(submissionAction),
-        isCurrent: submissionOwnerIsCurrent,
+        isCurrent: () => submissionOwnerIsCurrent() && submittedConnectionIsCurrent(),
         allowActiveRunSend,
         pendingSettings,
       },
@@ -738,6 +751,7 @@ export async function handleSendChat(
     submitKey,
     {
       ...submitGuardOptions,
+      isCurrent: submissionIsCurrent,
       action: submissionAction,
     },
     submitMessage,

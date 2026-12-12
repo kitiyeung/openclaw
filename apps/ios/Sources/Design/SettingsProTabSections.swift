@@ -12,7 +12,7 @@ extension SettingsProTab {
                 List {
                     switch route {
                     case .deviceSettings, .voiceAndTalk, .liveActivities, .permissions, .accessories,
-                         .chatPreferences, .storage, .sidebarPages, .skills, .plugins, .advanced:
+                         .chatPreferences, .coding, .storage, .sidebarPages, .skills, .plugins, .advanced:
                         EmptyView()
                     case .gateway:
                         self.gatewayDestination
@@ -510,7 +510,8 @@ extension SettingsProTab {
                 }
             } else {
                 Button {
-                    self.openGatewayQRScanner()
+                    self.showPairingCode()
+                    self.showGatewayPairing = true
                 } label: {
                     Text(limited ? "Upgrade access" : "Add Gateway")
                         .font(SettingsType.label)

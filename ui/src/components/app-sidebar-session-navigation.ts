@@ -174,7 +174,10 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
   private readonly homeMemos = new Map<string, SidebarProjectionMemo<SidebarHomeSession>>();
   readonly sessionOwnerFilter = new SessionOwnerFilter(
     () => this.context.gateway,
-    () => this.invalidate(),
+    () => {
+      this.pinnedSessions.synchronize(true);
+      this.invalidate();
+    },
   );
   readonly sessionData = new SessionDataOwner(this, () => this.invalidate());
 
@@ -217,7 +220,7 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
   }
 
   effectiveSessionsGrouping(): SidebarSessionsGrouping {
-    return this.sessionsGrouping;
+    return this.sidebarAgentsMode === "roster" ? "none" : this.sessionsGrouping;
   }
 
   setSessionSortMode(mode: SidebarSessionSortMode) {

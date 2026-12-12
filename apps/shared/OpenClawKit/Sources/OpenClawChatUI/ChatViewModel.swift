@@ -11,7 +11,10 @@ let chatUILogger = Logger(subsystem: "ai.openclaw", category: "OpenClawChatUI")
 @Observable
 public final class OpenClawChatViewModel {
     public internal(set) var messages: [OpenClawChatMessage] = [] {
-        didSet { self.sourcePreviewState.update(self.messages) }
+        didSet {
+            self.olderHistorySourceCounts = nil
+            self.sourcePreviewState.update(self.messages)
+        }
     }
 
     #if os(iOS)
@@ -67,7 +70,7 @@ public final class OpenClawChatViewModel {
     var modelSelectionPolicy: OpenClawChatModelSelectionPolicy?
     var modelCatalogInvalidated = false
     var hasReceivedModelCatalog = false
-    public internal(set) var modelCatalogMessage: String?
+    var modelCatalogIssue: ChatModelCatalogIssue?
     /// The last effort, speed or model change that could not be saved, for the app's toast.
     public internal(set) var settingsChangeFailure: ChatSettingsChangeFailure?
     var modelCatalogCacheScopeOverride: String?
@@ -224,7 +227,11 @@ public final class OpenClawChatViewModel {
     var localSendRevision: UInt64 = 0
     // Capped or filtered rosters can omit the active row. Reset this projection with session-owned state.
     var retainedActiveSession: OpenClawChatSessionEntry?
-    var legacySessions: [OpenClawChatSessionEntry] = []
+    var legacySessions: [OpenClawChatSessionEntry] = [] {
+        didSet { self.sessionRosterIndex = nil }
+    }
+
+    @ObservationIgnored var sessionRosterIndex: ChatSessionRosterIndex?
     var rosterClock = OpenClawChatSessionSnooze.RosterClock()
 
     public internal(set) var sidebarData: OpenClawChatSessionSidebarData?
@@ -296,6 +303,8 @@ public final class OpenClawChatViewModel {
 
     let haptics: OpenClawChatHaptics
     let transcriptCache: (any OpenClawChatTranscriptCache)?
+    @ObservationIgnored
+    var transcriptCacheReadTask: Task<Void, Never>?
     let outbox: (any OpenClawChatCommandOutbox)?
     /// The client-state store owns drafts when it is also the outbox.
     let composerDraftStore: OpenClawChatSQLiteTranscriptCache?
@@ -406,6 +415,7 @@ public final class OpenClawChatViewModel {
     var runMessageScopesByRunID: [String: RunMessageScope] = [:]
     var provisionalFinalMessagesByID: [UUID: ProvisionalFinalMessage] = [:]
     var sessionGeneration: UInt64 = 0
+    @ObservationIgnored private var branchRecoverySource: SessionSnapshot?
     private var bootstrapGeneration: UInt64 = 0
     // A newer same-session history request only invalidates older responses after it applies.
     // Failed later refreshes must not drop the last successful pending-run history payload.
@@ -572,8 +582,12 @@ public final class OpenClawChatViewModel {
     var olderHistoryLoadFailed = false
     /// Rows prepended from older pages. A newest-page refresh does not contain them, so it keeps them.
     @ObservationIgnored var olderHistoryMessageIDs: Set<UUID> = []
+    /// Source identities of the loaded rows, seeded only when paging needs them.
+    @ObservationIgnored var olderHistorySourceCounts: [String: Int]?
     @ObservationIgnored var olderHistoryLoad: (id: UInt64, cursor: String, task: Task<Bool, Never>)?
     @ObservationIgnored var lastOlderHistoryLoadID: UInt64 = 0
+    /// False while the reader owns the scroll; an older page waits to publish until it is true.
+    @ObservationIgnored var olderHistoryCanPublish: (@MainActor () -> Bool)?
     /// Runs synchronously just before older rows are published, so a view can record its reading position.
     @ObservationIgnored var olderHistoryWillPrepend: (@MainActor () -> Void)?
     @ObservationIgnored
@@ -724,6 +738,7 @@ public final class OpenClawChatViewModel {
         self.eventTask?.cancel()
         self.bootstrapTask?.cancel()
         self.bootstrapOutboxBranchStateCapture?.task.cancel()
+        self.cancelTranscriptCacheRead()
         self.swarmRefreshTask?.cancel()
         self.outboxRetryTask?.cancel()
         self.outboxChangesTask?.cancel()
@@ -915,6 +930,13 @@ extension OpenClawChatViewModel {
             (!contractSensitive || self.sessionRoutingContract == snapshot.sessionRoutingContract)
     }
 
+    func didRecoverBranch(from previous: SessionSnapshot) -> Bool {
+        guard self.branchRecoverySource == previous else { return false }
+        var expected = previous
+        expected.generation &+= 1
+        return self.currentSessionSnapshot() == expected && self.isCurrentSession(expected)
+    }
+
     func reconcileSessionBranchChange(
         _ activity: SessionBranchSwitchActivity,
         confirmedLeafEntryID: String? = nil,
@@ -949,6 +971,9 @@ extension OpenClawChatViewModel {
         guard stateApplied else {
             // After the server-side branch changes, never keep partially consistent local state.
             // Either install the new state completely or reload the session from scratch.
+            if confirmedLeafEntryID != nil || confirmFromBranchRefresh {
+                self.branchRecoverySource = self.currentSessionSnapshot()
+            }
             self.advanceSessionGeneration()
             self.clearSessionOwnedState()
             self.startBootstrap(paintCachedTranscript: false)
@@ -978,6 +1003,7 @@ extension OpenClawChatViewModel {
         self.unreadPatchGuard.activate(key: self.sessionMutationIdentity(for: sessionKey))
         self.bootstrapGeneration &+= 1
         self.bootstrapTask?.cancel()
+        self.cancelTranscriptCacheRead()
         self.cancelHistoryInvalidationRefresh()
         self.isLoading = true
         self.errorText = nil
@@ -1041,7 +1067,7 @@ extension OpenClawChatViewModel {
             preservingHeldHistory: context.preservingHeldHistory)
         guard self.isCurrentBootstrap(context) else { return }
         guard history.applied else {
-            if let errorDescription = history.errorDescription { self.reportChatLoadFailure(errorDescription) }
+            if let error = history.error { self.reportChatLoadFailure(error) }
             return
         }
         _ = await branchRefresh
@@ -1327,7 +1353,7 @@ extension OpenClawChatViewModel {
         self.modelAvailabilityIsSessionScoped = false
         self.invalidateModelChoices()
         self.modelSelectionPolicy = nil
-        self.modelCatalogMessage = nil
+        self.modelCatalogIssue = nil
         self.narration = ChatNarration()
         replaceMessages(retained)
         self.isShowingCachedTranscript = !retained.isEmpty

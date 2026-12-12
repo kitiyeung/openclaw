@@ -98,6 +98,8 @@ struct OpenClawChatComposer: View {
     @Environment(ChatTranscriptRoom.self) private var transcriptRoom: ChatTranscriptRoom?
     @State private var slashHighlightIndex = 0
     @State var dictationTask: Task<Void, Never>?
+    /// Send was tapped while dictating: it goes once the final words are in the field.
+    @State var sendsAfterDictation = false
     /// Set on the tap that sends a message expecting a reply; see `ChatComposerPrimaryButton.swift`.
     @State var primaryReplyMark: UUID?
     @State private var signInContext: OpenClawChatModelSignInContext?
@@ -126,6 +128,7 @@ struct OpenClawChatComposer: View {
     /// The draft had the keyboard when the "+" sheet opened; it gets it back once the sheet, or the picker
     /// it opened, closes.
     @State var addSheetReturnsFocus = false
+    @State private var addSheetBranchFocusOwner: OpenClawChatComposerPresentationOwner?
     @State var pickedAttachmentFocusIDs: Set<UUID> = []
     /// Text or an attachment tile keeps the composer open when the keyboard goes down; only an empty
     /// composer closes to one row.
@@ -213,7 +216,7 @@ struct OpenClawChatComposer: View {
         // Presented from here, not from the shield: the shield leaves the hierarchy while capabilities reload.
             .chatComposerPermissionsSheet(isPresented: self.$showsPermissionsSheet, viewModel: self.viewModel)
         .modifier(ChatNewDraftFocus(composer: self))
-        .sheet(isPresented: self.$showsAddSheet, onDismiss: self.addSheetDidDismiss) {
+        .sheet(isPresented: self.$showsAddSheet, onDismiss: self.addSheetDidDismissRestoringBranchFocus) {
             ChatComposerAddSheet(
                 viewModel: self.viewModel,
                 isAttachmentInputEnabled: self.isAttachmentInputEnabled,
@@ -223,7 +226,8 @@ struct OpenClawChatComposer: View {
                         assets,
                         owner: OpenClawChatAttachmentCaptureOwner(viewModel: self.viewModel))
                 },
-                onClose: self.closeAddSheet)
+                onClose: self.closeAddSheet,
+                onBranchSwitch: self.closeAddSheetForBranchSwitch)
                 .id(self.viewModel.composerCapabilityOwnerID)
         }
         // A picker counts as gone once it starts to leave, so the keyboard is asked for then, not after its tile
@@ -388,6 +392,11 @@ struct OpenClawChatComposer: View {
                 self.viewModel.loadSlashCommandsIfNeeded()
             }
             .onChange(of: self.presentationOwner) { _, _ in
+                #if os(iOS)
+                if let owner = self.addSheetBranchFocusOwner, !self.canRestoreBranchFocus(for: owner) {
+                    self.addSheetBranchFocusOwner = nil
+                }
+                #endif
                 ChatDictationActions.cancel(task: self.$dictationTask, control: self.dictationControl)
                 #if !os(macOS)
                 self.dismissAttachmentCapture()
@@ -398,6 +407,9 @@ struct OpenClawChatComposer: View {
                 self.stageCompletedVoiceNoteIfNeeded()
             }
             .onDisappear {
+                #if os(iOS)
+                self.addSheetBranchFocusOwner = nil
+                #endif
                 ChatDictationActions.cancel(task: self.$dictationTask, control: self.dictationControl)
                 #if !os(macOS)
                 self.dismissAttachmentCapture()
@@ -450,6 +462,8 @@ struct OpenClawChatComposer: View {
         }
         #endif
 
+        // The phone composer's footer becomes the dictation controls (ChatDictationFooter).
+        #if !os(iOS)
         if let dictationControl, dictationTask != nil || dictationControl.isActive {
             ChatDictationActivityRow(
                 control: dictationControl,
@@ -457,6 +471,7 @@ struct OpenClawChatComposer: View {
                     ChatDictationActions.cancel(task: self.$dictationTask, control: dictationControl)
                 })
         }
+        #endif
 
         if self.composerChrome == .clean {
             composerCapabilityNoticeRow
@@ -768,15 +783,22 @@ struct OpenClawChatComposer: View {
     @ViewBuilder
     private var cleanEditor: some View {
         #if os(iOS)
-        self.cleanPhoneEditor(expanded: self.isFocused || self.hasComposerContent)
-            .background {
-                // Read the draft in its own section so typing does not re-evaluate the whole composer.
-                ChatComposerSection {
-                    Color.clear.onChange(
-                        of: self.viewModel.hasDraftToSend || !self.viewModel.composerPreparingAttachments.isEmpty,
-                        initial: true) { self.hasComposerContent = $1 }
+        self.cleanPhoneEditor(expanded: self.isFocused || self.hasComposerContent || self.isDictatingInComposer)
+            // One tap as dictation starts and one as it ends; nothing while the microphone listens.
+                .sensoryFeedback(trigger: self.isDictatingInComposer) { _, dictating in dictating ? .start : .stop }
+                .onChange(of: self.dictationTask == nil) { _, ended in
+                    guard ended, self.sendsAfterDictation else { return }
+                    self.sendsAfterDictation = false
+                    self.sendDraftAfterDictation()
                 }
-            }
+                .background {
+                    // Read the draft in its own section so typing does not re-evaluate the whole composer.
+                    ChatComposerSection {
+                        Color.clear.onChange(
+                            of: self.viewModel.hasDraftToSend || !self.viewModel.composerPreparingAttachments.isEmpty,
+                            initial: true) { self.hasComposerContent = $1 }
+                    }
+                }
         #elseif os(macOS)
         if self.isDesktopLayout {
             self.desktopEditor
@@ -832,7 +854,19 @@ struct OpenClawChatComposer: View {
 
     private var editorOverlayContent: some View {
         ZStack(alignment: editorOverlayAlignment) {
-            #if !os(macOS)
+            #if os(iOS)
+            if self.viewModel.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               self.dictationProvisionalText.isEmpty
+            {
+                // Listening with nothing heard yet: the field says so where the words will appear.
+                let listening = self.isDictatingInComposer && self.dictationControl?.phase == .listening
+                ChatComposerPlaceholder(
+                    text: listening ? String(localized: "Listening…") : self.placeholderText,
+                    compactText: listening ? String(localized: "Listening…") : self.compactMessagePlaceholder)
+                    .padding(.horizontal, self.cleanFieldTextInset)
+                    .padding(.vertical, self.composerChrome == .clean ? 0 : 4)
+            }
+            #elseif !os(macOS)
             if self.viewModel.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ChatComposerPlaceholder(text: self.placeholderText, compactText: self.compactMessagePlaceholder)
                     .padding(.horizontal, self.cleanFieldTextInset)
@@ -873,6 +907,7 @@ struct OpenClawChatComposer: View {
             #elseif os(iOS)
             ChatComposerTextViewIOS(
                 text: self.inputText,
+                provisionalText: self.dictationProvisionalText,
                 focusRequested: self.isFocused,
                 isEnabled: self.isComposerEnabled,
                 // Clean: as tall as its lines, so it centers like the placeholder; the editor frame sets the target.
@@ -1337,6 +1372,7 @@ extension OpenClawChatComposer {
     #if os(iOS)
     /// The "+" sheet opens with the keyboard down, and over any open panel.
     func openAddSheet() {
+        self.addSheetBranchFocusOwner = nil
         self.addSheetReturnsFocus = self.isFocused
         self.addSheetFollowUp = nil
         self.composerPanels?.dismiss()
@@ -1344,6 +1380,28 @@ extension OpenClawChatComposer {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         self.pickedAttachmentFocusIDs.removeAll()
         self.showsAddSheet = true
+    }
+
+    private func closeAddSheetForBranchSwitch() {
+        if self.addSheetReturnsFocus {
+            self.addSheetBranchFocusOwner = self.presentationOwner
+            self.addSheetReturnsFocus = false
+        }
+        self.closeAddSheet(nil)
+    }
+
+    private func addSheetDidDismissRestoringBranchFocus() {
+        if let owner = self.addSheetBranchFocusOwner {
+            self.addSheetBranchFocusOwner = nil
+            if self.canRestoreBranchFocus(for: owner) { self.focusDraft() }
+        }
+        self.addSheetDidDismiss()
+    }
+
+    private func canRestoreBranchFocus(for owner: OpenClawChatComposerPresentationOwner) -> Bool {
+        let current = self.presentationOwner
+        return !self.viewModel.isTransportDetached && current.viewModelID == owner.viewModelID &&
+            (current.session == owner.session || self.viewModel.didRecoverBranch(from: owner.session))
     }
     #endif
 
