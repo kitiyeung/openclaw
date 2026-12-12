@@ -26,8 +26,6 @@ export type PluginToolMcpMeta = {
     mode?: McpCodexToolApprovalMode;
     annotations?: McpCodexToolAnnotations;
   };
-  /** The agent harness (Codex) asks this tool's MCP approval itself; the shared gate skips it. */
-  harnessApproval?: true;
   node?: {
     id: string;
     displayName?: string;

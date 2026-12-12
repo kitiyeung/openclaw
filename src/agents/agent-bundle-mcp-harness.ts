@@ -27,7 +27,6 @@ import {
   profileMcpRequesterScope,
   readWebchatMcpRequester,
 } from "./agent-bundle-mcp-webchat-requester.js";
-import { copyAgentToolMetadata } from "./agent-tool-metadata.js";
 import type { CodexMcpServersConfig } from "./codex-mcp-config.types.js";
 import {
   prepareConversationCapabilityProfile,
@@ -90,8 +89,6 @@ function applyConfiguredMcpApproval(
     if (mcp?.operation !== "tool" || mcp.oauthConnectBootstrap === true) {
       return [tool];
     }
-    // This harness owns the tool's MCP approval; the shared before-tool-call gate leaves it alone.
-    const meta = { ...getPluginToolMeta(tool)!, mcp: { ...mcp, harnessApproval: true as const } };
     const projectedMode = resolveProjectedMcpCodexToolApprovalMode(
       mcp.serverName,
       {},
@@ -106,9 +103,7 @@ function applyConfiguredMcpApproval(
         fullPermission: options.fullPermission,
       })
     ) {
-      const owned = copyAgentToolMetadata(tool, { ...tool });
-      setPluginToolMeta(owned, meta);
-      return [owned];
+      return [tool];
     }
     const approvalMode = mode === "prompt" ? "prompt" : "auto";
     const requestApproval = options.requestApproval;
@@ -118,6 +113,7 @@ function applyConfiguredMcpApproval(
       );
       return [];
     }
+    const meta = getPluginToolMeta(tool)!;
     const execute = tool.execute;
     const guarded = {
       ...tool,
