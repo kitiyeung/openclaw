@@ -87,7 +87,6 @@ import {
   reconcileCodeModeExecBeforeHookParams,
 } from "./code-mode-control-tools.js";
 import { createGatewayToolPolicyAssertion } from "./gateway-tool-policy.js";
-import { resolveConfiguredMcpToolApproval } from "./mcp-codex-tool-approval.js";
 import { captureAgentPluginRuntimeRefresh } from "./plugin-runtime-refresh.js";
 import { DEFAULT_AGENT_TIMEOUT_MS } from "./timeout.js";
 import { prepareToolAttempt } from "./tool-attempt-events.js";
@@ -256,7 +255,6 @@ export function wrapToolWithBeforeToolCallHook(
   }
   const toolName = tool.name || "tool";
   const toolOwnerPluginId = getPluginToolMeta(tool)?.pluginId;
-  const configuredMcpApproval = resolveConfiguredMcpToolApproval(getPluginToolMeta(tool));
   const admitExecution = captureAgentToolExecutionBudget();
   const diagnosticIdentity = resolveToolDiagnosticIdentity(tool);
   const hookOptions: BeforeToolCallDiagnosticOptions = {
@@ -405,7 +403,6 @@ export function wrapToolWithBeforeToolCallHook(
               : undefined,
           signal,
           approvalMode: hookOptions.approvalMode,
-          ...(configuredMcpApproval ? { configuredMcpApproval } : {}),
         });
       } catch (error) {
         recordPreExecutionError(error, hookParams, "before_tool_call");

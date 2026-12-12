@@ -46,6 +46,7 @@ import { stripOpenClawMcpToolPrefix } from "../tool-display-call.js";
 import { isTrustedToolExecutionPreflightError } from "../tool-execution-error.js";
 import { readToolResultDetails } from "../tool-result-error.js";
 import { closeCliLiveSession } from "./cli-live-session-registry.js";
+import { captureCliMcpStartup } from "./completion-mcp-startup.js";
 import {
   attachCliMessagingDeliveryEvidence,
   projectCliMessagingDeliveryEvidence,
@@ -76,7 +77,10 @@ type ActiveCliTool = Deadline.ActiveCliTool;
 type CliLoopbackCall = Deadline.CliLoopbackCall;
 
 export function createCliToolTracking(context: PreparedCliRunContext) {
+  // A retired attempt's callbacks never acquire the replacement process's capture.
+  const { mcpClientGrantCapture } = context.preparedBackend;
   let gatewayCaptureKey: string | undefined;
+  let bindStartup: ReturnType<typeof captureCliMcpStartup>;
   let yieldAcknowledgment: string | undefined;
   const turnInterrupt = createCliTurnInterruptRequest();
   const yieldTurnEnd = createCliYieldTurnEnd(turnInterrupt);
@@ -342,7 +346,7 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
     if (gatewayCaptureKey) {
       throw new Error("CLI MCP capture key changed during an active attempt");
     }
-    context.preparedBackend.mcpClientGrantCapture?.activate(captureKey, assertCurrent);
+    mcpClientGrantCapture?.activate(captureKey, assertCurrent);
     gatewayCaptureKey = captureKey;
     const isPotentialDelivery = (toolName: string) =>
       isMessagingTool(stripOpenClawMcpToolPrefix(toolName));
@@ -478,6 +482,7 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
           acceptedSessionSpawns.length < CLI_LOOPBACK_CORRELATION_MAX_CALLS
         ) {
           acceptedSessionSpawns.push(acceptedSessionSpawn);
+          bindStartup?.(acceptedSessionSpawn);
         }
         const candidate = candidates.length === 1 ? candidates[0] : undefined;
         const isLatestToolResult = observeToolResult(candidate, candidate?.boundToolCallId);
@@ -676,7 +681,7 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
         // Fence this exact grant generation before clearing observers; otherwise
         // a late request escapes accounting.
         try {
-          context.preparedBackend.mcpClientGrantCapture?.deactivate(gatewayCaptureKey);
+          mcpClientGrantCapture?.deactivate(gatewayCaptureKey);
         } finally {
           clearMcpLoopbackToolCallCapture(gatewayCaptureKey);
         }
@@ -701,6 +706,10 @@ export function createCliToolTracking(context: PreparedCliRunContext) {
   });
   return {
     beginGatewayCapture,
+    onNativeTools(this: void, tools: unknown, sessionId?: string) {
+      mcpClientGrantCapture?.captureNativeTools?.(tools);
+      bindStartup = captureCliMcpStartup(context, tools, sessionId);
+    },
     registerTurnInterrupt(this: void, interrupt: CliBackendTurnInterrupt | undefined) {
       turnInterrupt.register(interrupt);
     },

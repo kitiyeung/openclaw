@@ -139,20 +139,17 @@ docker_e2e_detect_available_cpus() {
     printf '%s\n' "$available"
     return 0
   fi
-  if ! available="$(docker_e2e_timeout_cmd 5s docker info --format '{{.NCPU}}' </dev/null)" ||
-    ! [[ "$available" =~ ^[1-9][0-9]*$ ]]; then
-    # GitHub-hosted lanes use the local daemon. A busy daemon can miss the
-    # probe deadline; use the local CPU count instead of sending the default 16.
-    available="$(nproc 2>/dev/null)" || return 1
-  fi
-  printf '%s\n' "$available"
+  docker_e2e_timeout_cmd 5s docker info --format '{{.NCPU}}' </dev/null
 }
 
 docker_e2e_resolve_cpus() {
   local requested="$1"
   local available=""
-  available="$(docker_e2e_detect_available_cpus "${2:-}" 2>/dev/null)" || available=""
-  if [[ "$requested" =~ ^[0-9]+$ ]] && [[ "$available" =~ ^[1-9][0-9]*$ ]] && [ "$requested" -gt "$available" ]; then
+  if ! available="$(docker_e2e_detect_available_cpus "${2:-}")" || ! [[ "$available" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Docker CPU capacity discovery failed; limiting containers to at most 1 CPU" >&2
+    available=1
+  fi
+  if [[ "$requested" =~ ^[0-9]+([.][0-9]+)?$ ]] && [ "${requested%%.*}" -ge "$available" ]; then
     printf '%s\n' "$available"
     return 0
   fi

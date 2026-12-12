@@ -8,6 +8,7 @@ import {
   childSessionListQuery,
   fetchChildSessionRows,
 } from "../lib/sessions/child-session-data.ts";
+import type { SidebarSessionsGrouping } from "../lib/sessions/grouping.ts";
 import { sessionMatchesVisibleSessionScope } from "../lib/sessions/navigation.ts";
 import type { SessionConnectionScope } from "../lib/sessions/session-capability.ts";
 import { areUiSessionKeysEquivalent, isPinnableUiSessionRow } from "../lib/sessions/session-key.ts";
@@ -45,6 +46,7 @@ import { SidebarProjectionMemo } from "./sidebar-projection-cache.ts";
 import type { SidebarSnapshotModel } from "./sidebar-snapshot-model.ts";
 
 type PersonalNavigationHost = {
+  effectiveSessionsGrouping(): SidebarSessionsGrouping;
   readonly sessionData: SessionDataOwner;
   readonly pinnedSessions: ReturnType<typeof createSidebarPinnedSessions>;
   readonly sessionProjection: Pick<SidebarSessionProjection, "visibleTree">;
@@ -176,7 +178,7 @@ export function createSidebarPinnedSessions(
     }
     return source;
   }
-  function synchronize() {
+  function synchronize(retryFailedChildren = false) {
     synchronizeSource();
     const pins = savedSessionReferences(host.sidebarEntries);
     for (const key of reads.keys()) {
@@ -190,8 +192,18 @@ export function createSidebarPinnedSessions(
       }
     }
     for (const [key, branch] of branches) {
-      if (!host.sessionInvolvingMeFilterActive || !pins.get(key)) {
+      // Keep accepted involvement membership for the lifetime of the pin,
+      // including while another owner filter is displayed.
+      if (!pins.get(key)) {
         retireBranch(key, branch);
+      } else if (retryFailedChildren) {
+        for (const [parentKey, read] of branch) {
+          const snapshot = source?.listSnapshot(read.query);
+          if (snapshot?.error && !snapshot.result) {
+            read.observation?.dispose();
+            branch.delete(parentKey);
+          }
+        }
       }
     }
     return source;
@@ -390,7 +402,6 @@ export function createSidebarPinnedSessions(
     childReads.set(parentKey, read);
     const isCurrent = () =>
       host.isConnected &&
-      host.sessionInvolvingMeFilterActive &&
       host.sessionDataContext === context &&
       sessions.isConnectionScopeCurrent(connection) &&
       childReads.get(parentKey) === read;
@@ -440,10 +451,10 @@ export function createSidebarPinnedSessions(
     const children = [...branch.values()].flatMap((read) =>
       read.observation ? (sessions?.listSnapshot(read.query).result?.sessions ?? []) : [],
     );
-    const { session, rowsByKey } = project(children);
+    const { session, getRow } = project(children);
     const visible = new Set<string>();
     for (const row of visibleTree(session)) {
-      const parent = rowsByKey.get(row.key);
+      const parent = getRow(row.key);
       if (parent && !parent.archived) {
         visible.add(row.key);
         observeChildren(branch, parent, result);
@@ -466,7 +477,12 @@ export function createSidebarPinnedSessions(
     });
     return pending ? { ...session, loadingChildren: true } : session;
   }
-  return { synchronize, seed, get, projectInvolvedBranch, dispose };
+  function observedRow(key: string) {
+    synchronizeSource();
+    const read = reads.get(key);
+    return read && read !== "invalidated" ? (read.observation?.row ?? undefined) : undefined;
+  }
+  return { synchronize, seed, get, observedRow, projectInvolvedBranch, dispose };
 }
 
 function resolvePinnedSession(

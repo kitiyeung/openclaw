@@ -68,8 +68,9 @@ type GatewayToolCallerIdentity = {
   personalToolSelection?: GatewayToolOperatorSelection;
   agentId: string;
   sessionKey: string;
-  /** Exact transcript input for the caller's current turn, when already committed. */
-  userTurnEntryId?: string;
+  runtimePolicySessionKey?: string;
+  /** Native callers have a committed ID; the built-in runner commits after tool preparation. */
+  userTurnEntryId?: string | (() => string | undefined);
   requesterOrigin?: RequesterOrigin;
   /** Restrict-only executable surface captured for internal follow-ups. */
   sessionEventToolsAllow?: readonly string[];
@@ -83,6 +84,7 @@ type GatewayToolCallerIdentity = {
   sessionEventDelivery?: false;
   /** The producing turn's model; its follow-ups run on it instead of the agent default. */
   sessionEventModel?: ModelRef;
+  sessionEventCwd?: string;
   gatewayUiCommandTarget?: GatewayUiCommandTarget;
   /** Prepared requesting-tool posture; absent authority never bypasses approvals. */
   fullPermission?: boolean;
@@ -174,7 +176,11 @@ type AdmittedGatewayToolCallerParams = {
   mintCronRequesterGrant?: GatewayToolCallerIdentity["mintCronRequesterGrant"];
   approvalSignals?: readonly AbortSignal[];
   agentId?: string;
+  /** The admitted run's selected model; its follow-ups run on it instead of the agent default. */
+  sessionEventModel?: ModelRef;
   sessionKey?: string;
+  userTurnEntryId?: GatewayToolCallerIdentity["userTurnEntryId"];
+  runtimePolicySessionKey?: string;
   turnSourceChannel?: string;
   turnSourceLocal?: true;
   turnSourceTo?: string;
@@ -209,6 +215,8 @@ export function createAdmittedGatewayToolCallerIdentity(
   return {
     agentId,
     sessionKey,
+    userTurnEntryId: params.userTurnEntryId,
+    runtimePolicySessionKey: params.runtimePolicySessionKey,
     requesterOrigin: captureRequesterOrigin({ requesterOrigin: params.requesterOrigin }),
     operationalRunInstance: params.admittedRunContext.operationalRunInstance,
     ...(delegatedAuthority ? { approvalAuthority: delegatedAuthority } : {}),
@@ -225,6 +233,7 @@ export function createAdmittedGatewayToolCallerIdentity(
       params.receiptAuthority,
     ),
     ...(params.receiptAdmission ? { receiptAdmissions: [params.receiptAdmission] } : {}),
+    ...(params.sessionEventModel ? { sessionEventModel: params.sessionEventModel } : {}),
     ...(params.approvalSignals?.length ? { approvalSignals: params.approvalSignals } : {}),
     ...(params.mintCronRequesterGrant
       ? { mintCronRequesterGrant: params.mintCronRequesterGrant }
@@ -243,11 +252,16 @@ export function getGatewayToolCallerIdentity(): GatewayToolCallerIdentity | unde
 
 export function captureGatewayForkRequester(sessionKey: string, agentId: string) {
   const caller = getGatewayToolCallerIdentity();
-  if (caller?.sessionKey !== sessionKey || !caller.userTurnEntryId) {
+  if (caller?.sessionKey !== sessionKey) {
+    return undefined;
+  }
+  const entry = caller.userTurnEntryId;
+  const userEntryId = typeof entry === "function" ? entry() : entry;
+  if (!userEntryId) {
     return undefined;
   }
   return {
-    userEntryId: caller.userTurnEntryId,
+    userEntryId,
     run: caller.agentId === agentId ? caller.operationalRunInstance : undefined,
   };
 }
@@ -260,6 +274,7 @@ export function readRetainedRequesterToolCaller(): TrustedAgentToolCaller | unde
     ? {
         agentId: caller.agentId,
         sessionKey: caller.sessionKey,
+        runtimePolicySessionKey: caller.runtimePolicySessionKey,
         requesterOrigin: selection.requesterOrigin,
         assertCurrent: selection.assertCurrent,
       }
@@ -512,6 +527,7 @@ export async function withGatewayToolCallerIdentity<T>(
     {
       agentId: inheritedOwner?.agentId ?? identity.agentId.trim(),
       sessionKey: inheritedOwner?.sessionKey ?? identity.sessionKey.trim(),
+      runtimePolicySessionKey: inheritedValue("runtimePolicySessionKey"),
       userTurnEntryId: inheritedValue("userTurnEntryId"),
       watchdogAttempt: identity.watchdogAttempt ?? inheritedOwner?.watchdogAttempt,
       requesterOrigin: inheritedOwner?.requesterOrigin ?? identity.requesterOrigin,
@@ -527,6 +543,7 @@ export async function withGatewayToolCallerIdentity<T>(
             )
           : (identity.sessionEventSettings ?? inheritedOwner?.sessionEventSettings),
       sessionEventModel: inheritedValue("sessionEventModel"),
+      sessionEventCwd: inheritedValue("sessionEventCwd"),
       ...inheritSessionEventToolPolicy(identity, inheritedOwner),
       workspaceBaseRefreshSandbox: inheritedValue("workspaceBaseRefreshSandbox"),
       workspacePrAdoptionSessionId: inheritedValue("workspacePrAdoptionSessionId"),
