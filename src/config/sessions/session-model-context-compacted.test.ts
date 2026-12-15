@@ -628,3 +628,123 @@ it("reads a reset window without yielded rows growing with older history", () =>
     // index-only coverage query yields one row, so its index work is measured separately.
     expect(work[1]).toEqual(work[0]);
   }));
+
+const anchoredCases = ["cache-ttl", "cache-ttl-reset", "next-turn", "boundary-after"] as const;
+it.each(anchoredCases)(
+  "bounds a completed-turn anchor behind the leaf for %s with canonical bytes",
+  (kind) =>
+    withOpenClawTestState({ label: `anchored-model-${kind}` }, async (state) => {
+      const scope = {
+        agentId: "main",
+        sessionId: kind,
+        sessionKey: `agent:main:${kind}`,
+        storePath: state.statePath("anchored.sqlite"),
+      };
+      await importSqliteSessionRowsBatch([
+        {
+          ...scope,
+          entry: { sessionId: kind, updatedAt: 1 },
+          transcriptMtimeMs: 1,
+          readTranscriptEvents(append) {
+            append({ ...header, id: kind });
+            let parentId: string | null = null;
+            const add = (id: string, event: Record<string, unknown>) => {
+              append({ id, parentId, timestamp, ...event });
+              parentId = id;
+            };
+            const message = (id: string, value: Record<string, unknown>) =>
+              add(id, { type: "message", message: value });
+            const reply = (id: string, turn: number) =>
+              message(id, {
+                role: "assistant",
+                provider: "openai",
+                model: "synthetic",
+                stopReason: "stop",
+                content: [{ type: "text", text: `Answer ${turn} `.repeat(64) }],
+                timestamp: turn,
+              });
+            // Every completed turn ends with the prompt-cache bookkeeping row the runner writes.
+            const cacheTtl = (turn: number) =>
+              add(`cache-ttl-${turn}`, {
+                type: "custom",
+                customType: "openclaw.cache-ttl",
+                data: { timestamp: turn },
+              });
+            add("thinking", {
+              type: "thinking_level_change",
+              thinkingLevel: "high",
+            });
+            for (let turn = 0; turn < 80; turn++) {
+              message(`user-${turn}`, {
+                role: "user",
+                content: `Question ${turn}`,
+                timestamp: turn,
+              });
+              reply(`assistant-${turn}`, turn);
+              cacheTtl(turn);
+            }
+            add("boundary", {
+              type: kind === "cache-ttl-reset" ? "reset" : "compaction",
+              firstKeptEntryId: "user-78",
+              summary: "Earlier conversation",
+              reason: "new",
+              tokensBefore: 10000,
+            });
+            message("latest", {
+              role: "user",
+              content: "Continue",
+              timestamp: 100,
+            });
+            reply("reply", 100);
+            cacheTtl(100);
+            if (kind === "next-turn") {
+              message("next", {
+                role: "user",
+                content: "Next",
+                timestamp: 102,
+              });
+              reply("next-reply", 102);
+              cacheTtl(102);
+            }
+            if (kind === "boundary-after") {
+              add("later-boundary", {
+                type: "compaction",
+                firstKeptEntryId: "latest",
+                summary: "Later summary",
+                tokensBefore: 10000,
+              });
+            }
+          },
+        },
+      ]);
+      const anchor = await readActiveTranscriptEntryAnchorAsync({
+        ...scope,
+        entryId: "reply",
+      });
+      assert(anchor);
+      const requests: CompactedContextWorkerInput["requests"] = [false, true].map((omit) => ({
+        limits: {
+          maxBytes: omit ? 24_000 : 100_000,
+          maxEvents: 100,
+          toolResultOverflow: omit ? "omit" : undefined,
+        },
+        through: anchor,
+      }));
+      // The synchronous caller keeps the canonical full-tree read.
+      const expected = requests.map((request) =>
+        JSON.stringify(readSessionTranscriptModelContext(scope, request.through, request.limits)),
+      );
+      const actual = await readWorker({ scope, requests });
+      expect(actual.map((result) => result.json)).toEqual(expected);
+      const events = (JSON.parse(actual[0]!.json) as { events: Array<{ id: string }> }).events;
+      expect(events.at(-1)?.id).toBe("reply");
+      if (kind === "boundary-after") {
+        // Rows the anchored context cannot certify keep the full tree's branch selection.
+        expect(actual[0]!.navigationRows).toBeGreaterThan(200);
+      } else {
+        // The cold read follows the window after the boundary, not the 240+ row prefix.
+        expect(actual[0]!.navigationRows).toBeLessThan(20);
+        expect(actual[0]!.rows).toBeLessThan(60);
+      }
+    }),
+);

@@ -40,16 +40,52 @@ export function readCompactedModelContextNavigation(
     sequences?: number[],
   ) => Iterable<ModelContextNavigationRow>,
   fence?: ReturnType<typeof resolveSqliteSessionTranscriptReadFence>,
-  throughEntryId?: string,
+  through?: { entryId: string; rawSeq: number; atWatermark: boolean },
 ) {
   try {
     const result = readCurrentProjectionSnapshot(database, resolved, (projection) => {
-      // Opaque ancestry or a different leaf needs the full tree's branch selection.
-      if (
-        projection.hasUnindexedPrefix ||
-        (throughEntryId !== undefined && projection.state.leafEventId !== throughEntryId)
-      ) {
+      // Opaque imported ancestry needs the full tree's retained-anchor normalization.
+      if (projection.hasUnindexedPrefix) {
         return undefined;
+      }
+      // An anchor at the raw watermark that is the current leaf reads the current path as is.
+      // An anchor behind it (a completed turn followed by its own bookkeeping rows) reads the
+      // current path's prefix up to the anchor. That prefix is the anchor's ancestry only while
+      // the anchor row sits on the current path and no row up to it was written after the
+      // anchor, so the canonical anchored read holds the same rows; a fence, a branch or a
+      // forward-linked import keeps the full tree's branch selection.
+      let anchorPosition: number | undefined;
+      if (
+        through !== undefined &&
+        (!through.atWatermark || projection.state.leafEventId !== through.entryId)
+      ) {
+        if (fence !== undefined) {
+          return undefined;
+        }
+        const anchor = executeSqliteQueryTakeFirstSync(
+          database.db,
+          selectActiveTranscriptIdentityRows(database)
+            .select(["active.active_position", "active.event_seq"])
+            .where("identity.session_id", "=", resolved.sessionId)
+            .where("identity.event_id", "=", through.entryId),
+        );
+        if (anchor?.event_seq !== through.rawSeq) {
+          return undefined;
+        }
+        const later = executeSqliteQueryTakeFirstSync(
+          database.db,
+          getActiveTranscriptKysely(database)
+            .selectFrom("session_transcript_active_events")
+            .select("active_position")
+            .where("session_id", "=", resolved.sessionId)
+            .where("active_position", "<=", anchor.active_position)
+            .where("event_seq", ">", through.rawSeq)
+            .limit(1),
+        );
+        if (later) {
+          return undefined;
+        }
+        anchorPosition = anchor.active_position;
       }
       const boundary = readLatestActiveBoundaryMetadata(projection, "context", fence?.beforeRawSeq);
       // Absent boundaries still need exact prefix byte costs; compaction keeps its unfenced scope.
@@ -82,6 +118,10 @@ export function readCompactedModelContextNavigation(
       if (start === undefined || start > boundary.active_position) {
         return undefined;
       }
+      // A boundary written after the anchor is not part of the anchored context.
+      if (anchorPosition !== undefined && boundary.active_position > anchorPosition) {
+        return undefined;
+      }
       const db = getActiveTranscriptKysely(database);
       const activeRows = db
         .selectFrom("session_transcript_active_events as active")
@@ -105,6 +145,9 @@ export function readCompactedModelContextNavigation(
             .where("active.active_position", ">=", start)
             .$if(fence !== undefined, (query) =>
               query.where("active.event_seq", "<=", fence!.beforeRawSeq),
+            )
+            .$if(anchorPosition !== undefined, (query) =>
+              query.where("active.active_position", "<=", anchorPosition!),
             ),
         ),
       );
