@@ -435,11 +435,11 @@ function withTranscriptContextSnapshot<T>(
               through?.rawSeq ?? Infinity,
             ),
             readRows,
-            // Unbounded reads and fenced reads keep their own scope; a bounded read is certified
-            // only at the raw watermark, where the projection holds the anchor's active leaf.
+            // Unbounded reads and fenced anchored reads keep their own scope; a bounded anchored
+            // read is certified where the anchor sits on the projection's current path.
             readCompacted:
               limits &&
-              (!through || (!fence && through.rawSeq === version.rawSeq)) &&
+              (!through || !fence) &&
               !isMainThread &&
               !isPostgresSqlConnection(database.db)
                 ? () =>
@@ -448,7 +448,11 @@ function withTranscriptContextSnapshot<T>(
                       resolved,
                       readRows,
                       fence,
-                      through?.entryId,
+                      through && {
+                        entryId: through.entryId,
+                        rawSeq: through.rawSeq,
+                        atWatermark: through.rawSeq === version.rawSeq,
+                      },
                     )
                 : undefined,
           });
