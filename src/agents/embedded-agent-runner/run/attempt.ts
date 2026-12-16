@@ -26,8 +26,11 @@ import {
   projectAgentRunAttemptTerminal,
 } from "../../agent-run-terminal-outcome.js";
 import { resolveAgentDir } from "../../agent-scope.js";
-import { waitForInFlightExec } from "../../bash-process-control.js";
 import { captureAgentPluginRuntimeRefresh } from "../../plugin-runtime-refresh.js";
+import {
+  isPreparedModelRuntimePublicationSupersededError,
+  PreparedModelRuntimeSupersededBeforeRequestError,
+} from "../../prepared-model-runtime.errors.js";
 import { recordAgentCleanupFailure, runOwnedAgentCleanup } from "../../run-cleanup-timeout.js";
 import { withRuntimeToolSchemaQuarantine } from "../../tool-schema-quarantine.js";
 import {
@@ -163,7 +166,7 @@ async function runEmbeddedAttemptOwned(
   let releasePreparedTools: ((reason: string) => Promise<void>) | undefined;
   let toolSearchCatalogExecutor: ToolSearchCatalogToolExecutor | undefined;
   let unsubscribeYieldTurnEnd: (() => void) | undefined;
-  const sessionResources = createEmbeddedAttemptSessionResources(runAbortController.signal);
+  const sessionResources = createEmbeddedAttemptSessionResources();
   const cleanupStep = (step: string, cleanup: () => Promise<void>) => {
     markReplyRunStep(params.replyOperation, step);
     return runOwnedAgentCleanup({
@@ -207,6 +210,7 @@ async function runEmbeddedAttemptOwned(
     params.admittedRunContext,
     params.abortSignal,
   );
+  let executionPhaseStarted = false;
   try {
     if (retainToolUsageCleanup) {
       const recorder = createRunToolUsageRecorder({
@@ -312,7 +316,6 @@ async function runEmbeddedAttemptOwned(
         skillsSnapshot: skillsSnapshotForRun,
         codeModeSkills,
         installedSkills,
-        reviewTranscript: sessionResources.reviewTranscript,
         toolSearchCatalogExecutor: (toolParams) => executeCatalogTool(toolParams, "Tool Search"),
       }),
     );
@@ -330,6 +333,7 @@ async function runEmbeddedAttemptOwned(
     if (
       flush &&
       (toolSearchControlsEnabledForRun ||
+        codeModeControlsEnabledForRun ||
         toolsRaw.every((tool) => flush.memoryFlushPin.tools.some((pin) => pin.name === tool.name)))
     ) {
       params = { ...params, ...flush };
@@ -532,6 +536,7 @@ async function runEmbeddedAttemptOwned(
           ...(params.swarmCollector && params.swarmOutputSchema ? ["structured_output"] : []),
         ],
       });
+      executionPhaseStarted = true;
       const executionResult = await runEmbeddedAttemptExecutionPhase({
         attempt: params,
         ...(activeContextEngine ? { activeContextEngine } : {}),
@@ -662,6 +667,9 @@ async function runEmbeddedAttemptOwned(
     if (terminalOutcome.status === "timeout") {
       throw new AgentRunTerminalOutcomeError(error, terminalOutcome);
     }
+    if (!executionPhaseStarted && isPreparedModelRuntimePublicationSupersededError(error)) {
+      throw new PreparedModelRuntimeSupersededBeforeRequestError(error);
+    }
     throw error;
   } finally {
     // The logical run owns retry history; settled attempt callbacks need none of it.
@@ -682,9 +690,6 @@ async function runEmbeddedAttemptOwned(
     const releaseTools = async () => {
       const cleanupReason = resolveCleanupReason();
       try {
-        if (params.oneShotCliRun && cleanupReason === "completion") {
-          await waitForInFlightExec(params.sessionKey?.trim() || params.sessionId);
-        }
         await cleanupStep("embedded-registered-resources", async () => {
           try {
             await releasePreparedTools?.(cleanupReason);

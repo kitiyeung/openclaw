@@ -14,6 +14,7 @@ import { runSqliteReadSnapshotSync } from "../../infra/sqlite-transaction.js";
 import { copyOwnedBuffer } from "../../shared/owned-buffer.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
+import { resolveSessionColdArchiveDirectory } from "./paths.js";
 import { publishEncodedSessionTranscriptArchive } from "./session-accessor.sqlite-archive-artifact.js";
 import type {
   SessionColdArchive,
@@ -130,6 +131,7 @@ async function prepareExternalization(
 
 export async function prepareSessionColdBatchInWorker(
   input: SessionColdBatchInput,
+  assertCurrent?: () => void,
 ): Promise<SessionColdBatchPrepared> {
   const result: SessionColdBatchPrepared = {
     freePages: 0,
@@ -141,7 +143,7 @@ export async function prepareSessionColdBatchInWorker(
     oversizedTranscripts: [],
     envelopeBytes: 0,
   };
-  const selection = selectSessionColdBatch(input);
+  const selection = selectSessionColdBatch(input, assertCurrent);
   if (!selection.found) {
     return result;
   }
@@ -161,6 +163,7 @@ export async function prepareSessionColdBatchInWorker(
     ...selection.value.plans.map((plan) => ({ kind: "archive" as const, plan })),
   ];
   for (const candidate of candidates.slice(0, 128)) {
+    assertCurrent?.();
     const remaining = maxBytes - result.envelopeBytes;
     if (remaining <= 0) {
       break;
@@ -213,7 +216,7 @@ export async function prepareSessionColdBatchInWorker(
       (database) =>
         runSqliteReadSnapshotSync(
           database.db,
-          () => [...readSessionAdmissionProtectionKeys(database, included)],
+          () => [...readSessionAdmissionProtectionKeys(database, included, assertCurrent)],
           { databaseLabel: database.path, operationLabel: "cold admission protection" },
         ),
       input.databaseOptions,
@@ -275,9 +278,7 @@ function prepareSessionColdArchiveInWorker(
   if (!plan.snapshot.generation) {
     throw new Error("Cannot archive a transcript without its generation");
   }
-  const directory = path.dirname(
-    resolveSessionColdArchivePath(plan.databaseOptions.path, `${"0".repeat(64)}.jsonl.zst`),
-  );
+  const directory = resolveSessionColdArchiveDirectory(plan.databaseOptions.path);
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const chunks: SessionColdChunkMetadata[] = [];
   const encodedChunks: Buffer[] = [];

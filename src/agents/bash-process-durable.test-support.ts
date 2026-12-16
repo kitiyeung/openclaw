@@ -52,6 +52,7 @@ import {
   startDurableExecProcess,
 } from "./bash-process-durable.js";
 import { launchdDurableSupervisor } from "./bash-process-launchd.js";
+import { readBackgroundProcesses } from "./bash-process-observation.js";
 import {
   getSession,
   getFinishedSession,
@@ -59,6 +60,9 @@ import {
   createProcessSession,
   hasExecYieldWake,
   markBackgrounded,
+  markProcessAwaitedByYield,
+  retireExecYieldWake,
+  settleNotifyOnExit,
   processSessionInstanceId,
   type ProcessSession,
   setExitWakeRecorder,
@@ -225,7 +229,13 @@ async function scenario(
   });
 }
 
-async function launch(state: OpenClawTestState, notifyOnExit: boolean, signal?: AbortSignal) {
+async function launch(
+  state: OpenClawTestState,
+  notifyOnExit: boolean,
+  signal?: AbortSignal,
+  title?: string,
+  command = "printf worker --credential synthetic-command-secret",
+) {
   const tool = createExecTool({
     host: "gateway",
     security: "full",
@@ -251,7 +261,8 @@ async function launch(state: OpenClawTestState, notifyOnExit: boolean, signal?: 
   const result = await tool.execute(
     "durable-launch",
     {
-      command: "printf worker --credential synthetic-command-secret",
+      command,
+      title,
       background: true,
       timeoutSeconds: 60,
     },
@@ -406,6 +417,49 @@ void it("settles an accepted durable kill when Gateway close interrupts observat
   });
 });
 
+for (const variant of ["titled", "untitled", "sensitive", "indirect", "legacy"] as const) {
+  void it(`restores the ${variant} process name without keeping command arguments`, async () => {
+    await scenario(async (state) => {
+      await initializeDurableProcesses();
+      const title =
+        variant === "sensitive"
+          ? "Authorization: Bearer synthetic-command-secret"
+          : variant === "titled" || variant === "legacy"
+            ? "Serve preview files"
+            : undefined;
+      const { id } = await launch(
+        state,
+        false,
+        undefined,
+        title,
+        variant === "indirect" ? "EXAMPLE=synthetic-command-secret printf worker" : undefined,
+      );
+      const name = () =>
+        readBackgroundProcesses({ agentId: "main", scopeKeys: [sessionKey] }).processes.find(
+          (row) => row.processId === id,
+        )?.name;
+      const expected =
+        variant === "titled" || variant === "legacy"
+          ? "Serve preview files"
+          : `${variant === "indirect" ? "Background process" : "printf"} · ${id}`;
+      assert.equal(name(), expected);
+      const store = createDurableProcessStore();
+      const [record] = await store.list();
+      assert.ok(record);
+      assert.doesNotMatch(JSON.stringify(record), /synthetic-|--credential/);
+      assert.equal(record.title, expected);
+      await disposeDurableProcesses();
+      resetProcessRegistryForTests();
+      if (variant === "legacy") {
+        delete record.title;
+        await store.upsert(record);
+      }
+      await initializeDurableProcesses();
+      assert.equal(name(), variant === "legacy" ? "Durable background" : expected);
+    });
+  });
+}
+
 void it("re-adopts persisted work with scoped list/log/poll/kill and restart admission", async () => {
   await scenario(async (state, managerFile) => {
     await initializeDurableProcesses();
@@ -435,11 +489,25 @@ void it("re-adopts persisted work with scoped list/log/poll/kill and restart adm
     assert.doesNotMatch(JSON.stringify(log), /synthetic-env-secret/);
     const write = await tool.execute("write", { action: "write", sessionId: id, data: "input" });
     assert.match(JSON.stringify(write), /no interactive input/);
-    const adopted = getSession(id)!;
-    // A surviving service still counts against the per-session and Gateway service limits.
+    let adopted = getSession(id)!;
     assert.equal(adopted.independentService, true);
     // Adoption prepares the exit wake, so poll and the Processes rows report it.
     assert.equal(hasExitWake(adopted), true);
+    const chat = { agentId: "main", sessionKey };
+    await markProcessAwaitedByYield(adopted, "restored-wait");
+    assert.equal(hasExecYieldWake(chat), true);
+    await Promise.all(retireExecYieldWake("restored-wait", sessionKey, chat.agentId));
+    assert.equal(hasExecYieldWake(chat), false);
+    assert.equal(getSession(id), adopted);
+    await disposeDurableProcesses();
+    resetProcessRegistryForTests();
+    await initializeDurableProcesses();
+    adopted = getSession(id)!;
+    assert.equal(adopted.independentService, true);
+    assert.equal(hasExecYieldWake(chat), false);
+    await markProcessAwaitedByYield(adopted, "new-wait");
+    assert.equal((await store.list())[0]?.notificationSettled, false);
+    assert.equal(hasExecYieldWake(chat), true);
     const running = await runWithSpawnBroker(undefined, () =>
       tool.execute("running", { action: "poll", sessionId: id }),
     );
@@ -927,6 +995,37 @@ void it("wakes a restored hidden worker only when it yielded on the command", as
       // The exit resumes the paused task through the yielded-run wake; otherwise no wake.
       assert.equal(adopted.notifyOnExit, wakes, kind);
       assert.equal(adopted.resumesYieldedRun === true, wakes, kind);
+      if (wakes) {
+        const earlier = createProcessSessionFixture({ id: "earlier", backgrounded: true });
+        Object.assign(earlier, {
+          agentId: "main",
+          sessionKey: childSessionKey,
+          notifyOnExit: true,
+          exited: true,
+        });
+        await markProcessAwaitedByYield(earlier, "earlier-wait");
+        await prepareAdoptedDurableProcessNotification(earlier);
+        assert.equal(earlier.notifyOnExit, true, "an earlier wait still owns its service");
+        assert.equal(earlier.yieldWaiterRunId, "earlier-wait");
+        settleNotifyOnExit(earlier);
+        settleNotifyOnExit(adopted);
+        adopted.resumesYieldedRun = false;
+        adopted.exited = true;
+        await prepareAdoptedDurableProcessNotification(adopted);
+        assert.equal(adopted.resumesYieldedRun, false);
+        assert.equal(adopted.yieldWaiterRunId, undefined);
+        const unarmed = createProcessSessionFixture({ id: "unarmed", backgrounded: true });
+        Object.assign(unarmed, {
+          agentId: "main",
+          sessionKey: childSessionKey,
+          notifyOnExit: true,
+          exited: true,
+        });
+        await prepareAdoptedDurableProcessNotification(unarmed);
+        assert.equal(unarmed.notifyOnExit, true);
+        assert.equal(unarmed.yieldWaiterRunId, `run-${kind}`);
+        settleNotifyOnExit(unarmed);
+      }
     }
   });
 });

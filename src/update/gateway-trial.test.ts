@@ -29,6 +29,7 @@ import { createGatewayUpdateLifecycle } from "../infra/update-check-lifecycle.js
 import type * as UpdateInstallStatus from "../infra/update-install-status.js";
 import { UPDATE_RUN_TEXT_LIMIT } from "../infra/update-run-limits.js";
 import { renderUpdateRunSummary } from "../infra/update-run-notice.js";
+import { selectUpdateOwedSteps } from "../infra/update-run-owed-step.js";
 import {
   getUpdateRunAsync,
   getUpdateRunStatusAsync,
@@ -365,10 +366,13 @@ it.each(["timestamps", "gitCommit"] as const)(
   },
 );
 
-it.each(["recovers", "still draining", "uncertain"] as const)(
+it.each(["recovers", "still draining", "uncertain", "partial"] as const)(
   "settles plugin activation without reinstalling (%s)",
   async (outcome) => {
     await useState("openclaw-boot-plugin-retry-");
+    const prior = await writes.createUpdateRunAsync({ trigger: "cli" });
+    await writes.finishUpdateRunAsync(prior.runId, { status: "succeeded" });
+    await writes.recordUpdateRunStepAsync(prior.runId, { step: "plugins", status: "failed" });
     const run = await writes.createUpdateRunAsync({ trigger: "cli" });
     await writes.finishUpdateRunAsync(run.runId, {
       status: "succeeded",
@@ -394,7 +398,11 @@ it.each(["recovers", "still draining", "uncertain"] as const)(
       retainGatewayResponsePayload(refusal, undefined);
     }
     const reload = vi
-      .fn(async () => ({ operationId: "reload", generation: 2, pluginIds: ["example"] }))
+      .fn(async () => ({
+        operationId: "reload",
+        generation: 2,
+        pluginIds: outcome === "partial" ? ["other"] : ["example"],
+      }))
       .mockRejectedValueOnce(refusal);
     if (outcome === "still draining") {
       reload.mockRejectedValueOnce(refusal);
@@ -410,10 +418,20 @@ it.each(["recovers", "still draining", "uncertain"] as const)(
       steps: expect.arrayContaining([
         expect.objectContaining({
           step: "plugins",
-          status: outcome === "recovers" ? "completed" : "failed",
+          status: outcome === "recovers" || outcome === "partial" ? "completed" : "failed",
         }),
       ]),
     });
+    expect(selectUpdateOwedSteps(await listUpdateRunsAsync({ limit: 2 }))).toEqual(
+      outcome === "recovers"
+        ? []
+        : [
+            expect.objectContaining({
+              id: "plugin-convergence",
+              runId: outcome === "partial" ? prior.runId : run.runId,
+            }),
+          ],
+    );
     expect(runCommandWithTimeout).toHaveBeenCalledOnce();
     expect(reload.mock.calls).toEqual(
       outcome === "uncertain" ? [[targets]] : [[targets], [targets]],
@@ -1193,6 +1211,8 @@ it("collects obsolete paths after ready but keeps same-version selected and tria
     return publishStaging(staging);
   };
   const obsolete = await publish("obsolete");
+  const blocked = await publish("blocked");
+  await fs.writeFile(path.join(blocked, ".git"), "gitdir: missing\n");
   const previous = await publish("previous");
   const selected = await publish("selected");
   await switchLink(path.relative(prefix, previous), prefix);
@@ -1219,7 +1239,7 @@ it("collects obsolete paths after ready but keeps same-version selected and tria
   );
   await writes.finishUpdateRunAsync(run.runId, { status: "succeeded" });
   const past = new Date(Date.now() - 2 * PACKAGE_RELEASE_MIN_AGE_MS);
-  for (const release of [obsolete, previous, selected]) {
+  for (const release of [obsolete, blocked, previous, selected]) {
     await fs.utimes(path.dirname(release), past, past);
   }
   await announceReady(null);
@@ -1227,12 +1247,18 @@ it("collects obsolete paths after ready but keeps same-version selected and tria
     async () =>
       expect((await fs.readdir(path.join(prefix, "releases"))).toSorted()).toEqual([
         ".trial",
+        "blocked",
         "previous",
         "selected",
       ]),
     { timeout: 10_000 },
   );
   expect(await fs.realpath(path.join(prefix, "openclaw"))).toBe(selected);
+  await vi.waitFor(() =>
+    expect(maintenanceWarning).toHaveBeenCalledWith(
+      expect.stringContaining(`Could not remove release ${path.dirname(blocked)}`),
+    ),
+  );
   for (const kept of [previous, selected]) {
     expect(await fs.readFile(path.join(kept, "package.json"), "utf8")).toBe(manifest);
   }

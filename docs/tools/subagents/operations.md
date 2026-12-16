@@ -239,6 +239,14 @@ unrelated turns or clear unrelated session-wide queues. A stopped child keeps th
 text it had streamed in its own session history, like any stopped reply (see
 [Stop semantics](/concepts/session-controller#stop-semantics)).
 
+A tool call left without a result by the stop is answered with a result that says
+who stopped the run (the requester session for `subagents` cancel, or the user for
+Stop), that the commands it was still waiting on were ended, and that the agent
+should not resume the stopped work unless a newer message asks for it. The child
+reads this on its next turn, for example after a follow-up from its requester.
+Whether the call took effect is still reported as unknown. A Gateway restart or
+crash keeps the generic interrupted-call result.
+
 The caller's authority to stop is checked once, while the Stop selects its runs.
 A caller who loses control before then is refused and nothing stops. After that
 the Stop finishes, even if the caller loses control or the Stop itself ends the
@@ -305,6 +313,9 @@ A parent Stop also drains ordinary commands retained by its selected native
 children, even after their model execution has completed. Completed child results
 remain completed; command cleanup does not add canceled model runs to the result.
 Commands deliberately started with `background: true` remain independent.
+If a child used `sessions_yield` to wait for a command, Stop cancels that wait.
+Even if the service keeps running, its exit cannot restart the stopped task.
+You can still send a new instruction to the child.
 A live command continuation retains the original request's child ownership when
 it runs in another session. Stop selects only that request's bound native children,
 leaving newer human work and replacement child generations alone.

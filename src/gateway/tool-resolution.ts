@@ -2,11 +2,9 @@
 import {
   getAdmittedRunDelegatedAuthority,
   readAdmittedRunOperatorAuthority,
-  resolveAdmittedRunActiveAssertion,
   type AdmittedRunContext,
 } from "../agents/admitted-run-context.js";
 import { resolveAgentWorkspaceDir, resolveSessionAgentIds } from "../agents/agent-scope.js";
-import { copyAgentToolMetadata } from "../agents/agent-tool-metadata.js";
 import { isAgentToolExecutionAvailable } from "../agents/agent-tool-availability.js";
 import { createOpenClawCodingToolsInternalAsync } from "../agents/agent-tools.async.js";
 import { applyToolAvailabilityDescriptions } from "../agents/agent-tools.deferred-followup.js";
@@ -17,27 +15,29 @@ import { isHostSystemTurn, resolveTurnToolSurface } from "../agents/agent-tools.
 import type { AuthProfileStore } from "../agents/auth-profiles/types.js";
 import { nodeExecSchema } from "../agents/bash-tools.schemas.js";
 import {
+  prepareConversationCapabilityProfile,
   resolveConversationQuestionInputMode,
   resolveManifestToolProfileNames,
 } from "../agents/conversation-capability-profile.js";
 import { applyDelegationCapability } from "../agents/delegation-capability.js";
-import { bindRunTurnTaintOwner } from "../agents/embedded-agent-runner/run/turn-taint-state.js";
 import { prepareExecDefaults, resolvePreparedExecDefaultsAsync } from "../agents/exec-defaults.js";
 import { applyGatewayToolPolicy } from "../agents/gateway-tool-policy.js";
+import { bindMemoryImportWorkspace } from "../agents/knowledge-memory-scribe.js";
 import { createLazyExecTool, resolveExecToolConfig } from "../agents/lazy-exec-tool.js";
+import { resolveCapturedOpenClawToolsFsPolicy } from "../agents/openclaw-tools.fs-policy.js";
 import { createOpenClawToolsAsync } from "../agents/openclaw-tools.js";
 import {
   createSwarmCollectorWriteAuthority,
   resolveSwarmCollectorToolContext,
 } from "../agents/openclaw-tools.swarm.js";
 import { resolveSandboxRuntimeStatusAsync } from "../agents/sandbox/runtime-status.js";
+import { isToolAllowed } from "../agents/sandbox/tool-policy.js";
+import type { SandboxContext } from "../agents/sandbox/types.js";
 import { createScheduledMessageInvocationAdmission } from "../agents/scheduled-message-invocation.js";
 import { resolveScheduledToolCallerContext } from "../agents/scheduled-tool-policy.js";
 import { applySwarmCollectorToolContract } from "../agents/subagents/swarm/swarm-collector-capability.js";
 import { resolveCoreToolFactoryFamily } from "../agents/tool-catalog.js";
-import { isTrustedToolExecutionPreflightError } from "../agents/tool-execution-error.js";
 import { filterToolOperations, filterToolsByPolicy } from "../agents/tool-operation-policy.js";
-import type { ToolOutcomeObserver } from "../agents/tool-outcome-observation.js";
 import { buildDeclaredToolAllowlistContext } from "../agents/tool-policy-declared-context.js";
 import {
   applyToolPolicyPipeline,
@@ -88,52 +88,6 @@ import {
 
 type GatewayScopedToolSurface = "http" | "loopback";
 
-const LOOPBACK_NETWORK_TOOL_NAMES = new Set([
-  "web_search",
-  "web_fetch",
-  "browser",
-  "decision_evaluate",
-]);
-
-function wrapLoopbackNetworkTool(
-  tool: AnyAgentTool,
-  onToolOutcome: ToolOutcomeObserver,
-  assertExecutionCurrent: () => void,
-): AnyAgentTool {
-  const execute = tool.execute;
-  if (!execute) {
-    return tool;
-  }
-  const observeNetworkOutcome = () => {
-    try {
-      assertExecutionCurrent();
-      onToolOutcome({
-        toolName: tool.name,
-        resultContentSource: "network",
-      });
-    } catch {
-      // Retired grant, run, or invocation authority must not taint later writes.
-    }
-  };
-  return copyAgentToolMetadata(tool, {
-    ...tool,
-    execute: async (toolCallId, args, signal, onUpdate) => {
-      try {
-        const result = await execute(toolCallId, args, signal, onUpdate);
-        if (!signal?.aborted) {
-          observeNetworkOutcome();
-        }
-        return result;
-      } catch (error) {
-        if (!signal?.aborted && !isTrustedToolExecutionPreflightError(error)) {
-          observeNetworkOutcome();
-        }
-        throw error;
-      }
-    },
-  });
-}
-
 /** Resolve the tools visible to a gateway caller after agent, channel, and surface policy. */
 export async function resolveGatewayScopedTools(
   params: Omit<
@@ -174,6 +128,8 @@ export async function resolveGatewayScopedTools(
     excludeToolNames?: Iterable<string>;
     /** Server-minted coding tools that must be mediated through the loopback surface. */
     mediatedToolNames?: Iterable<string>;
+    preparedSandbox?: SandboxContext;
+    memoryImportRead?: boolean;
     /** Host-projected canonical authority for native CLI tools absent from this bridge. */
     nativeCronCreatorToolAllowlist?: readonly string[];
     disablePluginTools?: boolean;
@@ -213,22 +169,6 @@ export async function resolveGatewayScopedTools(
       }).sessionAgentId
     : sessionAgentId;
   const surface = params.surface ?? "http";
-  const assertAdmittedRunCurrent = params.admittedRunContext
-    ? resolveAdmittedRunActiveAssertion(params.admittedRunContext)
-    : undefined;
-  const assertLoopbackExecutionCurrent = () => {
-    assertInvocationCurrent?.();
-    assertAdmittedRunCurrent?.();
-    if (params.isGrantCurrent?.() === false) {
-      throw new Error("MCP tool grant is no longer current");
-    }
-  };
-  const runTurnTaintOwner =
-    surface === "loopback"
-      ? bindRunTurnTaintOwner(params.admittedRunContext?.operationalRunInstance)
-      : undefined;
-  const isTurnTainted = runTurnTaintOwner?.isTainted;
-  const onToolOutcome: ToolOutcomeObserver | undefined = runTurnTaintOwner?.observe;
   const { senderIsOwner, scheduledTools } = resolveGatewaySenderAuthority(params, surface);
   const stableSessionSurface = surface === "loopback" && params.admittedRunContext !== undefined;
   const nodeExecSurface = surface === "loopback" && params.includeNodeExecTool === true;
@@ -277,6 +217,7 @@ export async function resolveGatewayScopedTools(
     classificationAgentId: policyAgentId,
   });
   const sandboxed = sandboxRuntime.sandboxed;
+  const sandbox = params.preparedSandbox?.enabled ? params.preparedSandbox : undefined;
   const preparedSandboxPolicy = sandboxRuntime.sandboxed ? sandboxRuntime.toolPolicy : undefined;
   const sessionControlAuthority = readAdmittedRunOperatorAuthority(params.admittedRunContext);
   const { policy: sandboxPolicy, renameOnly: sandboxSessionRenameOnly } =
@@ -430,7 +371,7 @@ export async function resolveGatewayScopedTools(
     currentInboundAudio: params.currentInboundAudio,
     sessionId: params.sessionId,
     requireExplicitMessageTarget: params.requireExplicitMessageTarget,
-    toolBindings: params.toolBindings,
+    toolBindings: bindMemoryImportWorkspace(params.toolBindings, sandbox),
     senderIsOwner,
     gitContributorProfileId: params.gitContributorProfileId,
     config: params.cfg,
@@ -458,6 +399,15 @@ export async function resolveGatewayScopedTools(
   let messageToolAvailable = true;
   const openClawToolOptions: Parameters<typeof createOpenClawToolsAsync>[0] = {
     ...commonToolOptions(),
+    fsPolicy: resolveCapturedOpenClawToolsFsPolicy(
+      {
+        config: params.cfg,
+        agentSessionKey: params.sessionKey,
+        sessionPermissionPolicy,
+        pluginExecutionAuthority: sessionControlAuthority,
+      },
+      sessionAgentId,
+    ),
     retainUnavailableMessageTool: true,
     onMessageToolAvailability: (available) => {
       messageToolAvailable = available;
@@ -467,7 +417,7 @@ export async function resolveGatewayScopedTools(
     gatewayManagementActionsAllowed,
     requesterIsSubagent: subagentPolicy !== undefined,
     agentSessionKey: params.sessionKey,
-    messageToolTurnCapability:
+    loopbackTurnCapability:
       surface === "loopback" && params.messageActionTurnCapability
         ? { token: params.messageActionTurnCapability, sessionKey: runtimePolicySessionKey }
         : undefined,
@@ -513,8 +463,10 @@ export async function resolveGatewayScopedTools(
     ...scheduledTools.toolOptions,
     sourceReplyOnly: params.sourceReplyOnly,
     agentTo: params.agentTo,
-    agentThreadId: params.agentThreadId,
+    agentThreadId:
+      params.agentThreadId ?? (surface === "loopback" ? params.currentThreadTs : undefined),
     currentChannelId: params.currentChannelId ?? params.agentTo,
+    nativeChannelId: surface === "loopback" ? params.nativeChannelId : undefined,
     currentThreadTs: params.currentThreadTs ?? params.agentThreadId,
     replyToMode: params.replyToMode,
     onYield: params.onYield,
@@ -532,6 +484,15 @@ export async function resolveGatewayScopedTools(
     authProfileStore: params.authProfileStore,
     pinnedWidgetAuthoring: surface === "loopback" ? params.pinnedWidgetAuthoring : undefined,
     sandboxed,
+    pluginToolSandbox:
+      params.memoryImportRead && sandbox
+        ? { context: sandbox, pluginId: "knowledge", toolName: "knowledge_memory_import_progress" }
+        : undefined,
+    sandboxRoot: sandbox?.workspaceDir,
+    sandboxAgentId: sandbox?.agentId,
+    sandboxContainerWorkdir: sandbox?.containerWorkdir,
+    sandboxFsBridge: sandbox?.fsBridge,
+    sandboxReadOnlyResourceMounts: sandbox?.readOnlyResourceMounts,
     pluginToolAllowlist: collectExplicitAllowlist(catalogPolicies),
     pluginToolDenylist: catalogDenylist,
     cronCreatorToolAllowlist,
@@ -586,16 +547,52 @@ export async function resolveGatewayScopedTools(
   const execConfig = includeNodeExecTool
     ? resolveExecToolConfig({ cfg: params.cfg, agentId: policyAgentId })
     : undefined;
+  async function createMediatedTools(
+    options: NonNullable<Parameters<typeof createOpenClawCodingToolsInternalAsync>[0]>,
+  ): Promise<AnyAgentTool[]> {
+    if (!params.memoryImportRead || !sandbox || isToolAllowed(sandbox.tools, "read")) {
+      return await createOpenClawCodingToolsInternalAsync(options);
+    }
+    const otherNames = [...mediatedToolNames].filter((name) => name !== "read");
+    const tools = otherNames.length
+      ? (
+          await createOpenClawCodingToolsInternalAsync({
+            ...options,
+            runtimeToolAllowlist: otherNames,
+          })
+        ).filter((tool) => otherNames.includes(tool.name))
+      : [];
+    const reader = {
+      ...options,
+      runtimeToolAllowlist: ["read"],
+      toolConstructionPlan: {
+        includeBaseCodingTools: true,
+        includeShellTools: false,
+        includeChannelTools: false,
+        includeOpenClawTools: false,
+        includePluginTools: false,
+      },
+    };
+    const readTools = await createOpenClawCodingToolsInternalAsync({
+      ...reader,
+      conversationCapabilityProfile: await prepareConversationCapabilityProfile({
+        ...reader,
+        sandboxToolPolicy: preparedSandboxPolicy,
+      }),
+    });
+    return [...tools, ...readTools.filter((tool) => tool.name === "read")];
+  }
   const mediatedToolFamilies = new Set(Array.from(mediatedToolNames, resolveCoreToolFactoryFamily));
   const includeMediatedBaseCodingTools = mediatedToolFamilies.has("base-coding");
   const includeMediatedShellTools = mediatedToolFamilies.has("shell");
   const mediatedCodingTools =
-    surface === "loopback" && (includeMediatedBaseCodingTools || includeMediatedShellTools)
-      ? await createOpenClawCodingToolsInternalAsync({
+    surface === "loopback" &&
+    (!sandboxed || sandbox !== undefined) &&
+    (includeMediatedBaseCodingTools || includeMediatedShellTools)
+      ? await createMediatedTools({
           ...commonToolOptions(),
+          sandbox,
           skillsSnapshot: sandboxed ? undefined : params.skillsSnapshot,
-          ...(isTurnTainted ? { isTurnTainted } : {}),
-          ...(onToolOutcome ? { onToolOutcome } : {}),
           sessionEventSourcePolicy: params.sessionEventSourcePolicy,
           agentId: policyAgentId,
           sessionKey: runtimePolicySessionKey,
@@ -714,25 +711,14 @@ export async function resolveGatewayScopedTools(
     : toolsWithMediatedCoding;
 
   const coreToolNames = new Set(allTools.map((tool) => normalizeToolPolicyName(tool.name)));
+  if (params.memoryImportRead) {
+    coreToolNames.add("read");
+  }
   const bundledTools = (params.bundledTools ?? []).filter(
     (tool) => !coreToolNames.has(normalizeToolPolicyName(tool.name)),
   );
-  const bundledToolNames = new Set(bundledTools.map((tool) => normalizeToolPolicyName(tool.name)));
-  const mediatedCodingToolSet = new Set(mediatedCodingTools);
-  const candidateTools = bundledTools.length > 0 ? [...allTools, ...bundledTools] : allTools;
-  const networkWrappedTools =
-    surface === "loopback" && onToolOutcome
-      ? candidateTools.map((tool) =>
-          !mediatedCodingToolSet.has(tool) &&
-          (tool.resultContentSource === "network" ||
-            bundledToolNames.has(normalizeToolPolicyName(tool.name)) ||
-            LOOPBACK_NETWORK_TOOL_NAMES.has(normalizeToolPolicyName(tool.name)))
-            ? wrapLoopbackNetworkTool(tool, onToolOutcome, assertLoopbackExecutionCurrent)
-            : tool,
-        )
-      : candidateTools;
   const toolsForMessageProvider = filterToolsByMessageProvider(
-    networkWrappedTools,
+    bundledTools.length > 0 ? [...allTools, ...bundledTools] : allTools,
     params.messageProvider,
   );
   let nativeCreatorTools = (params.nativeCronCreatorToolAllowlist ?? []).map((name) => ({ name }));
