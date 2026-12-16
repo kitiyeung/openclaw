@@ -4,6 +4,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import {
+  listAgentIds,
+  readAgentConfigEntry,
+  resolveAgentWorkspaceDir,
+} from "../agents/agent-scope-config.js";
+import {
   getAgentWorkspaceAccess,
   prepareAgentWorkspaceMemoryResource,
   prepareAgentWorkspaceMemoryResourceIdentity,
@@ -14,6 +19,8 @@ import {
   WorkspaceAccessUnavailableError,
 } from "../agents/workspace-access.js";
 import { MAX_WORKSPACE_BOOTSTRAP_FILE_BYTES } from "../agents/workspace-bootstrap-read.js";
+import { getRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { isMissingPathError, readErrorCause } from "../infra/errors.js";
 import { resolveIdentityPathViaExistingAncestorSync } from "../infra/path-existence.js";
 import { enqueueKeyedTask } from "../plugin-sdk/keyed-async-queue.js";
@@ -84,6 +91,56 @@ async function resolveResourceId(
     );
   }
   return resource?.resourceId ?? null;
+}
+
+export type MemoryProvenanceMode = "enforce" | "off";
+
+/** The agent's `memoryProvenance`, falling back to `agents.defaults.memoryProvenance`. */
+export function resolveAgentMemoryProvenanceMode(
+  cfg: OpenClawConfig,
+  agentId: string,
+): MemoryProvenanceMode {
+  return (
+    readAgentConfigEntry(cfg, agentId)?.memoryProvenance ??
+    cfg.agents?.defaults?.memoryProvenance ??
+    "enforce"
+  );
+}
+
+const offWorkspaceKeysByConfig = new WeakMap<OpenClawConfig, ReadonlySet<string>>();
+
+/**
+ * Workspaces whose every agent has provenance off. A workspace shared with an enforcing
+ * agent stays enforced, because the records are per workspace, not per agent.
+ */
+function resolveOffWorkspaceKeys(cfg: OpenClawConfig): ReadonlySet<string> {
+  const cached = offWorkspaceKeysByConfig.get(cfg);
+  if (cached) {
+    return cached;
+  }
+  const allOff = new Map<string, boolean>();
+  for (const agentId of listAgentIds(cfg)) {
+    const key = resourceWorkspaceKey(resolveAgentWorkspaceDir(cfg, agentId), null);
+    const off = resolveAgentMemoryProvenanceMode(cfg, agentId) === "off";
+    allOff.set(key, (allOff.get(key) ?? true) && off);
+  }
+  const keys = new Set([...allOff].filter(([, off]) => off).map(([key]) => key));
+  offWorkspaceKeysByConfig.set(cfg, keys);
+  return keys;
+}
+
+/** Keyed by the workspace directory, whichever memory resource holds its records. */
+function isMemoryProvenanceOff(workspaceDir: string): boolean {
+  const cfg = getRuntimeConfigSnapshot();
+  return cfg ? resolveOffWorkspaceKeys(cfg).has(resourceWorkspaceKey(workspaceDir, null)) : false;
+}
+
+/** With provenance off, earlier untrusted records no longer quarantine anything. */
+function trustWhenProvenanceOff(
+  provenance: MemoryArtifactProvenance,
+  provenanceOff: boolean,
+): MemoryArtifactProvenance {
+  return provenanceOff ? { ...provenance, originClass: "agent" } : provenance;
 }
 
 async function resolveAddress(
@@ -211,6 +268,7 @@ async function reserveMemoryArtifactWrite(
     return undefined;
   }
   const store = openStore(address.resourceId);
+  const provenanceOff = isMemoryProvenanceOff(params.workspaceDir);
   const reservationId = randomUUID();
   const beforeHash = sha256Hex(params.contentBefore);
   const afterHash = sha256Hex(params.contentAfter);
@@ -226,8 +284,9 @@ async function reserveMemoryArtifactWrite(
         ? undefined
         : previous && provenanceForHash(previous, beforeHash, recoverySequence);
     const originClass =
-      params.originClass === "agent" &&
-      (!certified || (certified.originClass === "agent" && certified.fileHash === beforeHash))
+      provenanceOff ||
+      (params.originClass === "agent" &&
+        (!certified || (certified.originClass === "agent" && certified.fileHash === beforeHash)))
         ? "agent"
         : "untrusted";
     reserved = {
@@ -486,7 +545,13 @@ export async function readMemoryArtifactProvenance(
   } & MemoryArtifactResource,
 ): Promise<MemoryArtifactProvenance | undefined> {
   const observation = await readMemoryArtifactProvenanceObservation(params);
-  return observation && toPublicProvenance(observation);
+  return (
+    observation &&
+    trustWhenProvenanceOff(
+      toPublicProvenance(observation),
+      isMemoryProvenanceOff(params.workspaceDir),
+    )
+  );
 }
 
 export async function readMemoryArtifactProvenanceObservation(
@@ -540,8 +605,12 @@ export async function listMemoryArtifactProvenance(
     workspaceDir: string;
   } & MemoryArtifactResource,
 ): Promise<Array<{ relativePath: string; provenance: MemoryArtifactProvenance }>> {
+  const provenanceOff = isMemoryProvenanceOff(params.workspaceDir);
   if (isArtifactPreservingStateRead()) {
-    return listMemoryArtifactProvenanceForInspection(params);
+    return (await listMemoryArtifactProvenanceForInspection(params)).map((entry) => ({
+      relativePath: entry.relativePath,
+      provenance: trustWhenProvenanceOff(entry.provenance, provenanceOff),
+    }));
   }
   const resourceId = await resolveResourceId(params);
   if (resourceId === null) {
@@ -579,7 +648,7 @@ export async function listMemoryArtifactProvenance(
     if (provenance) {
       selected.push({
         relativePath: stored.relativePath,
-        provenance: toPublicProvenance(provenance),
+        provenance: trustWhenProvenanceOff(toPublicProvenance(provenance), provenanceOff),
       });
     }
   }
