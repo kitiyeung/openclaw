@@ -4,6 +4,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import { stripPlainTextToolCallBlocks } from "../../../packages/tool-call-repair/src/index.js";
 import { projectPluginMessageDeliveryFact } from "../../agents/embedded-agent-message-delivery.js";
 import { resolveAgentIdentity, resolveResponsePrefix } from "../../agents/identity.js";
+import { resolveManagedMediaRoot } from "../../agents/sandbox-paths.js";
 import { readStringArrayParam, readToolStringParam } from "../../agents/tools/common.js";
 import {
   copyReplyPayloadMetadata,
@@ -29,7 +30,7 @@ import type { AssistantDeliveryTtsFacts } from "../../llm/types.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { resolveOutboundMediaMaxBytes } from "../../media/configured-max-bytes.js";
 import { resolveLocalMediaPath } from "../../media/local-media-path.js";
-import { resolveOutboundAttachmentFromUrl } from "../../media/outbound-attachment.js";
+import { stageOutboundAttachmentFromUrl } from "../../media/outbound-attachment.js";
 import { resolveAgentScopedOutboundMediaAccess } from "../../media/read-capability.js";
 import { readBooleanParam } from "../../plugin-sdk/boolean-param.js";
 import { withChannelReadAuthority } from "../../shared/channel-read-authority.js";
@@ -55,7 +56,11 @@ import {
   applyMessageCrossContextMarker,
   executeGatewayAction,
 } from "./message-action-execution.js";
-import { collectAttachmentSources, normalizeSandboxMediaSource } from "./message-action-params.js";
+import {
+  collectAttachmentSources,
+  isLocalMessageMediaSource,
+  normalizeSandboxMediaSource,
+} from "./message-action-params.js";
 import { annotateSourceDelivery } from "./message-action-result-acceptance.js";
 import {
   applySendLocationToActionParams,
@@ -565,26 +570,36 @@ export async function executeMessageSend(ctx: ResolvedActionContext): Promise<Me
   const usesGatewayAction =
     !requiresCoreDelivery &&
     Boolean(gateway) &&
-    (channelPlugin.actions?.resolveExecutionMode?.({ action }) === "gateway" ||
+    (channelPlugin.actions?.resolveExecutionMode?.({ action, args: params }) === "gateway" ||
       channelPlugin.outbound?.deliveryMode === "gateway");
   if (usesGatewayAction && !dryRun) {
     let stagedPayload = sendPayload.payload;
     const mediaUrls = sendPayload.mediaUrls;
     const workspaceRoots = input.workspaceMediaAccess?.localRoots ?? [];
-    if (mediaUrls?.length && workspaceRoots.length > 0) {
+    if (mediaUrls?.length && (workspaceRoots.length > 0 || input.requesterOrigin)) {
       const maxBytes = resolveOutboundMediaMaxBytes({ cfg, channel, accountId });
       const stagedMediaUrls = await Promise.all(
         mediaUrls.map(async (mediaUrl) => {
           const localPath = resolveLocalMediaPath(mediaUrl);
-          if (
-            !localPath ||
-            !workspaceRoots.some((root) =>
+          // The Gateway sees only the session key, so a turn's room policy is applied here.
+          const workspaceRead =
+            localPath &&
+            workspaceRoots.some((root) =>
               isPathInside(path.resolve(root), path.resolve(localPath)),
-            )
-          ) {
+            );
+          const turnRead =
+            input.requesterOrigin &&
+            (localPath ? !resolveManagedMediaRoot(localPath) : isLocalMessageMediaSource(mediaUrl));
+          if (!workspaceRead && !turnRead) {
             return mediaUrl;
           }
-          return (await resolveOutboundAttachmentFromUrl(mediaUrl, maxBytes, { mediaAccess })).path;
+          const staged = await stageOutboundAttachmentFromUrl(
+            mediaUrl,
+            maxBytes,
+            { mediaAccess },
+            sendPayload.forceDocument,
+          );
+          return staged.path;
         }),
       );
       if (!stagedMediaUrls.every((mediaUrl, index) => mediaUrl === mediaUrls[index])) {

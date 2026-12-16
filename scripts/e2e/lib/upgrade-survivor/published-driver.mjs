@@ -14,6 +14,7 @@ import {
 import { runCancelableCommand } from "../../../lib/cancelable-command.mts";
 import { toErrorObject } from "../../../lib/error-format.mts";
 import { hasUnjoinedWork, runManagedCommand } from "../../../lib/managed-child-process.mts";
+import { resolveNpmJsonString } from "../../../lib/npm-json-output.mts";
 import { createPackageDistContentInventoryEntry } from "../../../lib/package-dist-inventory-contract.mts";
 import {
   classifyReleaseTrain,
@@ -307,8 +308,12 @@ process.exitCode = await runCancelableCommand(async (signal) => {
     let driverVersion = driverTag;
     if (driverTag === "latest") {
       await run("resolve-driver", "npm", ["view", "openclaw@latest", "version", "--json"]);
-      driverVersion = JSON.parse(
-        fs.readFileSync(path.join(artifacts, "resolve-driver.stdout"), "utf8"),
+      driverVersion = resolveNpmJsonString(
+        JSON.parse(fs.readFileSync(path.join(artifacts, "resolve-driver.stdout"), "utf8")),
+      );
+      assert(
+        driverVersion,
+        "npm latest must return a version string or a single-element string array",
       );
     }
     const driverRelease = parseReleaseVersion(driverVersion);
@@ -805,11 +810,6 @@ process.exitCode = await runCancelableCommand(async (signal) => {
       bytes: installedTree.bytes,
       contributors: installedTree.contributors.slice(0, 10),
     });
-    assert.deepEqual(
-      evaluateInstalledPackageBudget(installedTree),
-      [],
-      `Candidate package exceeds the 2026.9.3-9.8 updater compatibility budget (${installedTree.entries} entries, ${installedTree.bytes} bytes); see docs/ci/release-validation/package-acceptance.md#installed-package-tree-budget`,
-    );
     assert.equal(fs.readFileSync(orphanSidecar, "utf8"), orphanSidecarBytes);
     if (!observedTarget) {
       await ready("after-ready", port);
@@ -900,6 +900,11 @@ process.exitCode = await runCancelableCommand(async (signal) => {
         ]);
       }
     }
+    assert.deepEqual(
+      evaluateInstalledPackageBudget(installedTree),
+      [],
+      `Candidate package exceeds the 2026.9.3-9.8 updater compatibility budget (${installedTree.entries} entries, ${installedTree.bytes} bytes); see docs/ci/release-validation/package-acceptance.md#installed-package-tree-budget`,
+    );
     if (scopedRestore) {
       const afterUpdate = readJson(env.OPENCLAW_CONFIG_PATH);
       assert.equal(

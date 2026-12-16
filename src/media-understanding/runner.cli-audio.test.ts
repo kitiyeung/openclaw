@@ -244,7 +244,10 @@ it("keeps CLI prompt and transcript text out of the fallback warning", async () 
     const working = { ...base, command: "working-transcribe", args: ["{{AttachmentPath}}"] };
     const result = await runModels(fixture, [failing, working]);
     expect(result.outputs[0]?.text).toBe("cli transcript");
-    const warning = vi.mocked(logWarn).mock.calls.flat().join("\n");
+    const warning = vi
+      .mocked(logWarn)
+      .mock.calls.map(([message]) => message)
+      .join("\n");
     expect(warning).toContain("used working-transcribe after earlier entries failed");
     expect(warning).not.toContain(marker);
   });

@@ -124,6 +124,10 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
     forkedSession.forkSource?.sessionKey === forkedSession.parentSessionKey &&
     forkedSession.forkSource.sessionId !== params.sessionId,
   );
+  // Tool payloads reach Codex only here; elsewhere calls and results both render empty.
+  const preserveToolPayloads = Boolean(
+    params.continuation || params.pluginRuntimeRefreshMessages || preserveForkedToolResults,
+  );
   let contextImageGroups: CodexProjectedImageGroup[] = [];
   let turnContextImageGroups: CodexProjectedImageGroup[] = [];
   const assertProjectionCurrent = () => {
@@ -131,17 +135,19 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
     connection.assertCurrent();
     connection.runAbortController.signal.throwIfAborted();
   };
-  const inputAttachmentNote = await connection.prepareInputAttachments({
-    maxChars: Math.max(
-      0,
-      CODEX_TURN_START_TEXT_INPUT_MAX_CHARS -
-        (nativeHistoryProvenancePrefix?.length ?? 0) -
-        params.prompt.length -
-        2,
-    ),
-    assertCurrent: assertProjectionCurrent,
-    signal: connection.runAbortController.signal,
-  });
+  const inputAttachmentNote = (
+    await connection.prepareInputAttachments({
+      maxChars: Math.max(
+        0,
+        CODEX_TURN_START_TEXT_INPUT_MAX_CHARS -
+          (nativeHistoryProvenancePrefix?.length ?? 0) -
+          params.prompt.length -
+          2,
+      ),
+      assertCurrent: assertProjectionCurrent,
+      signal: connection.runAbortController.signal,
+    })
+  )?.text;
   assertProjectionCurrent();
   const admittedMessage =
     params.userTurnTranscriptRecorder?.message ??
@@ -192,10 +198,7 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
       assembledMessages: [...messages, ...(params.continuation?.messages ?? [])],
       prompt: params.prompt,
       maxRenderedContextChars: codexContinuityProjectionMaxChars,
-      toolPayloadMode:
-        params.continuation || params.pluginRuntimeRefreshMessages || preserveForkedToolResults
-          ? "preserve"
-          : "elide",
+      toolPayloadMode: preserveToolPayloads ? "preserve" : "elide",
       prepareFileContext,
       currentUserTurnIdempotencyKey,
       currentUserMessage: admittedMessage,
@@ -277,9 +280,7 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
         toolSpecs: toolBridge.specs,
         hasContinuation: Boolean(params.continuation),
         continuationMessages: params.continuation?.messages,
-        preserveToolPayload: Boolean(
-          params.continuation || params.pluginRuntimeRefreshMessages || preserveForkedToolResults,
-        ),
+        preserveToolPayload: preserveToolPayloads,
         projectionParams: {
           prompt: params.prompt,
           maxRenderedContextChars: codexContextProjectionMaxChars,
@@ -519,7 +520,9 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
   const applyResumeStaleBindingContinuityProjection = async (
     binding: NonNullable<typeof mutable.startupBinding>,
   ) => {
-    const newerVisibleMessages = selectCodexStaleBindingDelta(historyState.messages, binding);
+    const newerVisibleMessages = selectCodexStaleBindingDelta(historyState.messages, binding, {
+      toolResults: preserveToolPayloads,
+    });
     if (newerVisibleMessages.length === 0) {
       return false;
     }

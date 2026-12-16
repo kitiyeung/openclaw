@@ -93,19 +93,17 @@ export async function handleNodeNotificationEvent(
     MAX_NOTIFICATION_EVENT_TEXT_CHARS,
   );
 
-  let header = `Notification ${change} (node=${nodeId} key=${key}`;
+  const header = `Notification ${change} (node=${nodeId})`;
+  let details = `key=${JSON.stringify(key)}`;
   if (packageName) {
-    header += ` package=${packageName}`;
+    details += ` package=${JSON.stringify(packageName)}`;
   }
-  header += ")";
-  // Title and text come from other apps (messages, mail, push previews), so they reach the
-  // model inside the external-content boundary. The wrapper id is random per call, so
-  // duplicate detection keys on the unwrapped line.
   const message = change === "posted" ? [title, text].filter(Boolean).join(" - ") : "";
-  const summary = message
-    ? `${header}:\n${wrapExternalContent(message, { source: "device_notification" })}`
-    : header;
-  const dedupeText = message ? `${header}: ${message}` : header;
+  if (message) {
+    details += `: ${message}`;
+  }
+  const summary = `${header}:\n${wrapExternalContent(details, { source: "device_notification" })}`;
+  const dedupeText = `${header}: ${details}`;
 
   const assertAcceptanceCurrent = () => {
     config.assertCurrent();

@@ -355,7 +355,7 @@ type GatewayTransportContext = {
     opts?: GatewayBroadcastOpts,
   ) => void;
   nodeSendToAllSubscribed: (event: string, payload: unknown) => void;
-  nodeSubscribe: (nodeId: string, sessionKey: string, connId?: string) => void;
+  nodeSubscribe: (nodeId: string, sessionKey: string, connId?: string) => boolean;
   nodeUnsubscribe: (nodeId: string, sessionKey: string, connId?: string) => void;
   nodeUnsubscribeAll: (nodeId: string) => void;
   hasConnectedTalkNode: () => Promise<boolean>;
@@ -574,6 +574,7 @@ export type SessionMutationAuthorization = {
     assertSourceCurrent: () => void,
   ) => T;
   talkSessionTarget?: import("../talk/session-target.types.js").PreparedTalkSessionTarget;
+  dictationRecoveryTarget?: Readonly<{ identity: string; assertCurrent: () => void }>;
   /** Original materialized target; Stop must match producer facts, not a later row lookup. */
   admittedTarget?: Readonly<{ agentId: string; sessionKey: string; sessionId: string }>;
   assertCurrent: () => void;
@@ -723,6 +724,7 @@ export type GatewayBroadcastOpts = {
   sessionSubscriptionVerified?: boolean;
   /** Question owner authorizes ordinary own-run recipients without a broad question grant. */
   questionRecipient?: (client: GatewayClient) => boolean;
+  questionPending?: () => boolean;
   /** Presentation only, after the worker question's recipient check. */
   questionRequesterSessionKey?: (client: GatewayClient) => string | null | undefined;
   /** Host-only exact live exec binding; does not replace session disclosure checks. */

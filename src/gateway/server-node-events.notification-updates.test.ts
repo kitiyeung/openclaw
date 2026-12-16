@@ -19,8 +19,6 @@ const realQueue = await vi.importActual<typeof import("../infra/system-events.js
 
 const sessionKey = "agent:ops:main";
 
-// Posted notifications carry their title and text inside an external-content boundary whose id
-// is random per call; compare the line with the boundary folded back to its body.
 function pendingLines() {
   return peekSystemEvents(sessionKey).map((line) =>
     line.replace(
@@ -72,10 +70,10 @@ describe("posted notification updates", () => {
     await a.notify({ key: "alert", text: "Lower" });
 
     expect(pendingLines()).toEqual([
-      "Notification posted (node=phone-a key=ongoing): Received 39 KB",
-      "Notification posted (node=phone-b key=ongoing): B 1",
-      "Notification posted (node=phone-a key=Alert): Upper",
-      "Notification posted (node=phone-a key=alert): Lower",
+      'Notification posted (node=phone-a): key="ongoing": Received 39 KB',
+      'Notification posted (node=phone-b): key="ongoing": B 1',
+      'Notification posted (node=phone-a): key="Alert": Upper',
+      'Notification posted (node=phone-a): key="alert": Lower',
     ]);
   });
 
@@ -96,8 +94,8 @@ describe("posted notification updates", () => {
     await notify({ text: "Received 26 KB" });
 
     expect(pendingLines()).toEqual([
-      "Notification removed (node=phone-a key=ongoing)",
-      "Notification posted (node=phone-a key=ongoing): Received 26 KB",
+      'Notification removed (node=phone-a): key="ongoing"',
+      'Notification posted (node=phone-a): key="ongoing": Received 26 KB',
     ]);
   });
 

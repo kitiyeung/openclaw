@@ -131,6 +131,7 @@ import ai.openclaw.wear.shared.WearRealtimeTalkSnapshot
 import ai.openclaw.wear.shared.WearReplyText
 import ai.openclaw.wear.shared.WearReplyTextPage
 import ai.openclaw.wear.shared.WearReplyTextStatus
+import ai.openclaw.wear.shared.isWearNotificationReplyTerminal
 import ai.openclaw.wear.shared.wearSha256Hex
 import android.Manifest
 import android.content.Context
@@ -3374,7 +3375,14 @@ class NodeRuntime internal constructor(
                       }
                     },
                     // Only the focused runtime owns node commands and UI state.
-                    onEvent = { _, _ -> },
+                    onEvent = { event, payload ->
+                      if (event == "chat") {
+                        val chat = parseJsonParamsObject(payload)
+                        if (chat != null && isWearNotificationReplyTerminal(chat.nonBlankString("runId"), chat.nonBlankString("state"))) {
+                          wearProxyBridge()?.publishChat(chat, gatewayRoute = wearSha256Hex(stableId))
+                        }
+                      }
+                    },
                     customHeadersProvider = prefs::loadGatewayCustomHeaders,
                     ingressAuthorizationProvider = prefs::gatewayProxyAuthorization,
                   )
@@ -4765,6 +4773,10 @@ class NodeRuntime internal constructor(
       options,
       tls,
       bootstrapHandoff = auth.bootstrapHandoff,
+      onReady =
+        tls?.takeIf { it.expectedFromSetupCode }?.expectedFingerprint?.let { fingerprint ->
+          { scope.launch(Dispatchers.IO) { prefs.promoteGatewaySetupTlsFingerprint(endpoint.stableId, fingerprint) } }
+        },
     )
   }
 
@@ -4836,7 +4848,7 @@ class NodeRuntime internal constructor(
       connectAfterTlsCheckLocked(endpoint = endpoint, auth = auth, connectAttemptId = connectAttemptId)
       return
     }
-    if (tls != null) {
+    if (tls != null && !tls.expectedFromSetupCode) {
       val storedFingerprint = tls.expectedFingerprint
       intent.handedOff = true
       if (intent.manualTlsTrust && storedFingerprint == null) {

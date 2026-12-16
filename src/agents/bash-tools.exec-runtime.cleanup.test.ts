@@ -1,6 +1,7 @@
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { captureExecRequestOwners, withExecRequestTurn } from "../infra/exec-request-context.js";
+import * as logger from "../logger.js";
 import type { ManagedRun, RunExit, SpawnInput } from "../process/supervisor/types.js";
 import { createTestOperatorAuthority } from "./admitted-run-context.test-support.js";
 import { captureExecRequestCancellation } from "./bash-process-control.js";
@@ -405,17 +406,34 @@ it.each(["rejects", "succeeds", "absent"] as const)(
           }),
     }));
     const cleanupScope = createAgentCleanupScope();
-    await cleanupScope.run(async () => {
-      const run = await runTestExecProcess({ command: "sleep 60", timeoutSec: 5 });
-      const outcome = await run.promise;
-      assert(outcome.status === "failed");
-      expect(outcome).toMatchObject({ failureKind: "overall-timeout", timedOut: true });
-      expect(outcome.reason).toMatch(/^@1\n\nCommand timed out after 5 seconds\./);
-      const [beforeFailure, ...afterFailure] = outcome.reason.split(descendantCleanupFailure);
-      expect(beforeFailure).toContain("Command timed out");
-      expect(afterFailure).toHaveLength(1);
-    });
-    expect(cleanupScope.outcome).toBe("uncertain");
+    const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
+    try {
+      await cleanupScope.run(async () => {
+        const run = await runTestExecProcess({
+          command: "sleep 60 --token=synthetic-secret",
+          timeoutSec: 5,
+          sessionKey: "agent:main:cleanup-expiry",
+        });
+        const outcome = await run.promise;
+        assert(outcome.status === "failed");
+        const cleanupWarnings = warn.mock.calls
+          .map(([message]) => message)
+          .filter((message) => message.includes("finalization after process failure"));
+        expect(cleanupWarnings).toHaveLength(1);
+        expect(cleanupWarnings[0]).toContain(
+          `process session ${run.session.id}, agent session agent:main:cleanup-expiry.`,
+        );
+        expect(cleanupWarnings[0]).not.toContain("synthetic-secret");
+        expect(outcome).toMatchObject({ failureKind: "overall-timeout", timedOut: true });
+        expect(outcome.reason).toMatch(/^@1\n\nCommand timed out after 5 seconds\./);
+        const [beforeFailure, ...afterFailure] = outcome.reason.split(descendantCleanupFailure);
+        expect(beforeFailure).toContain("Command timed out");
+        expect(afterFailure).toHaveLength(1);
+      });
+      expect(cleanupScope.outcome).toBe("uncertain");
+    } finally {
+      warn.mockRestore();
+    }
   },
 );
 
@@ -474,12 +492,15 @@ it.each([
   const exit = createDeferred<RunExit>();
   const observed: string[] = [];
   const removal = vi.fn(() => true);
+  const receipt = completedReceipt(removal);
+  const delivery = createDeferred<Awaited<typeof receipt.settled>>();
   enqueueSessionEventMock.mockImplementation((_text, options) => {
     observed.push("enqueue");
     expect(options.deliveryContext).toEqual(deliveryContext);
-    return completedReceipt(removal);
+    return { ...receipt, settled: delivery.promise };
   });
-  queueRun(() => exit.promise, path === "quiet" ? "" : "retained output\n");
+  const output = path === "quiet" ? "" : "retained output\n";
+  queueRun(() => exit.promise, output);
   const sessionKey = path === "unrouted" ? undefined : "agent:main:main";
   const run = await runTestExecProcess({
     ...notificationRouting,
@@ -503,6 +524,9 @@ it.each([
   expectRoutingReleased(retained);
   expect(retained?.stdin).toBeUndefined();
   expect(retained?.notifyOnExitRemoval).toBe(trace.includes("enqueue") ? removal : undefined);
+  delivery.resolve(await receipt.settled);
+  await vi.waitFor(() => expect(retained?.notifyOnExitRemoval).toBeUndefined());
+  expect(getFinishedSession(run.session.id)).toMatchObject({ aggregated: output });
   expect(removal).not.toHaveBeenCalled();
 });
 it.each(["task", "persistent task", "stdin"])(
