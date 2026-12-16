@@ -15,6 +15,7 @@ import { replaceSessionEntrySync } from "../src/config/sessions/session-accessor
 import { readSessionEntrySummariesInWorker } from "../src/config/sessions/session-entry-read-runtime.js";
 import { readSessionQueuedInputPage } from "../src/config/sessions/session-pending-input-history.js";
 import type { GatewayClient } from "../src/gateway/client.js";
+import { findSubagentSpawnReceipt } from "../src/gateway/server.subagent-stop-settlement.product.test-support.js";
 import { buildMockOpenAiResponsesProvider } from "../src/gateway/test-openai-responses-model.js";
 import { readActiveGatewayLockIdentity } from "../src/infra/gateway-lock.js";
 import { writeGatewayRestartIntentSync } from "../src/infra/restart-intent.js";
@@ -80,6 +81,11 @@ const fresh = (cycle: number) => `FRESH_AFTER_RESTART_${cycle}`;
 const CRASH_QUEUED = "QUEUED_BEFORE_RESTART_2_0";
 const AFTER_CRASH = "FRESH_AFTER_CRASH_WORKS";
 const WARMUP = "COMPACTION_HISTORY_TO_SUMMARIZE";
+const SETTLE_RESTART_ROOT = "SETTLE_RESTART_ROOT";
+const SETTLE_RESTART_LEAF = "SETTLE_RESTART_LEAF";
+const SETTLE_RESTART_SECOND_LEAF = "SETTLE_RESTART_SECOND_LEAF";
+const SETTLE_RESTART_RESULT = "SETTLE_RESTART_RESULT";
+const SETTLE_RESTART_REPLY = "SETTLE_RESTART_REPLY";
 
 function expectCleanHistory(messages: unknown[]) {
   expect(
@@ -483,6 +489,266 @@ async function providerFixture(signal: AbortSignal, childTimer = false) {
       ),
   };
 }
+
+it
+  .skipIf(process.platform === "win32")
+  .for(["remaining helper", "ended requester access"] as const)(
+  "recovers a chat woken by a helper across restart (%s)",
+  { timeout: 120_000 },
+  async (scenario, { signal, onTestFailed }) => {
+    const rootKey = "agent:main:dashboard:settle-restart";
+    const origin = "https://settle.restart.example.test";
+    const admin = "admin@settle.restart.example.test";
+    const scopes = ["operator.read", "operator.write"];
+    const endedAccess = scenario === "ended requester access";
+    const wakeStarted = createDeferred();
+    const continueWake = createDeferred();
+    const secondLeafStarted = createDeferred();
+    const releaseLeaf = createDeferred();
+    const leafStarted = createDeferred();
+    const failed = createDeferred<never>();
+    void failed.promise.catch(() => {});
+    const within = <T>(work: Promise<T>) =>
+      withinTest(Promise.race([work, failed.promise]), signal);
+    let ordinal = 0;
+    let resumed = 0;
+    let restarting = false;
+    let spawnedSecondLeaf = false;
+    const provider = await reserveTestPortListener({
+      offsets: [0],
+      signal,
+      createListener: () =>
+        restartProviderServer(failed, async (_request, response, body) => {
+          const input = JSON.stringify(body.input);
+          const tools = restartToolNames(body);
+          const id = ++ordinal;
+          const writeText = (text: string) =>
+            body.stream === false
+              ? writeRestartJsonText(response, text, String(id))
+              : writeOpenAiResponsesText(response, {
+                  text,
+                  messageId: `msg_${id}`,
+                  responseId: `resp_${id}`,
+                });
+          const tool = (name: string, args: object) => {
+            const wireName = tools.includes(name) ? name : "dispatch_action";
+            expect(tools).toContain(wireName);
+            writeRestartToolCall(
+              response,
+              "settle",
+              wireName,
+              wireName === name ? args : { id: name, args },
+              id,
+            );
+          };
+          const items = Array.isArray(body.input) ? body.input : [];
+          const spawn = findSubagentSpawnReceipt(
+            items.filter((item) => asRecord(item).type === "function_call_output"),
+          );
+          if (!tools.length) {
+            writeText("Synthetic settle restart chat");
+          } else if (input.includes(SETTLE_RESTART_ROOT)) {
+            expect(hasNewResumeInput(body)).toBe(false);
+            if (restarting && input.includes("SECOND_HELPER_DONE")) {
+              resumed++;
+              writeText(SETTLE_RESTART_REPLY);
+            } else if (input.includes(SETTLE_RESTART_RESULT) && !restarting) {
+              wakeStarted.resolve();
+              if (!endedAccess) {
+                await continueWake.promise;
+                tool("sessions_yield", {});
+              }
+            } else if (spawn) {
+              if (!endedAccess && !spawnedSecondLeaf) {
+                spawnedSecondLeaf = true;
+                tool("sessions_spawn", { task: SETTLE_RESTART_SECOND_LEAF, context: "isolated" });
+              } else {
+                tool("sessions_yield", {});
+              }
+            } else {
+              tool("sessions_spawn", { task: SETTLE_RESTART_LEAF, context: "isolated" });
+            }
+          } else if (input.includes(SETTLE_RESTART_LEAF)) {
+            leafStarted.resolve();
+            await releaseLeaf.promise;
+            writeText(SETTLE_RESTART_RESULT);
+          } else if (input.includes(SETTLE_RESTART_SECOND_LEAF)) {
+            secondLeafStarted.resolve();
+            if (restarting) {
+              writeText("SECOND_HELPER_DONE");
+            }
+          } else {
+            throw new Error(`Unexpected synthetic model request: ${currentInput(body)}`);
+          }
+        }),
+    });
+    const base = restartResumeConfig(
+      buildMockOpenAiResponsesProvider(`http://127.0.0.1:${provider.claim.port}/v1`),
+    );
+    let instance: Awaited<ReturnType<typeof createOpenClawTestInstance>> | undefined;
+    let client: Awaited<ReturnType<typeof connectProxiedRestartOperator>> | undefined;
+    onTestFailed(() => {
+      process.stderr.write(instance?.logs() ?? "");
+    });
+    await runQaGatewayFixture(
+      async () => {
+        const gateway = (instance = await createOpenClawTestInstance({
+          name: "requester-settle-restart",
+          signal,
+          gracefulShutdownTimeoutMs: 60_000,
+          config: {
+            ...base,
+            gateway: {
+              roles: {
+                default: "operator",
+                definitions: {
+                  operator: {
+                    scopes: ["operator.admin"],
+                    agents: "*",
+                    sessions: { others: "write" },
+                  },
+                  reader: { scopes: ["operator.read"], agents: "*", sessions: { others: "view" } },
+                },
+              },
+              mode: "local",
+              bind: "loopback",
+              trustedProxies: ["127.0.0.1", "::1"],
+              auth: {
+                mode: "trusted-proxy",
+                token: undefined,
+                trustedProxy: {
+                  userHeader: "x-forwarded-user",
+                  requiredHeaders: ["x-forwarded-proto"],
+                  allowLoopback: true,
+                  deviceAutoApprove: { enabled: true, scopes },
+                },
+                identityScopes: { [admin]: ["operator.admin"] },
+              },
+              controlUi: { enabled: false, allowedOrigins: [origin] },
+            },
+          },
+          env: restartResumeEnv,
+        }));
+        await gateway.startGateway();
+        client = await connectProxiedRestartOperator(gateway, {
+          user: "requester@settle.restart.example.test",
+          origin,
+          scopes,
+          signal,
+        });
+        const { profile } = await client.call<{ profile: { id: string } }>("users.self", {});
+        await client.call("sessions.create", { key: rootKey, agentId: "main" });
+        const root = await client.call<{ runId: string }>("chat.send", {
+          sessionKey: rootKey,
+          message: SETTLE_RESTART_ROOT,
+          idempotencyKey: randomUUID(),
+        });
+        await within(leafStarted.promise);
+        expect(
+          await client.call("agent.wait", { runId: root.runId, timeoutMs: 30_000 }),
+        ).toMatchObject({ status: "ok", yielded: true });
+        releaseLeaf.resolve();
+        await within(wakeStarted.promise);
+        const sessionKey = rootKey;
+        const running = readRestartSession(gateway.state.agentDir(), sessionKey);
+        expect(running?.lifecycleRunId).toEqual(
+          expect.stringMatching(/^announce:requester-settle:/),
+        );
+        if (!endedAccess) {
+          continueWake.resolve();
+          await within(secondLeafStarted.promise);
+          expect(
+            await client.call("agent.wait", {
+              runId: running?.lifecycleRunId,
+              timeoutMs: 30_000,
+            }),
+          ).toMatchObject({ status: "ok" });
+          await vi.waitFor(() => {
+            const settled = readRestartSession(gateway.state.agentDir(), sessionKey);
+            expect(settled).toMatchObject({ status: "done", lastRunId: running?.lifecycleRunId });
+            expect(settled?.lifecycleRunId).toBeUndefined();
+            expect(settled?.resumeAfterRestart).toBeUndefined();
+          });
+        }
+        if (endedAccess) {
+          await gateway.crashGateway();
+        } else {
+          await gateway.stopGateway();
+          expect(
+            readRestartSession(gateway.state.agentDir(), sessionKey)?.resumeAfterRestart,
+          ).toBeUndefined();
+        }
+        await client.close();
+        client = undefined;
+        restarting = true;
+        if (endedAccess) {
+          setUserProfileRole(profile.id, "reader", { env: gateway.env });
+          await closeOpenClawStateDatabaseAsync();
+        }
+        const verify = async () => {
+          await gateway.startGateway();
+          const observer = await connectProxiedRestartOperator(gateway, {
+            user: admin,
+            origin,
+            scopes: ["operator.admin"],
+            signal,
+          });
+          client = observer;
+          await within(
+            vi.waitFor(
+              async () => {
+                const history = await observer.call<{
+                  messages: unknown[];
+                  sessionInfo: { hasActiveRun: boolean };
+                }>("chat.history", { sessionKey });
+                const text = JSON.stringify(history.messages);
+                if (endedAccess) {
+                  const notices = history.messages.filter(
+                    (message) => asRecord(message).customType === "run-failed-before-reply",
+                  );
+                  expect(notices).toHaveLength(1);
+                  expect(asRecord(notices[0]).content).toEqual(
+                    expect.stringContaining("Your role on this Gateway does not allow it."),
+                  );
+                } else {
+                  expect(text).toContain(SETTLE_RESTART_REPLY);
+                  expect(
+                    history.messages.some(
+                      (message) => asRecord(message).customType === "run-failed-before-reply",
+                    ),
+                  ).toBe(false);
+                }
+                expect(history.sessionInfo.hasActiveRun).toBe(false);
+                expect(
+                  readRestartSession(gateway.state.agentDir(), sessionKey)?.resumeAfterRestart,
+                ).toBeUndefined();
+              },
+              { timeout: 15_000 },
+            ),
+          );
+          expect(resumed).toBe(endedAccess ? 0 : 1);
+          return observer;
+        };
+        const observer = await verify();
+        if (endedAccess) {
+          await gateway.stopGateway();
+          await observer.close();
+          client = undefined;
+          await verify();
+        }
+      },
+      () => client?.close(),
+      () => instance?.cleanup(),
+      async () => {
+        releaseLeaf.resolve();
+        continueWake.resolve();
+        provider.listener.closeAllConnections();
+        await provider.releaseListener();
+        await provider.claim.release();
+      },
+    );
+  },
+);
 
 it.skipIf(process.platform === "win32").for(["SIGKILL", "SIGTERM"] as const)(
   "resumes a timer child and tells its yielded parent after %s",
@@ -922,10 +1188,12 @@ it.skipIf(process.platform === "win32")(
   },
 );
 
-it.skipIf(process.platform === "win32")(
-  "records a visible outcome when a marked run loses requester authority before restart",
+it
+  .skipIf(process.platform === "win32")
+  .for(["marked run", "Memory import interrupted twice"] as const)(
+  "records a visible outcome when a %s loses requester authority before restart",
   { timeout: 180_000 },
-  async ({ signal, onTestFailed }) => {
+  async (scenario, { signal, onTestFailed }) => {
     const provider = await providerFixture(signal);
     const model = buildMockOpenAiResponsesProvider(provider.baseUrl);
     const origin = "https://revocation.restart.example.test";
@@ -945,6 +1213,11 @@ it.skipIf(process.platform === "win32")(
             definitions: {
               operator: {
                 scopes: ["operator.admin"],
+                agents: "*",
+                sessions: { others: "write" },
+              },
+              "session-writer": {
+                scopes: ["operator.read", "operator.sessions.write"],
                 agents: "*",
                 sessions: { others: "write" },
               },
@@ -985,6 +1258,58 @@ it.skipIf(process.platform === "win32")(
     await runQaGatewayFixture(
       async () => {
         await instance.startGateway();
+        if (scenario === "Memory import interrupted twice") {
+          const sessionKey = key(0, "stream");
+          const memoryImport = { kind: "memory", sources: ["daily-notes"] };
+          client = await connectAs(deniedUser);
+          const { profile } = await client.call<{ profile: { id: string } }>("users.self", {});
+          const { runId } = await client.call<{ runId: string }>("chat.send", {
+            sessionKey,
+            message: marker(0, "stream"),
+            idempotencyKey: randomUUID(),
+            toolBindings: { knowledge_scribe: memoryImport },
+          });
+          await provider.wait("ready:0:stream");
+          await instance.crashGateway();
+          await client.close();
+          client = undefined;
+          const saved = () => readRestartSession(instance.state.agentDir("other"), sessionKey);
+          const original = asRecord(saved()?.resumeAfterRestart);
+          expect(original).toMatchObject({
+            sourceRunId: runId,
+            memoryImport,
+            admittedSource: { kind: "gateway", snapshot: { profileId: profile.id } },
+          });
+          provider.restart();
+          await instance.startGateway();
+          await provider.wait("resume:0:stream");
+          await instance.crashGateway();
+          const successor = saved();
+          expect(successor?.lifecycleRunId).toEqual(expect.any(String));
+          expect(successor?.lifecycleRunId).not.toBe(runId);
+          expect(successor?.resumeAfterRestart).toMatchObject({
+            sourceRunId: successor?.lifecycleRunId,
+            memoryImport,
+            admittedSource: original.admittedSource,
+          });
+          setUserProfileRole(profile.id, "session-writer", { env: instance.env });
+          await closeOpenClawStateDatabaseAsync();
+          await instance.startGateway();
+          client = await connectAs(admin, ["operator.admin"]);
+          await vi.waitFor(
+            async () => {
+              const history = await client!.call<{ messages: unknown[] }>("chat.history", {
+                sessionKey,
+              });
+              expect(JSON.stringify(history.messages)).toContain(
+                "I did not resume this run after the Gateway restarted.",
+              );
+            },
+            { timeout: 15_000 },
+          );
+          expect(provider.calls.filter((call) => call.resumeInput)).toHaveLength(1);
+          return;
+        }
         for (const cycle of [0, 1]) {
           client = await connectAs(cycle === 0 ? deniedUser : healthyUser);
           if (cycle === 0) {
@@ -2051,6 +2376,24 @@ it.skipIf(process.platform === "win32").for(["suspend-reopened", "SIGTERM", "man
           expect(children.sessions).toHaveLength(1);
           expect(children.sessions[0]?.hasActiveRun).toBe(false);
           expect(["queued", "running", "interrupted"]).not.toContain(children.sessions[0]?.status);
+          if (mode === "managed") {
+            const logs = instance.logs();
+            const outcomes = [
+              ...logs.matchAll(/startup restart resume outcome: (\{[^\n]*\})/gu),
+            ].map((match) => JSON.parse(match[1]!));
+            expect(outcomes).toEqual(
+              expect.arrayContaining([
+                { agentId: "other", sessionKey: key(cycle, "tool"), outcome: "resumed" },
+                {
+                  agentId: "main",
+                  sessionKey: key(cycle, "parent"),
+                  outcome: "parked",
+                  reason: "yield-waiting",
+                },
+              ]),
+            );
+            expect(logs).toMatch(/startup restart resume: .*"parked":[1-9]/u);
+          }
           if (cycle === 1) {
             const summary = provider.summaries.find(
               (request) => request.cycle === cycle && request.name === "compact",

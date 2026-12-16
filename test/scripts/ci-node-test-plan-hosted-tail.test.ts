@@ -67,12 +67,12 @@ function expectBoundedHostedGroups(mode: "push" | "main" | "full") {
   );
   expect(jobs.length).toBeLessThanOrEqual(full ? 112 : mainValidation ? 90 : 69);
   if (full) {
-    const doctor = jobs.filter((job) =>
-      job.groups.some((group) => group.shard_name === "agentic-commands-doctor-sessions-cron"),
+    const dedicated = jobs.filter((job) =>
+      job.groups.some((group) => group.shard_name === "core-runtime-infra-system-runtime"),
     );
-    expect(doctor).toHaveLength(1);
-    expect(doctor[0]!.groups).toHaveLength(1);
-    expect(doctor[0]!.timeoutMinutes ?? 60).toBe(60);
+    expect(dedicated).toHaveLength(1);
+    expect(dedicated[0]!.groups).toHaveLength(1);
+    expect(dedicated[0]!.timeoutMinutes ?? 60).toBe(60);
   }
 
   const toolingOwners = owners.filter(
@@ -121,6 +121,7 @@ function expectBoundedHostedGroups(mode: "push" | "main" | "full") {
     ["core-runtime-infra-storage-state", 64],
     ...(full
       ? ([
+          ["agentic-commands-doctor-sessions-cron"],
           ["agentic-control-plane-runtime-state", 32],
           ["agentic-control-plane-runtime-server", 64],
           ["agentic-control-plane-http-plugin-ws", 32],
@@ -138,7 +139,9 @@ function expectBoundedHostedGroups(mode: "push" | "main" | "full") {
         const files = group.includePatterns!;
         expect(files, group.shard_name).toBeDefined();
         expect(files.length).toBeGreaterThan(0);
-        expect(files.length).toBeLessThanOrEqual(maxFiles);
+        if (maxFiles !== undefined) {
+          expect(files.length).toBeLessThanOrEqual(maxFiles);
+        }
         expect(group.configs).toEqual(owner.configs);
         expect(group.requiresDist).toBe(owner.requiresDist);
         expect(job.planConcurrency).toBe(1);
@@ -163,6 +166,7 @@ function expectBoundedHostedGroups(mode: "push" | "main" | "full") {
             !full &&
             ownerName === "agentic-gateway-methods" &&
             files.length > 32) ||
+          ownerName === "agentic-commands-doctor-sessions-cron" ||
           ownerName === "agentic-control-plane-runtime-state" ||
           ownerName === "agentic-control-plane-runtime-server" ||
           ownerName === "agentic-control-plane-http-plugin-ws"
@@ -178,6 +182,7 @@ function expectBoundedHostedGroups(mode: "push" | "main" | "full") {
     const expected = (owner.includePatterns ?? listWholeConfigSplitFiles(ownerName)!).filter(
       (file) => isRuntimeTestFileIncluded(file, selectedOptions),
     );
+    expect(actual.length, ownerName).toBeGreaterThan(0);
     expect(actual.toSorted()).toEqual(expected.toSorted());
     expect(new Set(actual).size).toBe(actual.length);
   }

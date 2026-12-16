@@ -58,7 +58,9 @@ export type PluginDiagnosticCode =
   | "configured-plugin-path-unavailable"
   | "dashboard-declaration-invalid"
   | "explicit-config-plugin-selection"
+  | "plugin-discovery-inspection-failed"
   | "plugin-install-path-missing"
+  | "plugin-manifest-inspection-failed"
   | "plugin-state-migration"
   | "plugin-source-snapshot-invalid"
   | "plugin-verification"
@@ -188,6 +190,7 @@ export type PluginManifestActivation = {
   onProviders?: string[];
   /** Agent harness runtime ids that should include this plugin in activation/load plans. */
   onAgentHarnesses?: string[];
+  agentHarnessesUseProviderId?: true;
   /** Command ids that should include this plugin in activation/load plans. */
   onCommands?: string[];
   /** Channel ids that should include this plugin in activation/load plans. */

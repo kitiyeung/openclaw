@@ -57,7 +57,6 @@ export class AgentHarnessSessionCleanupError extends Error {
   }
 }
 
-/** A model-independent harness preflight failed before an attempt could start. */
 export class AgentHarnessPreflightError extends Error {
   /** Stable machine-readable reason when the owner provides one. */
   readonly code?: string;
@@ -67,16 +66,38 @@ export class AgentHarnessPreflightError extends Error {
   readonly userMessage?: string;
   /** Optional public detail for desktop chat viewers, never channel replies. */
   readonly desktopMessage?: string;
+  readonly summaryAsTitle?: true;
 
   constructor(
     message: string,
-    options?: ErrorOptions & { scope?: "harness"; userMessage?: string; desktopMessage?: string },
+    options?: ErrorOptions & {
+      scope?: "harness";
+      userMessage?: string;
+      desktopMessage?: string;
+      summaryAsTitle?: true;
+    },
   ) {
     super(message, options);
     this.name = "AgentHarnessPreflightError";
     this.scope = options?.scope;
     this.userMessage = options?.userMessage;
     this.desktopMessage = options?.desktopMessage;
+    this.summaryAsTitle = options?.summaryAsTitle;
+  }
+}
+
+export class AgentHarnessToolPolicyError extends AgentHarnessPreflightError {
+  readonly runtimeLabel?: string;
+
+  constructor(message: string, runtimeLabel?: string, userMessage?: string) {
+    super(message, {
+      userMessage:
+        userMessage ??
+        (runtimeLabel
+          ? `${runtimeLabel} cannot run with this chat's tool restrictions. Choose a different model provider or update the tool settings.`
+          : undefined),
+    });
+    this.runtimeLabel = runtimeLabel;
   }
 }
 

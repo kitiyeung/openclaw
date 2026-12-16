@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createCliExitFailoverError } from "../../agents/cli-runner/exit-error.js";
-import { FailoverError } from "../../agents/failover-error.js";
+import { coerceToFailoverError, FailoverError } from "../../agents/failover-error.js";
 import { AUTH_PROFILE_COOLDOWN_ERROR_CODE } from "../../agents/failover/error.js";
 import { ContextPreparationTimeoutError } from "../../agents/failover/local-preparation-error.js";
 import { resolveReplyFailoverFacts } from "../../agents/failover/request-error-facts.js";
@@ -22,6 +22,7 @@ import {
 } from "../../agents/runtime-plan/auth-fixtures.test-support.js";
 import { resolvePreparedRuntimeAuthAttempts } from "../../agents/runtime-plan/resolve-auth.js";
 import { WorkerTaskError } from "../../infra/worker-task-pool.js";
+import { ProviderAuthFailure } from "../../plugins/provider-auth-failure.js";
 import { SkillResourceDeliveryLimitError } from "../../skills/runtime/resource-delivery-error.js";
 import { SkillLibraryError } from "../../skills/skill-library-error.js";
 import type { TemplateContext } from "../templating.js";
@@ -99,6 +100,23 @@ it.each([
   expect(externalReply(error)).toEqual(genericFailure);
 });
 
+it("shows a harness's typed sign-in detail when an auth failure has no fallback", () => {
+  const providerDetail =
+    "Antigravity needs its Google account verified before it can answer. For now, choose another model.";
+  const harnessError = new Error(
+    "Google Antigravity needs Google account verification (HTTP 403).",
+    {
+      cause: new ProviderAuthFailure("provider_unavailable", { providerDetail }),
+    },
+  );
+  const error = coerceToFailoverError(harnessError, { provider: "acp-antigravity" });
+  expect(error?.reason).toBe("auth");
+  expect(externalReply(error as Error)).toEqual({
+    text: `⚠️ ${providerDetail} Please try again in a few minutes.`,
+    isGenericRunnerFailure: false,
+  });
+});
+
 it("uses typed runtime guidance without exposing the private diagnostic", () => {
   const error = Object.assign(new Error("private runtime diagnostic"), {
     code: "codex_node_disconnected",
@@ -134,6 +152,25 @@ it("uses preserved format diagnostics without exposing raw details", () => {
   expect(reply.isGenericRunnerFailure).toBe(false);
   expect(reply.text).not.toContain("PRIVATE_CANARY");
 });
+
+it.each([true, undefined] as const)(
+  "promotes curated preflight guidance only with an explicit title opt-in: %s",
+  (summaryAsTitle) => {
+    const userMessage =
+      "The previous conversation process did not confirm shutdown; the conversation was preserved. Wait a moment, then try again in this conversation.";
+    const error = new AgentHarnessPreflightError("PRIVATE_PREFLIGHT_CANARY", {
+      userMessage,
+      summaryAsTitle,
+    });
+    const reply = externalReply(error);
+    expect(reply).toEqual({
+      text: userMessage,
+      isGenericRunnerFailure: false,
+      ...(summaryAsTitle ? { summaryAsTitle: true } : {}),
+    });
+    expect(JSON.stringify(reply)).not.toContain("PRIVATE_PREFLIGHT_CANARY");
+  },
+);
 
 it("keeps overloaded preflight diagnostics verbose-gated", () => {
   const message = `529 overloaded; reconnect before continuing. diagnostic-canary ${"x".repeat(1500)}`;

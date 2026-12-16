@@ -175,7 +175,7 @@ describe("configured MCP servers on CLI turns", () => {
   });
 
   it.each(["config", "run"] as const)(
-    "bridges configured MCP with a %s-selected node exec host without restricting native tools",
+    "bridges configured MCP with a %s-selected node exec host through guarded tools",
     async (source) => {
       const { sessionTarget } = fixture.session;
       const probeServer = await startProbeServer();
@@ -211,7 +211,10 @@ describe("configured MCP servers on CLI turns", () => {
           ...(source === "run" ? { execOverrides: { host: "node" as const } } : {}),
         });
         try {
-          expect(context.params.cliToolAvailability).toBeUndefined();
+          expect(context.params.cliToolAvailability).toMatchObject({
+            native: [],
+            openClaw: expect.arrayContaining(["exec", "probe__echo"]),
+          });
           expect(context.hostOwnedTools).toBeUndefined();
           const args = context.preparedBackend.backend.args ?? [];
           expect(args[args.indexOf("--disallowedTools") + 1]?.split(",")).toContain("WebSearch");
@@ -531,7 +534,7 @@ describe("configured MCP servers on CLI turns", () => {
           ...(minted!.bundledTools ? { bundledTools: minted!.bundledTools } : {}),
         });
         // An expired access token makes the next call refresh before any MCP request.
-        await saveMcpOAuthAccessTokenForTest(identity, "expired", -60);
+        await saveMcpOAuthAccessTokenForTest(identity, "expired", -60, new URL(server.url).origin);
         let grantCurrent = true;
         // The grant ends while the token request is in flight.
         server.state.beforeToken = async () => {

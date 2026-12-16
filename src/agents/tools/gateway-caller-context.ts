@@ -59,6 +59,7 @@ import type { GatewayToolCallerSource } from "./gateway-caller-context.types.js"
 import type { GatewayToolCallerReceiptAdmission } from "./gateway-caller-receipt.types.js";
 
 type GatewayToolCallerIdentity = {
+  readOnly?: boolean;
   /** Exact direct-turn owner captured before private harness state is projected away. */
   webchatMcpRequester?: WebchatMcpRequester;
   watchdogAttempt?: SessionControllerWatchdogAttempt;
@@ -88,6 +89,10 @@ type GatewayToolCallerIdentity = {
   gatewayUiCommandTarget?: GatewayUiCommandTarget;
   /** Prepared requesting-tool posture; absent authority never bypasses approvals. */
   fullPermission?: boolean;
+  /** Host-recorded session mode consent, never inferred from executable access. */
+  sessionFullAccessConsent?: boolean;
+  /** Exact session selected by a verified direct permission command, never model input. */
+  permissionSelectionSessionId?: string;
   /** Host-held current delegation grant. A posture boolean alone never authorizes a write. */
   assertAutoApproveChangesCurrent?: () => void | Promise<void>;
   operationalRunInstance?: OperationalRunInstanceRef;
@@ -542,6 +547,7 @@ export async function withGatewayToolCallerIdentity<T>(
               identity.sessionEventSettings,
             )
           : (identity.sessionEventSettings ?? inheritedOwner?.sessionEventSettings),
+      readOnly: inheritedOwner?.readOnly === true || identity.readOnly === true ? true : undefined,
       sessionEventModel: inheritedValue("sessionEventModel"),
       sessionEventCwd: inheritedValue("sessionEventCwd"),
       ...inheritSessionEventToolPolicy(identity, inheritedOwner),
@@ -562,6 +568,12 @@ export async function withGatewayToolCallerIdentity<T>(
         inheritedOwner?.fullPermission === false || identity.fullPermission === false
           ? false
           : inheritedValue("fullPermission"),
+      sessionFullAccessConsent:
+        inheritedOwner?.sessionFullAccessConsent === false ||
+        identity.sessionFullAccessConsent === false
+          ? false
+          : inheritedValue("sessionFullAccessConsent"),
+      permissionSelectionSessionId: inheritedValue("permissionSelectionSessionId"),
       assertAutoApproveChangesCurrent:
         inheritedOwner?.assertAutoApproveChangesCurrent || identity.assertAutoApproveChangesCurrent
           ? () => {
@@ -659,6 +671,7 @@ export function createGatewayToolCallerWrapper(
       ? {
           agentId,
           sessionKey: source.agentSessionKey.trim(),
+          readOnly: source.fsPolicy?.readOnly,
           gatewayUiCommandTarget: source.gatewayUiCommandTarget,
           turnSourceChannel: source.agentChannel,
           turnSourceTo: source.currentMessagingTarget ?? source.currentChannelId ?? source.agentTo,

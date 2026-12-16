@@ -33,6 +33,7 @@ import { TOOL_CALL_RAW_TOOL_NAME } from "../../core-tool-facts.js";
 import { gateBoundTool } from "../../harness/host-bound-tool.js";
 import { isWorkspaceTool } from "../../harness/host-capability-workspace.js";
 import { createAgentHarnessToolSurfaceRuntimeCore } from "../../harness/tool-surface-bridge.js";
+import { createConversationScribeToolBindings } from "../../knowledge-conversation-scribe.js";
 import {
   isLocalModelLeanEnabled,
   resolveLocalModelLeanPreserveToolNames,
@@ -105,7 +106,6 @@ export async function prepareEmbeddedAttemptToolBase(params: {
   skillsSnapshot: EmbeddedRunAttemptParams["skillsSnapshot"];
   codeModeSkills: readonly CodeModeSkill[];
   installedSkills?: OpenClawCodingToolsOptions["installedSkills"];
-  reviewTranscript?: NonNullable<OpenClawCodingToolsOptions["exec"]>["reviewTranscript"];
   toolSearchCatalogExecutor: ToolSearchCatalogToolExecutor;
 }) {
   const { attempt } = params;
@@ -154,7 +154,7 @@ export async function prepareEmbeddedAttemptToolBase(params: {
       trigger: attempt.trigger,
       // Only restore discovery for a pinned plugin plan. Its catalog is built after the
       // ordinary flush policy projection, from that plan's writers and lookup tools alone.
-      memoryFlushToolSearch: attempt.memoryFlushPin?.needsDispatcher,
+      memoryFlushDispatcher: attempt.memoryFlushPin?.dispatcher,
       agentId: params.setup.sessionAgentId,
       sessionKey: params.setup.sandboxSessionKey,
       forceMessageTool: forceDirectMessageTool,
@@ -414,14 +414,7 @@ export async function prepareEmbeddedAttemptToolBase(params: {
           ...attempt.toolBindings,
           knowledge_remember: knowledgeRememberCallKey,
           ...(attempt.toolBindings?.knowledge_scribe === "conversations" && completionCheck
-            ? {
-                knowledge_conversation_history_after: (key: string) =>
-                  completionCheck.conversationScribe?.historyAfter(key),
-                knowledge_plan_conversations: (key: string, updatedAt: number) =>
-                  completionCheck.conversationScribe?.isListedAt(key, updatedAt) ?? true,
-                knowledge_finish_conversation: (key: string, through: number) =>
-                  completionCheck.conversationScribe?.publicationWindow(key, through),
-              }
+            ? createConversationScribeToolBindings(() => completionCheck.conversationScribe)
             : {}),
         },
         exec: {
@@ -432,7 +425,6 @@ export async function prepareEmbeddedAttemptToolBase(params: {
             : {}),
           config: attempt.config,
           elevated: attempt.bashElevated,
-          reviewTranscript: params.reviewTranscript,
         },
         sandbox: params.setup.sandbox,
         stagedMediaPaths: resolveStagedInputMediaPaths(attempt.media),
@@ -442,6 +434,7 @@ export async function prepareEmbeddedAttemptToolBase(params: {
         operationalRunInstance: attempt.admittedRunContext.operationalRunInstance,
         computerTransport,
         pairedNodeComputerUse,
+        boundComputerClose: attempt.replyOperation && !attempt.oneShotCliRun ? true : undefined,
         conversationRecall: attempt.conversationRecall,
         memoryAudience: attempt.memoryAudience,
         oneShotCliRun: attempt.oneShotCliRun,
@@ -596,6 +589,7 @@ export async function prepareEmbeddedAttemptToolBase(params: {
         const permission = await prepareRunSessionPermissionPolicy({
           root: params.setup.sessionPermissionRoot,
           mode: attempt.permissionMode,
+          fullAccessConsentSessionId: attempt.permissionChange?.fullAccessConsentSessionId,
           pluginExecutionAuthority,
           config: attempt.config,
           agentId: params.setup.sessionAgentId,

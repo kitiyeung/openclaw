@@ -63,6 +63,7 @@ type AgentHarnessToolSurfaceBindingOptions = Readonly<{
 export type AgentHarnessHostCapabilities = Readonly<{
   kind: "agent-harness-host-capability";
   version: 1;
+  readOnly?: boolean;
   /** Fails closed unless this exact admitted run capability remains active. */
   assertActive: () => void;
   /** Prepare history only when a native thread must be freshly seeded, under this run's authority. */
@@ -94,6 +95,7 @@ export type AgentHarnessHostCapabilities = Readonly<{
   assertNativeSubagentSpawnAllowed?: () => void;
   /** Binds the actual native model and Access selection; returns undefined only for runs without an operator source. */
   bindModelExecution?: AgentHarnessModelExecutionBinder;
+  cyberAccessPrograms?: readonly import("../../../packages/gateway-protocol/src/schema/sessions-row.js").CyberAccessProgram[];
   /** Retains the original source for already-admitted work beyond foreground completion. */
   retainSourceAuthority?: () =>
     | Readonly<{
@@ -231,6 +233,8 @@ export type AgentHarnessHostCapabilities = Readonly<{
     description: string;
     /** Full action evidence for authenticated reviewer surfaces, not channel messages. */
     detail?: string;
+    /** Complete evidence retained with this live request for authenticated review. */
+    reviewEvidence?: string;
     severity: "info" | "warning";
     toolName: string;
     toolCallId?: string;
