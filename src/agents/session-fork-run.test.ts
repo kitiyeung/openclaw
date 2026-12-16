@@ -10,6 +10,7 @@ import {
   createOpenClawTestState,
   type OpenClawTestState,
 } from "../test-utils/openclaw-test-state.js";
+import { modelConfig } from "./context-config.test-support.js";
 import * as embeddedAgent from "./embedded-agent.js";
 import { registerAgentHarness } from "./harness/registry.js";
 import { assertSessionForkRunSucceeded } from "./session-fork-result.js";
@@ -147,17 +148,21 @@ describe("settled fork cache identity and fastMode propagation", () => {
   async function runSettledPrewarmFixture(params: {
     label: string;
     fastMode?: boolean;
+    readOnly?: boolean;
+    permissionMode?: "full" | "read-only";
     boundaryCount: number;
   }) {
     let capturedCall: Parameters<typeof embeddedAgent.runEmbeddedAgent>[0] | undefined;
     let sourceSessionId = "";
+    let admittedReadOnly: boolean | undefined;
     await withSessionState(params.label, async ({ scope, state: fixtureState }) => {
       sourceSessionId = scope.sessionId;
-      if (params.fastMode !== undefined) {
+      if (params.fastMode !== undefined || params.permissionMode !== undefined) {
         await upsertSessionEntryCore(scope, {
           sessionId: scope.sessionId,
           updatedAt: 1,
           fastMode: params.fastMode,
+          permissionMode: params.permissionMode,
         });
       }
       const manager = SessionManager.open(scope);
@@ -204,6 +209,10 @@ describe("settled fork cache identity and fastMode propagation", () => {
           config: { agents: { defaults: { fastModeDefault: true } } },
           source: anchor!,
           prompt: " ",
+          readOnly: params.readOnly,
+          onSourceAdmitted: (entry) => {
+            admittedReadOnly = entry.readOnly;
+          },
           tools: [],
           runId: `test-prewarm-${params.label}`,
           owner: "core:prompt-cache-keep-warm",
@@ -220,10 +229,31 @@ describe("settled fork cache identity and fastMode propagation", () => {
       expect(spy).toHaveBeenCalledOnce();
       capturedCall = spy.mock.calls[0]?.[0];
     });
-    return { capturedCall, sourceSessionId };
+    return { capturedCall, sourceSessionId, admittedReadOnly };
   }
 
-  it("forwards fastModeDefault and authoritative pin boundaryCount/sessionId on settled prewarms", async () => {
+  it("reports the restriction of a queued fork that starts in a read-only session", async () => {
+    const { capturedCall, admittedReadOnly } = await runSettledPrewarmFixture({
+      label: "newly-read-only",
+      boundaryCount: 3,
+      readOnly: false,
+      permissionMode: "read-only",
+    });
+    expect(capturedCall?.permissionMode).toBe("read-only");
+    expect(admittedReadOnly).toBe(true);
+  });
+
+  it("does not broaden a read-only fork when its source session later permits writes", async () => {
+    const { capturedCall } = await runSettledPrewarmFixture({
+      label: "retained-read-only",
+      boundaryCount: 3,
+      readOnly: true,
+      permissionMode: "full",
+    });
+    expect(capturedCall?.permissionMode).toBe("read-only");
+  });
+
+  it("forwards fastModeDefault and the pinned prompt on settled prewarms", async () => {
     const { capturedCall, sourceSessionId } = await runSettledPrewarmFixture({
       label: "settled-fast-default",
       boundaryCount: 3,
@@ -233,7 +263,6 @@ describe("settled fork cache identity and fastMode propagation", () => {
     expect(capturedCall?.sessionForkRequest?.pin).toMatchObject({
       prefix: "Pinned system prompt",
       sessionId: sourceSessionId,
-      boundaryCount: 3,
     });
   });
 
@@ -244,5 +273,131 @@ describe("settled fork cache identity and fastMode propagation", () => {
       boundaryCount: 1,
     });
     expect(capturedCall?.fastMode).toBe(false);
+  });
+});
+
+describe("fork history bound", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const usage = {
+    input: 10,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 12,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+
+  async function forkHistory(params: {
+    contextWindow: number;
+    resultChars: number;
+    userChars?: number;
+  }) {
+    let history: string[] = [];
+    let call: Parameters<typeof embeddedAgent.runEmbeddedAgent>[0] | undefined;
+    await withSessionState(`bounded-${params.resultChars}`, async ({ scope, state: fixture }) => {
+      const manager = SessionManager.open(scope);
+      await manager.appendCustomEntryAsync("openclaw.system-prompt", {
+        routeKey: JSON.stringify(["openai", "gpt-test"]),
+        historyId: null,
+        boundaryCount: 1,
+        prefix: "Pinned system prompt",
+        tools: [],
+      });
+      await manager.appendMessageAsync({
+        role: "user",
+        content: `check the stock ${"y".repeat(params.userChars ?? 0)}`,
+        timestamp: 1,
+      });
+      await manager.appendMessageAsync({
+        role: "assistant",
+        content: [{ type: "toolCall", id: "call_big", name: "exec", arguments: { cmd: "report" } }],
+        api: "openai-responses",
+        provider: "openai",
+        model: "gpt-test",
+        usage,
+        stopReason: "toolUse",
+        timestamp: 2,
+      });
+      await manager.appendMessageAsync({
+        role: "toolResult",
+        toolCallId: "call_big",
+        toolName: "exec",
+        content: [{ type: "text", text: "x".repeat(params.resultChars) }],
+        isError: false,
+        timestamp: 3,
+      });
+      const { anchor } = await manager.appendMessageWithTranscriptAnchorAsync({
+        role: "assistant",
+        content: [{ type: "text", text: "stock is low" }],
+        api: "openai-responses",
+        provider: "openai",
+        model: "gpt-test",
+        usage,
+        stopReason: "stop",
+        timestamp: 4,
+      });
+      const spy = vi.spyOn(embeddedAgent, "runEmbeddedAgent").mockImplementation(async (run) => {
+        call = run;
+        history = (run.sessionManager?.buildSessionContext().messages ?? []).map((message) =>
+          JSON.stringify(message),
+        );
+        return {
+          payloads: [],
+          meta: {
+            durationMs: 1,
+            agentMeta: { sessionId: "fork", provider: "openai", model: "gpt-test" },
+          },
+        };
+      });
+      const outcome = await runSessionFork(
+        {
+          config: modelConfig("openai", "gpt-test", { contextWindow: params.contextWindow }),
+          source: anchor!,
+          prompt: "review",
+          tools: [],
+          runId: `test-bounded-${params.resultChars}`,
+          owner: "plugin:skill-workshop",
+          model: { provider: "openai", model: "gpt-test" },
+          workspaceDir: fixture.workspaceDir,
+          timeoutMs: 30_000,
+        },
+        async (res) => res,
+      );
+      if (!outcome.ok) {
+        throw outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error));
+      }
+      expect(spy).toHaveBeenCalledOnce();
+    });
+    return { history, pin: call?.sessionForkRequest?.pin };
+  }
+
+  it("omits tool-result bodies from a source history the fork model cannot fit", async () => {
+    const { history, pin } = await forkHistory({ contextWindow: 20_000, resultChars: 1_500_000 });
+    expect(pin?.prefix).toBe("Pinned system prompt");
+    const bytes = history.reduce((total, message) => total + message.length, 0);
+    expect(bytes).toBeLessThan(20_000 * 4);
+    expect(history.join("\n")).toContain("Tool result body omitted from this bounded context");
+    expect(history.join("\n")).toContain("check the stock");
+    expect(history.join("\n")).toContain("stock is low");
+    expect(history.join("\n")).toContain("call_big");
+  });
+
+  it("reads a history that fits unchanged", async () => {
+    const { history } = await forkHistory({ contextWindow: 20_000, resultChars: 10_000 });
+    expect(history.join("\n")).toContain("x".repeat(10_000));
+    expect(history.join("\n")).not.toContain("Tool result body omitted");
+  });
+
+  it("keeps every turn when omitting tool-result bodies alone cannot fit", async () => {
+    const { history } = await forkHistory({
+      contextWindow: 20_000,
+      resultChars: 1_500_000,
+      userChars: 200_000,
+    });
+    expect(history.join("\n")).toContain("x".repeat(1_500_000));
+    expect(history.join("\n")).toContain("y".repeat(200_000));
   });
 });

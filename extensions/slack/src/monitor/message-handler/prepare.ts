@@ -55,7 +55,7 @@ import { formatSlackError } from "../../errors.js";
 import { sendMessageSlack } from "../../send.js";
 import { formatSlackTarget } from "../../target-parsing.js";
 import type { SlackFile, SlackMessageEvent } from "../../types.js";
-import { normalizeSlackAllowOwnerEntry } from "../allow-list.js";
+import { normalizeSlackAllowOwnerEntry, resolveSlackUserAllowListForTeam } from "../allow-list.js";
 import { readSlackAssistantThreadContext } from "../assistant-thread-context.js";
 import {
   authorizeSlackBotRoomMessage,
@@ -824,6 +824,7 @@ export async function prepareSlackMessage(params: {
       ? await resolveSlackPreflightAudioTranscript({
           media: preflightMedia,
           cfg,
+          chatType,
           accountId: account.accountId,
           originatingTo: sourceChannelTarget,
           sessionKey: preflightRouting.sessionKey,
@@ -1182,8 +1183,12 @@ export async function prepareSlackMessage(params: {
     abortSignal: opts.abortSignal,
   });
   const { threadLabel, threadStarterMedia } = threadContextData;
-  const { threadStarterBody, threadHistoryBody, shouldSeedInitialThreadContext } =
-    threadContextData;
+  const {
+    threadStarterBody,
+    threadHistoryBody,
+    threadHistoryBodyForReusedSession,
+    shouldSeedInitialThreadContext,
+  } = threadContextData;
   const threadScopedHistory = isThreadReply && ctx.threadHistoryScope === "thread";
   let roomHistory: HistoryEntry[] = [];
   if (
@@ -1209,7 +1214,8 @@ export async function prepareSlackMessage(params: {
     });
   }
 
-  const effectiveMedia = effectiveDirectMedia ?? threadStarterMedia;
+  const effectiveMedia =
+    effectiveDirectMedia ?? threadStarterMedia ?? threadContextData.threadHistoryMedia;
   const inboundMedia = await toInboundMediaFactsWithMetadata(effectiveMedia, {
     transcribed: (entry) =>
       effectiveMedia === effectiveDirectMedia && entry === preflightAudioMedia,
@@ -1343,6 +1349,14 @@ export async function prepareSlackMessage(params: {
       },
     },
     extra: {
+      ...(threadHistoryBodyForReusedSession === undefined
+        ? {}
+        : {
+            ThreadHistoryBodyForReusedSession: {
+              sessionKey,
+              body: threadHistoryBodyForReusedSession,
+            },
+          }),
       GroupThread: groupThread,
       GroupSubject: groupSessionSubject,
       ChannelPromptContext: channelMetadata ? [channelMetadata] : undefined,
@@ -1392,7 +1406,10 @@ export async function prepareSlackMessage(params: {
   const pinnedMainDmOwner = isDirectMessage
     ? resolvePinnedMainDmOwnerFromAllowlist({
         dmScope: cfg.session?.dmScope,
-        allowFrom: allowFromLower,
+        allowFrom: resolveSlackUserAllowListForTeam({
+          allowList: ctx.allowFrom,
+          teamId: opts.eventScope?.teamId ?? ctx.teamId,
+        }),
         normalizeEntry: normalizeSlackAllowOwnerEntry,
       })
     : null;

@@ -186,6 +186,13 @@ reason `agent_run_terminal_timeout` or `idle_timeout_circuit_breaker`. These are
 terminal stops, not provider failures or requests to try another model. The
 existing run deadline and cost limits still apply.
 
+For `caller_signal_aborted`, the same event includes `abortCause` when the
+existing cancellation category can be read safely, such as `user-stop`, `rpc`,
+`watchdog`, `restart`, `superseded`, `timeout`, or `external_signal`. This category does not include the
+private cancellation reason text and does not identify the original fault by
+itself. Correlate it with the run, session, and native-client diagnostics.
+Recording it does not change cancellation or permit another fallback attempt.
+
 Local session-coordination errors also stop fallback. For example, when prepared
 session capability metadata changes, or another write changes the session entry
 while a turn prepares its own write, OpenClaw surfaces that error without trying
@@ -427,7 +434,7 @@ A successful authenticated ChatGPT quota check replaces the saved subscription r
     Rate-limit cooldowns can also be model-scoped:
 
     - OpenClaw records `cooldownModel` for rate-limit failures when the failing model id is known.
-    - A sibling model on the same provider can still be tried when the cooldown is scoped to a different model.
+    - If two models hit timed rate limits on the same profile, each keeps its own retry deadline. A third model can still reply without clearing either deadline.
     - Billing/disabled windows still block the whole profile across models.
 
   </Accordion>
@@ -509,7 +516,7 @@ State is stored in the per-agent SQLite auth state:
 }
 ```
 
-Overloaded and rate-limit errors allow one same-provider auth-profile rotation by default before advancing to the next configured model fallback. The active runtime first uses its eligible same-model recovery budget. Auth-profile rotation and model fallback still require evidence that replaying the original attempt is safe. One exception continues instead of replaying: when a rate limit the same model cannot wait out arrives after every tool in the attempt has settled, the next configured model fallback continues the turn from the recorded tool results without resending the request or rerunning tools.
+Overloaded and rate-limit errors allow one same-provider auth-profile rotation by default before advancing to the next configured model fallback. The active runtime first uses its eligible same-model recovery budget. After all tools have settled, the embedded runner can recover from a temporary authentication failure using their recorded results. It tries one refresh of the selected account when eligible, then the next authorized account or configured model. For a rate limit the same model cannot wait out, it goes directly to the next configured model. A runtime that would need to resend the original request stops the handoff.
 
 Confirmed pre-execution tool rejections do not by themselves make an attempt
 replay-unsafe. Non-replay-safe operations that started, or may have started,
@@ -633,7 +640,7 @@ When every auth profile for a provider is already in cooldown, OpenClaw does not
   <Accordion title="Per-candidate decisions">
     - Persistent auth failures skip the whole provider immediately.
     - Billing disables usually skip, but the primary candidate can still be checked on a throttle so recovery is possible without restarting.
-    - The primary candidate may be checked near cooldown expiry, with a per-provider throttle.
+    - The primary candidate may be checked near cooldown expiry, at most once every 30 seconds per provider and agent directory. If local admission stops the check before dispatch, the next turn can check immediately. Once the request may have reached the provider, the 30-second interval applies.
     - Same-provider fallback siblings can be attempted despite cooldown when the failure looks transient (`rate_limit`, `overloaded`, or unknown). This is especially relevant when a rate limit is model-scoped and a sibling model may still recover immediately.
     - Transient cooldown checks are limited to one per provider per fallback run so a single provider does not stall cross-provider fallback.
 

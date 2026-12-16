@@ -83,7 +83,6 @@ const wakeEvents = resolveGlobalSingleton(
   () => new WeakSet<SystemEvent>(),
 );
 
-/** Duplicate-detection identity for occurrences whose text differs from it (`dedupeText`). */
 const systemEventIdentities = resolveGlobalSingleton(
   Symbol.for("openclaw.systemEvents.identities"),
   () => new WeakMap<SystemEvent, string>(),
@@ -182,14 +181,10 @@ type SystemEventOptions = {
   deliveryContext?: DeliveryContext;
   /** Replace the pending event for this context and delivery route. Requires contextKey. */
   replace?: boolean;
-  /**
-   * Text that identifies this event for duplicate detection when `text` varies per call, for
-   * example because it carries a random external-content boundary id. Defaults to `text`.
-   */
   dedupeText?: string;
 };
 
-type ReceiptOptions = { allowDuplicate?: boolean };
+type ReceiptOptions = { allowDuplicate?: boolean; occurrenceId?: string };
 
 function requireSessionKey(key?: string | null): string {
   const trimmed = normalizeOptionalString(key) ?? "";
@@ -310,6 +305,12 @@ function enqueueOwnedSystemEventEntry(
   const identity = options.dedupeText?.trim() || cleaned;
   const sameIdentity = (event: SystemEvent) =>
     (systemEventIdentities.get(event) ?? event.text) === identity;
+  if (
+    receiptOptions?.occurrenceId &&
+    entry.queue.some((event) => event.id === receiptOptions.occurrenceId)
+  ) {
+    return null;
+  }
   const normalizedContextKey = normalizeContextKey(options.contextKey);
   const normalizedDeliveryContext = normalizeDeliveryContext(options.deliveryContext);
   const matches = (event: SystemEvent) =>
@@ -372,7 +373,7 @@ function enqueueOwnedSystemEventEntry(
   }
   const event: SystemEvent = withExecRequestOwners(
     {
-      id: generateSecureUuid(),
+      id: receiptOptions?.occurrenceId ?? generateSecureUuid(),
       text: cleaned,
       ts: Date.now(),
       ...(options.inputProvenance ? { inputProvenance: options.inputProvenance } : {}),

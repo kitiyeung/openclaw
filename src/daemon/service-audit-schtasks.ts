@@ -62,6 +62,7 @@ export async function auditScheduledTaskDefinition(
   timeoutMs?: number,
   expectedCommand?: GatewayServiceExpectedCommand,
   expectedXml?: string,
+  windowsTaskAutoStartSuspended = false,
 ): Promise<string> {
   const sourcePath = resolveTaskScriptPath(env);
   const hiddenPath = resolveTaskLauncherScriptPath(
@@ -158,6 +159,7 @@ export async function auditScheduledTaskDefinition(
     // Pre-XML installers used /Create defaults for these settings.
     "Settings.ExecutionTimeLimit": "PT72H",
     "Settings.IdleSettings.StopOnIdleEnd": "true",
+    "Settings.Priority": "7",
     "Principals.Principal.LogonType": "InteractiveToken",
     "Settings.RestartOnFailure.Count": "0",
     "Settings.RestartOnFailure.Interval": "PT0S",
@@ -206,6 +208,7 @@ export async function auditScheduledTaskDefinition(
       }
     }
     if (
+      (windowsTaskAutoStartSuspended && key === "Settings.Enabled" && current === "false") ||
       (!expectedXml && preserved.test(key)) ||
       (expectedXml &&
         (nativeRegistration ||
