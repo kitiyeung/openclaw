@@ -432,8 +432,22 @@ const runMacos =
   !docsOnly &&
   isCanonicalRepository &&
   !releaseFastLane;
-// Older selected checkouts report only run_macos; retain their native Node coverage.
+const hasMacosNodePartitions = [1, 2].every((part) => hasPackageScript(`test:macos:ci:${part}`));
+const runMacosCleanup =
+  ordinaryPullRequest &&
+  !nativeGeneratedOnly &&
+  !docsOnly &&
+  isCanonicalRepository &&
+  !releaseFastLane &&
+  hasMacosNodePartitions &&
+  hasPackageScript("test:macos:ci:3") &&
+  changedPaths?.some((file) =>
+    /^src\/commands\/(?:cleanup-(?:path-dependencies|live-state|(?:workspace-)?plan|utils)|uninstall|reset)(?:\.test)?\.ts$/u.test(
+      file,
+    ),
+  );
 const runMacosNode =
+  runMacosCleanup ||
   runMacos ||
   (!ordinaryPullRequest &&
     !nativeGeneratedOnly &&
@@ -1499,7 +1513,15 @@ const plannedUiRealGatewayShards =
   uiTestGroups &&
   (!frozenTarget || releaseGate) &&
   typeof uiTestPlan.createUiRealGatewayTestShards === "function"
-    ? uiTestPlan.createUiRealGatewayTestShards(uiTestGroups.e2e)
+    ? uiTestPlan.createUiRealGatewayTestShards(
+        uiTestGroups.e2e,
+        process.env,
+        releaseGate ||
+          (workflowEventName === "workflow_dispatch" &&
+            process.env.OPENCLAW_CI_TARGET_CONTEXT_TARGET === "true")
+          ? 3
+          : 2,
+      )
     : selectedTestTargets
       ? []
       : [{ shard: 1, shard_count: 1, run_desktop: true, groups: uiTestGroups?.e2e }];
@@ -1612,7 +1634,7 @@ const nodeTestShards = targetNodeTestShards
       !shard.requiresDist && splitRuntimeJobs
         ? testRuntimePolicy.ciTestShardRuntimes(shard, testRuntimeMode)
         : null;
-    // Node-hosted packaging, retained-import, and native filesystem proofs launch pinned Bun children.
+    // Some Node-hosted proofs launch pinned Bun children.
     const needsBunChild =
       !shard.requiresDist &&
       shardRequiresTests(
@@ -1621,6 +1643,7 @@ const nodeTestShards = targetNodeTestShards
           "test/scripts/bun-standalone-codegen.test.ts",
           "src/infra/update-retained-runtime-imports.process.test.ts",
           "src/agents/worktrees/filesystem-native.test.ts",
+          "src/process/terminal-pty-node.test.ts",
         ],
         (plan) =>
           plan.configs?.some((config) =>
@@ -1628,6 +1651,7 @@ const nodeTestShards = targetNodeTestShards
               goToolingConfig,
               "test/vitest/vitest.infra.config.ts",
               "test/vitest/vitest.agents-support.config.ts",
+              "test/vitest/vitest.process.config.ts",
             ].includes(config),
           ),
       );
@@ -2219,14 +2243,15 @@ const manifest = {
   run_macos_node: runMacosNode,
   macos_node_matrix: createMatrix(
     runMacosNode
-      ? [1, 2].every((part) => hasPackageScript(`test:macos:ci:${part}`))
-        ? (hasPackageScript("test:macos:ci:3") ? [1, 2, 3] : [1, 2]).map((part) => ({
-            check_name: `macos-node-${part}`,
-            runtime: "node",
-            task: `test-${part}`,
-          }))
-        : // Historical targets keep their complete native suite in one job.
-          [{ check_name: "macos-node", runtime: "node", task: "test" }]
+      ? hasMacosNodePartitions
+        ? (runMacosCleanup ? [3] : hasPackageScript("test:macos:ci:3") ? [1, 2, 3] : [1, 2]).map(
+            (part) => ({
+              check_name: `macos-node-${part}`,
+              runtime: "node",
+              task: `test-${part}`,
+            }),
+          )
+        : [{ check_name: "macos-node", runtime: "node", task: "test" }]
       : [],
   ),
   run_macos_swift: runMacosSwift,

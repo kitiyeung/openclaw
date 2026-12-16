@@ -4,6 +4,9 @@ import { assert, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { buildExternalRunFailureReply } from "../../auto-reply/reply/agent-runner-failure-reply.js";
 import { buildReplyPayloads } from "../../auto-reply/reply/agent-runner-payloads.js";
+import { resolveAssistantTextInput } from "../../gateway/agent-event-assistant-text.js";
+import { boundInFlightRunSnapshotForChatHistory } from "../../gateway/chat-history-budget.js";
+import { projectInFlightRunSnapshot } from "../../gateway/chat-inflight-snapshot.js";
 import {
   markMcpLoopbackRequestFinished,
   markMcpLoopbackRequestStarted,
@@ -12,7 +15,12 @@ import {
   recordMcpLoopbackToolCallResult as recordMcpLoopbackToolCallResultForHandle,
   resolveMcpLoopbackYieldContext,
 } from "../../gateway/mcp-http.loopback-runtime.js";
-import { onAgentEvent, resetAgentEventsForTest } from "../../infra/agent-events.js";
+import { createChatRunState } from "../../gateway/server-chat-state.js";
+import {
+  onAgentEvent,
+  onAgentRuntimeEvent,
+  resetAgentEventsForTest,
+} from "../../infra/agent-events.js";
 import {
   areDiagnosticsEnabledForProcess,
   onTrustedToolExecutionEvent,
@@ -42,7 +50,6 @@ import { createStubChildAdapter } from "../../process/supervisor/supervisor.test
 import { createSessionControllerWatchdog } from "../../sessions/session-controller.watchdog.js";
 import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { createTestUserTurnTranscriptTarget } from "../../sessions/user-turn-transcript.test-support.js";
-import { prepareSystemAgentRunAdmission } from "../admitted-run-context.js";
 import { hashCliImageTurnEntryId } from "../cli-image-turn-correlation.js";
 import { findCliTerminalStopError } from "../failover-error.js";
 import { resolveAgentRunErrorLifecycleFields } from "../run-termination.js";
@@ -782,6 +789,54 @@ it("surfaces a Claude hook-stopped terminal result from JSON output", async () =
   });
 });
 
+function forkContext(persistenceError: Error) {
+  const context = claudeJsonlContext();
+  context.preparedBackend.backend.resumeArgs = ["--resume", "{sessionId}"];
+  context.preparedBackend.backend.forkArg = "--fork-session";
+  context.params.forkCliSessionOnResume = true;
+  context.params.claimCliSessionFork = vi.fn().mockResolvedValue(true);
+  context.params.persistCliSessionForkSuccessor = vi.fn().mockRejectedValue(persistenceError);
+  return context;
+}
+
+it.each([0, 1])("keeps delivery when saving a fork fails after CLI exit %i", async (exitCode) => {
+  const persistenceError = new Error("fork successor persistence failed");
+  const context = forkContext(persistenceError);
+  context.mcpDeliveryCapture = true;
+  mockCaptureSpawn(
+    (input, captureKey) => {
+      recordToolOutcome(
+        captureKey,
+        "message",
+        { action: "send", channel: TEST_MESSAGE_CHANNEL, target: "chat123", message: "sent once" },
+        "completed",
+        { status: "sent" },
+      );
+      input.onStdout?.(terminal("done", "fork-successor"));
+    },
+    { exitCode, stderr: exitCode === 0 ? "" : "CLI failed after delivery" },
+  );
+  const failure = await executePreparedCliRun(context, "fork-source").catch(
+    (error: unknown) => error,
+  );
+  expect(context.params.persistCliSessionForkSuccessor).toHaveBeenCalledExactlyOnceWith(
+    "fork-successor",
+  );
+  if (exitCode === 0) {
+    expect(failure).toBe(persistenceError);
+  } else {
+    assert(failure instanceof AggregateError);
+    expect(failure.errors).toEqual([
+      expect.objectContaining({ name: "FailoverError" }),
+      persistenceError,
+    ]);
+  }
+  expect(getCliMessagingDeliveryEvidence(failure)).toMatchObject({
+    didSendViaMessagingTool: true,
+    messagingToolSentTexts: ["sent once"],
+  });
+});
+
 it("preserves the terminal failure through fork persistence errors", async () => {
   const stdout = jsonl({
     type: "result",
@@ -793,20 +848,7 @@ it("preserves the terminal failure through fork persistence errors", async () =>
   mockOutput([stdout], { exitCode: 1 }, true);
   const persistenceError = new Error("fork successor persistence failed");
   persistenceError.name = "TimeoutError";
-  const persistCliSessionForkSuccessor = vi.fn().mockRejectedValue(persistenceError);
-  const context = buildPreparedCliRunContext({
-    output: "jsonl",
-    provider: "claude-cli",
-    runId: "run-fork-primary-failure",
-  });
-  context.preparedBackend.backend.resumeArgs = ["--resume", "{sessionId}"];
-  context.preparedBackend.backend.forkArg = "--fork-session";
-  context.params.forkCliSessionOnResume = true;
-  const admission = prepareSystemAgentRunAdmission({}, context.params.runId, "main", "fork-test");
-  onTestFinished(admission.close);
-  context.params.admittedRunContext = await admission.admit("embedded");
-  context.params.claimCliSessionFork = vi.fn().mockResolvedValue(true);
-  context.params.persistCliSessionForkSuccessor = persistCliSessionForkSuccessor;
+  const context = forkContext(persistenceError);
   const failure = await executePreparedCliRun(context, "fork-source").catch(
     (error: unknown) => error,
   );
@@ -821,7 +863,7 @@ it("preserves the terminal failure through fork persistence errors", async () =>
   expect((failure as AggregateError).message).toContain(
     "CLI turn failed and its fork successor could not be persisted",
   );
-  expect(persistCliSessionForkSuccessor).toHaveBeenCalledWith("fork-successor");
+  expect(context.params.persistCliSessionForkSuccessor).toHaveBeenCalledWith("fork-successor");
 });
 
 it("composes plugin-owned JSONL parsing into the production executor", async () => {
@@ -892,6 +934,62 @@ it("composes plugin-owned JSONL parsing into the production executor", async () 
     ]),
   );
   expect(trustedEvents).toEqual([]);
+});
+
+it("references the streamed Claude row in history without consuming an equal later reply", async () => {
+  const context = claudeJsonlContext();
+  const { runId } = context.params;
+  const chatRunState = createChatRunState();
+  onTestFinished(
+    onAgentRuntimeEvent((event) => {
+      if (event.runId === runId && event.stream === "assistant") {
+        const input = resolveAssistantTextInput(event.data);
+        if (input) {
+          chatRunState.updateBuffer(runId, input, event.assistantSource);
+        }
+      }
+    }),
+  );
+  const text = "Same answer.";
+  const row = (externalId: string, cliSessionId = "native") => ({
+    role: "assistant",
+    provider: "claude-cli",
+    content: [{ type: "text", text }],
+    __openclaw: { importedFrom: "claude-cli", externalId, cliSessionId },
+  });
+  const steer = { role: "user", __openclaw: { steerTargetRunId: runId } };
+  const event = (data: unknown) => jsonl({ type: "stream_event", event: data });
+  mockOutput([
+    jsonl({ type: "system", subtype: "init", session_id: "native" }),
+    event({ type: "message_start", message: { id: "first" } }),
+    streamDelta({ type: "text_delta", text }),
+    jsonl({
+      type: "assistant",
+      uuid: "reply",
+      session_id: "native",
+      message: { id: "first", role: "assistant", stop_reason: null, content: row("reply").content },
+    }),
+    event({ type: "message_delta", delta: { stop_reason: "tool_use" } }),
+    event({ type: "message_stop" }),
+    event({ type: "message_start", message: { id: "second" } }),
+    streamDelta({ type: "text_delta", text }),
+    terminal(text, "native"),
+  ]);
+  await executePreparedCliRun(context);
+  const snapshot = projectInFlightRunSnapshot({ chatRunState, runId });
+  const page = (messages: unknown[], maxBytes = 4096) =>
+    boundInFlightRunSnapshotForChatHistory({ snapshot, messages, maxBytes });
+  const earlier = row("earlier");
+  expect(page([earlier, row("reply", "other"), steer])?.text).toBe(text + "\n\n" + text);
+  expect(page([earlier, row("reply"), steer])).toMatchObject({
+    textFromMessage: 1,
+    text: "\n\n" + text,
+  });
+  // For a short saved reply, the reference costs more than the literal text.
+  const messages = [row("reply"), steer];
+  const exactBytes =
+    Buffer.byteLength(JSON.stringify(messages)) + Buffer.byteLength(JSON.stringify(snapshot));
+  expect(page(messages, exactBytes)?.text).toBe(text + "\n\n" + text);
 });
 
 it("streams native thinking snapshots and text with supervisor capture disabled", async () => {

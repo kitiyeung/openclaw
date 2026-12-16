@@ -703,7 +703,7 @@ export function releaseChildSpec(key) {
   return spec;
 }
 
-function normalizedAttemptJob(job, runAttempt) {
+export function normalizeReleaseAttemptJob(job, runAttempt) {
   const name = boundedString(job?.name, MAX_LABEL_LENGTH);
   if (!name) {
     throw new Error(`release child attempt ${runAttempt} contains an unnamed job`);
@@ -879,7 +879,10 @@ export function composeReleaseAttemptJobs(attempts, expected = {}) {
       if (prior && sameJobExecution(prior.rawJob, rawJob)) {
         continue;
       }
-      accepted.set(rawJob.name, { rawJob, job: normalizedAttemptJob(rawJob, expectedAttempt) });
+      accepted.set(rawJob.name, {
+        rawJob,
+        job: normalizeReleaseAttemptJob(rawJob, expectedAttempt),
+      });
     }
   }
 
@@ -892,13 +895,13 @@ export function composeReleaseAttemptJobs(attempts, expected = {}) {
       (entry) => entry.runAttempt === recorded.acceptedRunAttempt,
     );
     const raw = attempt?.jobs.find((job) => {
-      const normalized = normalizedAttemptJob(job, attempt.runAttempt);
+      const normalized = normalizeReleaseAttemptJob(job, attempt.runAttempt);
       return Object.entries(normalized).every(([key, value]) => recorded[key] === value);
     });
     if (selected && raw && sameJobExecution(selected.rawJob, raw)) {
       accepted.set(recorded.name, {
         rawJob: raw,
-        job: normalizedAttemptJob(raw, attempt.runAttempt),
+        job: normalizeReleaseAttemptJob(raw, attempt.runAttempt),
       });
     }
   }
@@ -1834,9 +1837,8 @@ function terminalChildPass(child, policy) {
 }
 
 export function planReleaseChildRerun({ childKey, jobs }) {
-  const failed = evaluateReleaseChildPolicy({ child: { key: childKey, jobs } })
-    .blockingJobs.map((job) => job.name)
-    .toSorted();
+  const { blockingJobs } = evaluateReleaseChildPolicy({ child: { key: childKey, jobs } });
+  const failed = blockingJobs.map((job) => job.name).toSorted();
   if (failed.length === 0) {
     throw new Error(`${childKey} has no blocking failed job to rerun`);
   }
@@ -1861,12 +1863,29 @@ export function planReleaseChildRerun({ childKey, jobs }) {
   }
   // The artifact seal depends on the entire npm stage. Retrying its one failed
   // leaf also reruns the seal; neither failure is waived or posted separately.
+  const artifactSeal = "Seal artifact producer receipt";
+  if (
+    childKey === "artifact:npm" &&
+    failed.length === 3 &&
+    ["Prepare npm artifacts / Check npm release source", artifactSeal].every((name) =>
+      blockingJobs.some((job) => job.name === name && job.conclusion === "failure"),
+    )
+  ) {
+    const worker = failed.find((name) =>
+      /^Prepare npm artifacts \/ Check npm source \((?:guards|types|lint-core|lint-extensions|lintformat)\)$/u.test(
+        name,
+      ),
+    );
+    if (worker) {
+      return { failed, jobName: worker, mode: "single-job" };
+    }
+  }
   const npmLeaf = failed.filter((name) => name.startsWith("Prepare npm artifacts / "));
   if (
     childKey === "artifact:npm" &&
     failed.length === 2 &&
     npmLeaf.length === 1 &&
-    failed.includes("Seal artifact producer receipt")
+    failed.includes(artifactSeal)
   ) {
     return { failed, jobName: npmLeaf[0], mode: "single-job" };
   }

@@ -11,6 +11,7 @@ import { createMentionInbox } from "./mention-inbox.js";
 import { createNotificationDelivery } from "./notification-delivery.js";
 import { createNotificationSummarizer } from "./notification-summary.js";
 import { createPresenceRecipientProjection } from "./presence-projection.js";
+import { hasEventScope, resolveBroadcastSessionScope } from "./server-broadcast-scopes.js";
 import { createGatewayBroadcaster } from "./server-broadcast.js";
 import {
   createChatRunState,
@@ -22,12 +23,14 @@ import { WEBSOCKET_OPEN_READY_STATE } from "./server-constants.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 import { createVisibleActiveSessionRunProjector } from "./server-methods/session-active-runs.js";
 import type { GatewayContextResolver } from "./server-methods/types.js";
+import type { NodeSessionReadPrincipal } from "./server-node-session-runtime.js";
 import { GatewayClientRegistry } from "./server/client-registry.js";
 import { ConnectionSessionRows } from "./session-ancestor-references.js";
 import { prepareSessionEventProjection } from "./session-event-projection.js";
 import { resolveSessionEventAgentScope } from "./session-request-agent.js";
+import { prepareSessionRowSharing } from "./session-row-prepared-read.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
-import { canReceiveSessionEvent, prepareProjectedSessionSharing } from "./session-sharing.js";
+import { canReceiveSessionEvent } from "./session-sharing.js";
 import type { SessionViewerPresenceDeclarations } from "./session-viewer-presence.js";
 
 /** Creates transport-independent connection, subscription, and run state. */
@@ -46,7 +49,6 @@ export function createGatewayConnectionState(params: {
     connectionRows.delete(client);
     client.presenceSnapshot = undefined;
   });
-  // Subscription changes revoke ancestor certification, not socket-held wire rows.
   const forgetConnectionAncestors = (connId: string) => {
     const client = clients.getByConnectionId(connId);
     if (client) {
@@ -90,6 +92,23 @@ export function createGatewayConnectionState(params: {
     isConnectionActive,
     forgetConnectionAncestors,
   );
+  sessionMessageSubscribers.onChange((key, connId) => {
+    if (
+      sessionEventSubscribers.getAll().has(connId) ||
+      sessionMessageSubscribers.get(key).has(connId)
+    ) {
+      return;
+    }
+    const client = clients.getByConnectionId(connId);
+    const references = client && connectionRows.get(client);
+    if (references) {
+      const agentId = resolveSessionEventAgentScope(loadRuntimeConfig(), key)?.[1];
+      references.retire(key, agentId);
+      if (agentId && key === `agent:${agentId}:global`) {
+        references.retire("global", agentId);
+      }
+    }
+  });
   // Lifecycle owns viewer declarations; agent-finished pushes fail open until it attaches them.
   let sessionViewers: SessionViewerPresenceDeclarations | undefined;
   const isSessionViewedByProfile = (profileId: string, sessionKey: string) =>
@@ -112,6 +131,36 @@ export function createGatewayConnectionState(params: {
     ],
     createNotificationSummarizer({ getRuntimeConfig: loadRuntimeConfig }),
   );
+  const canReceiveProjectedSessionEvent: NonNullable<
+    Parameters<typeof createGatewayBroadcaster>[0]["canReceiveSessionEvent"]
+  > = (client, sessionKeys, agentId, event, payload) => {
+    try {
+      const projection = sessionRowProjection;
+      if (!projection) {
+        return false;
+      }
+      const cfg = loadRuntimeConfig();
+      const policyConfig = projection.getPolicyConfig();
+      return canReceiveSessionEvent({
+        cfg,
+        policyConfig,
+        client,
+        sessionKeys,
+        agentId,
+        event,
+        payload,
+        prepared: {
+          sharing: () => prepareSessionRowSharing(policyConfig, client),
+          target: (key, owner) => {
+            const scope = resolveSessionEventAgentScope(cfg, key, owner);
+            return scope?.[1] ? projection.sharingTarget({ key, agentId: scope[1] }) : null;
+          },
+        },
+      });
+    } catch {
+      return false;
+    }
+  };
   const gatewayBroadcaster = createGatewayBroadcaster({
     clients,
     preparePresenceProjection: (presence) =>
@@ -126,43 +175,7 @@ export function createGatewayConnectionState(params: {
         connectionRows.get(client)?.clear("delivery-lost");
       }
     },
-    canReceiveSessionEvent: (client, sessionKeys, agentId, event, payload) => {
-      try {
-        const projection = sessionRowProjection;
-        const cfg = loadRuntimeConfig();
-        const policyConfig = projection?.getPolicyConfig() ?? cfg;
-        const prepared = projection
-          ? {
-              sharing: () =>
-                prepareProjectedSessionSharing({
-                  cfg: policyConfig,
-                  client,
-                  isMember: (target, identity) =>
-                    projection.hasMembership(target.storePath, target.storeKey, identity),
-                }),
-              target: (key: string, owner?: string) => {
-                const scope = resolveSessionEventAgentScope(cfg, key, owner);
-                return scope?.[1] ? projection.sharingTarget({ key, agentId: scope[1] }) : null;
-              },
-            }
-          : undefined;
-        if (!prepared) {
-          return false;
-        }
-        return canReceiveSessionEvent({
-          cfg,
-          policyConfig,
-          client,
-          sessionKeys,
-          agentId,
-          event,
-          payload,
-          prepared,
-        });
-      } catch {
-        return false;
-      }
-    },
+    canReceiveSessionEvent: canReceiveProjectedSessionEvent,
     prepareSessionEventProjection(event, payload, eventScope) {
       const projection = sessionRowProjection;
       if (!projection) {
@@ -210,6 +223,7 @@ export function createGatewayConnectionState(params: {
               agentId: opts.agentId,
               sessionKeys: opts.sessionKeys,
               notificationRun: opts.notificationRun,
+              questionPending: opts.questionPending,
             }
           : undefined,
       ),
@@ -253,6 +267,17 @@ export function createGatewayConnectionState(params: {
         }
         if ("all" in change) {
           clearAncestors();
+        } else if (change.facts?.kind === "removed") {
+          const key = change.sessionKey;
+          const agentId = resolveSessionEventAgentScope(
+            loadRuntimeConfig(),
+            key,
+            change.agentId,
+          )?.[1];
+          const histories = new Map<object, object>();
+          for (const client of clients) {
+            connectionRows.get(client)?.retire(key, agentId, histories);
+          }
         } else if (change.factsInvalidated || (change.facts && change.facts.kind !== "unchanged")) {
           forgetAncestor(change.sessionKey);
         }
@@ -269,6 +294,35 @@ export function createGatewayConnectionState(params: {
       sessionViewers = declarations;
     },
     clients,
+    captureNodeSessionRead: (
+      nodeId: string,
+      sessionKey: string,
+    ): NodeSessionReadPrincipal | undefined => {
+      for (const client of clients) {
+        if (client.connect.role !== "operator" || client.connect.device?.id !== nodeId) {
+          continue;
+        }
+        const canReceive: NodeSessionReadPrincipal = (event, payload, opts) => {
+          const { sessionKeys, agentId } = resolveBroadcastSessionScope(
+            payload,
+            opts?.sessionKeys,
+            opts?.agentId,
+          );
+          return (
+            isConnectionActive(client.connId, client) &&
+            client.socket.readyState === WEBSOCKET_OPEN_READY_STATE &&
+            hasEventScope(client, event, undefined, {
+              hasSessionReadContext: () => sessionKeys.length > 0,
+            }) &&
+            canReceiveProjectedSessionEvent(client, sessionKeys, agentId, event, payload)
+          );
+        };
+        if (canReceive("chat", { sessionKey })) {
+          return canReceive;
+        }
+      }
+      return undefined;
+    },
     /** Hands an intent produced outside the broadcast path to every notification destination. */
     deliverNotification: notifications.deliver,
     isSessionViewedByProfile,

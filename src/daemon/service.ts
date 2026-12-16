@@ -1,7 +1,9 @@
+import path from "node:path";
 import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 import { captureStalledGatewayStartup } from "../infra/gateway-startup-owner.js";
 import { assertGatewayServiceMutationAllowed } from "../infra/gateway-supervision.js";
 import { assertFutureConfigActionAllowed } from "./future-config-guard.js";
+import { prepareAppLauncherRepair, stageLaunchAgentBunRuntime } from "./launchd-service-files.js";
 import {
   hasInstalledLaunchAgentDefinition,
   installLaunchAgent,
@@ -15,6 +17,7 @@ import {
   stopLaunchAgent,
   uninstallLaunchAgent,
 } from "./launchd.js";
+import { resolveGatewayStateDir } from "./paths.js";
 import {
   assertDaemonRuntimePinCurrent,
   assertDaemonRuntimePinDefinition,
@@ -332,7 +335,11 @@ function guardGatewayServiceMutation<
           assertCurrent();
           const result = readCommand
             ? await captureGatewayServiceRebind(
-                () => readCommand(args.env ?? process.env, { requireEffective: true }),
+                () =>
+                  readCommand(args.env ?? process.env, {
+                    requireEffective: true,
+                    ...(readCommand === readScheduledTaskCommand ? { requireLoaded: true } : {}),
+                  }),
                 assertCurrent,
                 (preserveAutoStart) =>
                   mutate({
@@ -357,6 +364,36 @@ function guardGatewayServiceMutation<
     });
   };
 }
+
+export async function restoreAppGatewayLauncher(
+  env: GatewayServiceEnv,
+  options?: { serviceRuntime?: string; stdout?: GatewayServiceInstallArgs["stdout"] },
+): Promise<boolean> {
+  const repair =
+    process.platform === "darwin" && (await prepareAppLauncherRepair(env, options?.serviceRuntime));
+  if (!repair) {
+    return false;
+  }
+  await guardGatewayServiceMutation("gateway", "restore the Gateway launcher", true, () =>
+    repair(options?.stdout),
+  )({ env });
+  return true;
+}
+
+export function stageGatewayBunLaunchAgent(args: Parameters<typeof stageLaunchAgentBunRuntime>[0]) {
+  const { env, runtimePath } = args;
+  if (runtimePath === path.join(resolveGatewayStateDir(env), "runtime", "service", "bun")) {
+    return restoreAppGatewayLauncher(env, { serviceRuntime: runtimePath });
+  }
+  return stageBunLaunchAgent(args);
+}
+
+const stageBunLaunchAgent = guardGatewayServiceMutation(
+  "gateway",
+  "refresh the Gateway runtime",
+  true,
+  stageLaunchAgentBunRuntime,
+);
 
 function withGatewayServiceMutationGuards(
   service: GatewayService,

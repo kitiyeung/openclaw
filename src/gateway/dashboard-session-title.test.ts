@@ -150,7 +150,11 @@ describe("maybeGenerateDashboardSessionTitle", () => {
       ).resolves.toBe("Release Planning");
       expect(mocks.prepareSkills).toHaveBeenCalledTimes(preparations);
       expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ userMessage: "Plan the release", utilityOnly: true }),
+        expect.objectContaining({
+          userMessage: "Plan the release",
+          utilityOnly: true,
+          streamParamsMode: "preferred",
+        }),
       );
     },
   );
@@ -175,6 +179,7 @@ describe("maybeGenerateDashboardSessionTitle", () => {
         utilityModelRef: "anthropic/claude-haiku-4-5@work",
         regularModelRef: "anthropic/claude-fable-5@work",
         preferredProfile: "work",
+        streamParamsMode: "preferred",
       },
       {
         ...baseEntry,
@@ -195,6 +200,23 @@ describe("maybeGenerateDashboardSessionTitle", () => {
         modelSelectionLocked: true,
       },
     );
+  });
+
+  it.each([
+    ["follows the default route for a runtime stored without a user choice", undefined, undefined],
+    ["keeps a runtime the user chose", "user", "codex"],
+  ] as const)("%s", async (_case, agentRuntimeOverrideSource, runtime) => {
+    await expectTitleRoute(
+      {},
+      {
+        ...baseEntry,
+        providerOverride: "openai",
+        modelOverride: "gpt-5.5",
+        agentRuntimeOverride: "codex",
+        ...(agentRuntimeOverrideSource ? { agentRuntimeOverrideSource } : {}),
+      },
+    );
+    expect(mocks.generate.mock.calls[0]?.[0]?.agentHarnessRuntimeOverride).toBe(runtime);
   });
 
   it("preserves the native primary auth profile for utility models under ACP", async () => {
@@ -236,6 +258,7 @@ describe("maybeGenerateDashboardSessionTitle", () => {
       }),
     ).resolves.toBe(true);
 
+    expect(mocks.generate.mock.calls[0]?.[0].streamParamsMode).toBeUndefined();
     const update = mocks.patch.mock.calls[0]?.[1];
     expect(await update?.({ ...entry })).toEqual({ displayName: "Release Planning" });
   });

@@ -5,7 +5,8 @@ import { acquireFileLock } from "@openclaw/fs-safe/file-lock";
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import { resolveStateDir, resolveConfigPath } from "../config/paths.js";
 import { syncDirectoryIfSupported } from "../infra/directory-durability.js";
-import { hasErrnoCode } from "../infra/errno.js";
+import { visitDirectoryTreeStrictSync } from "../infra/directory-walk.js";
+import { hasErrnoCode, ignoreMissingPath } from "../infra/errno.js";
 import { servingGitReleaseSlot } from "../infra/git-release-paths.js";
 import { collectPackageReleases } from "../infra/package-release-retention.js";
 import { readPackageReleaseSlotSync } from "../infra/package-release-slot-path.js";
@@ -13,6 +14,7 @@ import {
   capturePackageReleaseSlot,
   switchPackageReleaseLink,
 } from "../infra/package-release-slot.js";
+import { isPathInside } from "../infra/path-guards.js";
 import { isLockOwnerDefinitelyStale } from "../infra/stale-lock-file.js";
 import { getFileLockProcessStartTime } from "../shared/pid-alive.js";
 
@@ -76,21 +78,46 @@ export async function allocateStaging(
 
 export async function publishStaging(staging: Staging): Promise<string> {
   const destination = path.join(path.dirname(staging.path), staging.id);
+  const links = await stagingLinks(staging);
   await fs.rename(staging.path, destination);
+  const moved = (file: string) => path.join(destination, path.relative(staging.path, file));
+  for (const link of links) {
+    await fs.unlink(moved(link.path));
+    await fs.symlink(moved(link.target), moved(link.path), link.type);
+  }
   await syncDirectoryIfSupported(path.dirname(destination));
-  return path.join(destination, path.relative(staging.path, staging.releaseRoot));
+  return moved(staging.releaseRoot);
+}
+
+async function stagingLinks(staging: Staging) {
+  const found: string[] = [];
+  visitDirectoryTreeStrictSync(
+    staging.releaseRoot,
+    ({ relativePath, dirent }) => {
+      if (dirent.isSymbolicLink()) {
+        found.push(path.join(staging.releaseRoot, relativePath));
+      }
+    },
+    { maxEntries: Number.MAX_SAFE_INTEGER },
+  );
+  const links: Array<{ path: string; target: string; type: "junction" | "file" }> = [];
+  for (const link of found) {
+    const target = await fs.readlink(link);
+    if (!path.isAbsolute(target) || !isPathInside(staging.path, target)) {
+      continue;
+    }
+    const stat = await fs.stat(target).catch(() => undefined);
+    if (stat) {
+      links.push({ path: link, target, type: stat.isDirectory() ? "junction" : "file" });
+    }
+  }
+  return links;
 }
 
 async function readJson<T>(file: string): Promise<T | null> {
-  try {
-    // SAFETY: these files are written only by this module's own writers for the same type.
-    return JSON.parse(await fs.readFile(file, "utf8")) as T;
-  } catch (error) {
-    if (hasErrnoCode(error, "ENOENT")) {
-      return null;
-    }
-    throw error;
-  }
+  const raw = await fs.readFile(file, "utf8").catch(ignoreMissingPath);
+  // SAFETY: these files are written only by this module's own writers for the same type.
+  return raw === undefined ? null : (JSON.parse(raw) as T);
 }
 
 async function atomicJson(file: string, value: unknown): Promise<void> {
@@ -113,6 +140,11 @@ export function readTrial(prefix = resolvePrefix()): Promise<Trial | null> {
 
 export function writeTrial(trial: Trial, prefix = resolvePrefix()): Promise<void> {
   return atomicJson(path.join(prefix, "releases", ".trial"), trial);
+}
+
+export async function removeTrial(prefix = resolvePrefix()): Promise<void> {
+  await fs.rm(path.join(prefix, "releases", ".trial"), { force: true });
+  await syncDirectoryIfSupported(path.join(prefix, "releases"));
 }
 
 export async function createTrialPending(
@@ -242,12 +274,7 @@ export async function retireDeadUpdateLock(
 
 export async function switchLink(target: string, prefix = resolvePrefix()): Promise<void> {
   const slot = path.join(prefix, "openclaw");
-  const current = await fs.lstat(slot).catch((error: unknown) => {
-    if (!hasErrnoCode(error, "ENOENT")) {
-      throw error;
-    }
-    return null;
-  });
+  const current = await fs.lstat(slot).catch(ignoreMissingPath);
   if (!current) {
     const temporary = path.join(prefix, `.openclaw.release-link-${process.pid}-${randomUUID()}`);
     await fs.symlink(path.resolve(prefix, target), temporary, "junction");

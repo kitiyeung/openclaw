@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -17,7 +19,9 @@ import { runCommandWithTimeout } from "../process/exec.js";
 import { defaultRuntime } from "../runtime.js";
 import * as stateDatabaseCache from "../state/openclaw-state-db-cache.js";
 import { createTempHomeEnv, type TempHomeEnv } from "../test-utils/temp-home.js";
+import { splitShellArgs } from "../utils/shell-argv.js";
 import { VERSION } from "../version.js";
+import { markForwarding } from "./attach-launcher.js";
 import { registerReleaseUpdateGatewayTests } from "./cli.gateway.test-support.js";
 import {
   runReleaseUpdateCli,
@@ -25,7 +29,7 @@ import {
   waitForReleaseUpdateFailure,
 } from "./cli.js";
 import * as installationIdentity from "./installation-identity.js";
-import { TRIAL_BUDGET_MS } from "./launcher.js";
+import { TRIAL_BUDGET_MS, writeLauncher } from "./launcher.js";
 import type { prepareUpdate } from "./run.js";
 import { createTrialPending, resolvePrefix, switchLink, writeTrial } from "./store.js";
 import * as releaseStore from "./store.js";
@@ -33,7 +37,7 @@ import type * as TargetModule from "./target.js";
 
 vi.mock("../version.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../version.js")>()),
-  VERSION: "2026.11.6",
+  VERSION: "2026.12.1",
 }));
 
 let home: TempHomeEnv;
@@ -44,13 +48,12 @@ beforeEach(async () => {
   root = path.join(home.home, "checkout");
   await fs.mkdir(root);
   await runCommandWithTimeout(["git", "init", root], { timeoutMs: 10_000 });
-  // The selected release is this build's version unless a case asks for a downgrade.
   packageTarget.version = VERSION;
 });
 
 const sent = vi.hoisted(() => [] as unknown[]);
 const missingCredentials = vi.hoisted(() => ({ enabled: false }));
-const install = vi.hoisted(() => ({ kind: "git" }));
+const install = vi.hoisted(() => ({ kind: "git", untrackedBranch: "" }));
 const localRun = vi.hoisted((): Pick<UpdateRunRecord, "status" | "phase" | "origin"> => ({
   status: "skipped",
   phase: "finished",
@@ -92,7 +95,9 @@ vi.mock("../infra/update-install-status.js", async (importOriginal) => ({
       root: "/tmp/openclaw-checkout",
       installKind: install.kind,
       packageManager: "pnpm",
-      git: { upstream: "origin/main", tag: "v2026.11.6", branch: null },
+      git: install.untrackedBranch
+        ? { sha: "b".repeat(40), branch: install.untrackedBranch, upstream: null }
+        : { upstream: "origin/main", tag: "v2026.11.6", branch: null },
     },
     installReceipt: null,
   }),
@@ -192,6 +197,7 @@ afterEach(async () => {
   await home.restore();
   capabilities.length = 0;
   install.kind = "git";
+  install.untrackedBranch = "";
   missingCredentials.enabled = false;
   localRun.status = "skipped";
   localRun.phase = "finished";
@@ -208,6 +214,13 @@ afterEach(async () => {
   useWireGateway.enabled = false;
   vi.unstubAllEnvs();
   process.exitCode = undefined;
+});
+
+it("prepares a pinned commit locally from main without a tracking branch", async () => {
+  const sha = "a".repeat(40);
+  install.untrackedBranch = "main";
+  await runReleaseUpdateCli({ json: true, yes: true, restart: false, runningRoot: root, sha });
+  expect(prepared).toEqual([expect.objectContaining({ sha })]);
 });
 
 it("sends a pinned commit and the --timeout budget that the Gateway protocol accepts", async () => {
@@ -327,6 +340,53 @@ it("keeps following the run while the restarting Gateway refuses connections", a
   await runReleaseUpdateCli({ json: true, restart: true, runningRoot: root });
   expect(process.exitCode).toBe(0);
 });
+
+it.each(["missing", "committed", "unreadable"] as const)(
+  "stops following when the Gateway preparing the update has exited (trial: %s)",
+  async (trialFile) => {
+    const { GatewayClientRequestError } = await import("../gateway/client.js");
+    const owner = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });
+    await once(owner, "exit");
+    const lock = path.join(resolvePrefix(), "releases", ".update.lock");
+    await fs.mkdir(path.dirname(lock), { recursive: true });
+    await fs.writeFile(
+      lock,
+      JSON.stringify({
+        runId: gatewayRunId,
+        pid: owner.pid,
+        startedAt: Date.now(),
+        deadlineMs: 60_000,
+      }),
+    );
+    const unavailable = () => {
+      throw new GatewayClientRequestError({
+        code: "UNAVAILABLE",
+        retryable: true,
+        message: "gone",
+      });
+    };
+    const finished = () => ({ run: { status: "succeeded" as const, phase: "finished" as const } });
+    runsGet.push(unavailable, unavailable, finished);
+    if (trialFile === "committed") {
+      // A previous update's committed trial stays on disk and must not hide this exit.
+      await fs.writeFile(
+        path.join(path.dirname(lock), ".trial"),
+        JSON.stringify({ runId: "earlier-run", phase: "committed" }),
+      );
+    }
+    if (trialFile === "unreadable") {
+      // An unreadable trial is inconclusive, so the CLI keeps polling until the run finishes.
+      await fs.writeFile(path.join(path.dirname(lock), ".trial"), "{");
+      await runReleaseUpdateCli({ json: true, restart: true, runningRoot: root });
+      expect(process.exitCode).toBe(0);
+      return;
+    }
+    await expect(
+      runReleaseUpdateCli({ json: true, restart: true, runningRoot: root }),
+    ).rejects.toThrow(`The Gateway exited while preparing update ${gatewayRunId}.`);
+    expect(runsGet).toHaveLength(2);
+  },
+);
 
 registerReleaseUpdateGatewayTests(() => ({
   home,
@@ -648,6 +708,50 @@ it.each(
   },
 );
 
+it.each(["succeeded", "refused", "failed", "local-failed", "rolled-back"] as const)(
+  "leaves openclaw.json untouched after %s when --channel already matches storedChannel",
+  async (outcome) => {
+    install.kind = "package";
+    await fs.rm(path.join(root, ".git"), { recursive: true });
+    const configPath = path.join(home.home, "openclaw.json");
+    vi.stubEnv("OPENCLAW_CONFIG_PATH", configPath);
+    const initialRaw = JSON.stringify({ update: { channel: "beta", checkOnStart: false } });
+    await fs.writeFile(configPath, initialRaw);
+    const actual = await vi.importActual<typeof ConfigMutate>("../config/mutate.js");
+    mutateConfig.mockImplementation(actual.mutateConfigFileWithRetry);
+    vi.spyOn(defaultRuntime, "log").mockImplementation(() => {});
+    vi.spyOn(defaultRuntime, "error").mockImplementation(() => {});
+    vi.spyOn(defaultRuntime, "writeJson").mockImplementation(() => {});
+    if (outcome === "local-failed") {
+      const reason = "database-schema-preflight";
+      prepareReply.mockResolvedValueOnce({
+        status: "failed",
+        reason,
+        message: "Target schema is older",
+        record: createUpdateRunRecordFixture(gatewayRunId, { status: "failed", reason }),
+      });
+      vi.spyOn(updateRunReader, "getUpdateRunAsync").mockResolvedValueOnce(undefined);
+    } else if (outcome !== "refused") {
+      runsGet.push(() => ({ run: { status: outcome, phase: "staging" } }));
+    }
+    const update = runReleaseUpdateCli({
+      json: true,
+      restart: outcome !== "local-failed",
+      runningRoot: root,
+      channel: "beta",
+      storedChannel: "beta",
+      timeoutMs: 5_000,
+    });
+    if (outcome === "refused") {
+      await expect(update).rejects.toThrow("refused for the test");
+    } else {
+      await update;
+    }
+    expect(mutateConfig).not.toHaveBeenCalled();
+    expect(await fs.readFile(configPath, "utf8")).toBe(initialRaw);
+  },
+);
+
 it.each(["refused", "failed"] as const)(
   "surfaces a config restore write failure after a known %s update",
   async (outcome) => {
@@ -930,21 +1034,31 @@ it("prepares locally when the local Gateway has no usable credentials", async ()
   expect(process.exitCode).toBe(0);
 });
 
+const newerBunPackage = {
+  manager: "bun",
+  version: "2026.11.10",
+  target: true,
+  pending: false,
+} as const;
+
 it.each([
-  { version: "2026.11.10", target: true, action: undefined, pending: false },
-  { version: "2026.11.7", target: false, action: undefined, pending: false },
-  { version: "2026.11.10", target: true, action: "restart", pending: false },
-  { version: "2026.11.10", target: false, action: "start", pending: true },
+  { manager: "npm", version: "2026.11.10", target: true, action: undefined, pending: false },
+  { manager: "npm", version: "2026.11.7", target: false, action: undefined, pending: false },
+  { manager: "npm", version: "2026.11.10", target: true, action: "restart", pending: false },
+  { manager: "npm", version: "2026.11.10", target: false, action: "start", pending: true },
+  { ...newerBunPackage, action: "restart", failedBuild: "different-build" },
+  { ...newerBunPackage, action: undefined, failedBuild: "installed" },
+  { manager: "bun", version: "2026.11.7", target: false, action: "restart", pending: false },
 ] as const)(
-  "lets the resident update from npm $version without an implicit downgrade ($action, pending=$pending)",
-  async ({ version, target, action, pending }) => {
+  "lets the resident update from $manager $version without an implicit downgrade ($action, pending=$pending)",
+  async (scenario) => {
+    const { manager, version, target, action, pending } = scenario;
     const npmPrefix = path.join(home.home, "npm");
-    const frontend = path.join(
-      npmPrefix,
-      ...(process.platform === "win32" ? [] : ["lib"]),
-      "node_modules",
-      "openclaw",
-    );
+    const globalDir =
+      manager === "bun"
+        ? path.join(home.home, ".bun", "install", "global")
+        : path.join(npmPrefix, ...(process.platform === "win32" ? [] : ["lib"]));
+    const frontend = path.join(globalDir, "node_modules", "openclaw");
     const npmBin = process.platform === "win32" ? npmPrefix : path.join(npmPrefix, "bin");
     const resident = path.join(resolvePrefix(), "releases", "resident", "openclaw");
     await fs.mkdir(frontend, { recursive: true });
@@ -961,18 +1075,59 @@ it.each([
     );
     await switchLink(resident);
     const receipt = path.join(home.home, "resident-update.json");
+    const launcher = await writeLauncher(resolvePrefix());
+    await fs.mkdir(path.join(resident, "dist"));
     await fs.writeFile(
-      path.join(resolvePrefix(), "openclaw-launcher.mjs"),
+      path.join(resident, "dist", "entry.js"),
       `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(receipt)}, JSON.stringify(process.argv.slice(2))); if (process.argv.includes("--json")) console.log(JSON.stringify({status:"running",runId:"fixture",phase:"activating"}));`,
     );
     const log = vi.spyOn(defaultRuntime, "log").mockImplementation(() => {});
-    if (pending) {
-      await createTrialPending({
+    const failedBuild = "failedBuild" in scenario ? scenario.failedBuild : undefined;
+    if (pending || failedBuild) {
+      const trial = await createTrialPending({
         runId: "prepared-without-forwarding",
         target: "releases/prepared/openclaw",
         previous: resident,
         version,
+        buildId: failedBuild,
       });
+      if (failedBuild) {
+        await fs.mkdir(path.join(frontend, "dist"));
+        await fs.writeFile(path.join(frontend, "dist/build-info.json"), '{"buildId":"installed"}');
+        await writeTrial({ ...trial, phase: "rolled-back" });
+      }
+    }
+    if (failedBuild === "installed") {
+      vi.spyOn(openclawRoot, "resolveOpenClawPackageRoot").mockResolvedValue(frontend);
+      await tryAdoptInstalledPackageForGateway({ json: false, action: "restart" });
+      await expect(
+        fs.stat(receipt),
+        "ordinary restart must leave the rolled-back build alone",
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      await markForwarding(frontend, launcher, resolvePrefix());
+      const failure = await waitForReleaseUpdateFailure();
+      const retry = failure?.match(/Run (.+) to retry this build\./u)?.[1];
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining(`Run ${retry} to retry this build.`),
+      );
+      const [command, ...args] = splitShellArgs(retry ?? "") ?? [];
+      expect(command).toBe("openclaw");
+      const entry = path.join(frontend, "openclaw.mjs");
+      const forwarder = new URL("../../release-launcher-forward.mjs", import.meta.url).href;
+      await fs.writeFile(
+        entry,
+        `import {forwardToReleaseLauncher} from ${JSON.stringify(forwarder)}; await forwardToReleaseLauncher(new URL("./", import.meta.url));`,
+      );
+      const forwarded = await runCommandWithTimeout([process.execPath, entry, ...args], {
+        timeoutMs: 10_000,
+      });
+      expect(forwarded.code, forwarded.stderr).toBe(0);
+      expect(JSON.parse(await fs.readFile(receipt, "utf8"))).toEqual([
+        "update",
+        "--tag",
+        `file:${frontend}`,
+      ]);
+      return;
     }
     if (action) {
       vi.spyOn(openclawRoot, "resolveOpenClawPackageRoot").mockResolvedValue(frontend);
@@ -981,6 +1136,13 @@ it.each([
         pending ? "prepared-without-forwarding" : undefined,
       );
       expect(stdout).not.toHaveBeenCalled();
+      if (!target && !pending) {
+        await expect(fs.stat(receipt)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await fs.readFile(path.join(frontend, ".openclaw-launcher"), "utf8")).toBe(
+          `${launcher}\n`,
+        );
+        return;
+      }
     } else {
       await runReleaseUpdateCli({ json: false, restart: true, runningRoot: frontend });
     }
