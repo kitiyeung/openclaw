@@ -78,14 +78,3 @@ jobs:
         with:
           path: ${{ steps.setup-node-env.outputs.pnpm-store-cache-path }}
           key: ${{ steps.setup-node-env.outputs.pnpm-store-cache-key }}
-
-      - name: Warm pinned Bun release assets
-        uses: ./.github/actions/setup-test-bun
-        with:
-          cache-mode: read-write
-
-      - name: Warm Playwright Chromium
-        timeout-minutes: 15
-        uses: ./.github/actions/setup-playwright-chromium
-        with:
-          cache-mode: read-write
