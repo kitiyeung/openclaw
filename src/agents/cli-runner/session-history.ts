@@ -23,6 +23,7 @@ import { SessionTranscriptStorageUnavailableError } from "../../config/sessions/
 import { resolveSessionTranscriptReadFence } from "../../config/sessions/session-transcript-read-fence.js";
 import { readSessionTranscriptWatermarkAsync } from "../../config/sessions/session-transcript-watermark.js";
 import type { CliSessionBinding } from "../../config/sessions/types.js";
+import { LruCache } from "../../infra/lru-cache.js";
 import { isImageMediaFact, readPersistedMediaFacts } from "../../media/media-facts.js";
 import {
   annotateInterSessionPromptText,
@@ -74,6 +75,7 @@ const CLI_DURABLE_CONTEXT_OMISSION = "[Session notes truncated; earlier notes ma
 // Newest exchanges win; older ones stay readable through the session's own history.
 const MAX_CLI_SESSION_UNSEEN_TURNS = 8;
 const MAX_CLI_FORK_IMAGES = 8;
+const warnedActiveContextTruncations = new LruCache<true>(1024);
 
 type CliSessionHistoryParams = {
   abortSignal?: AbortSignal;
@@ -324,10 +326,17 @@ async function loadCliSessionBranch({
         signal: abortSignal,
         maxBytes: MAX_CLI_SESSION_HISTORY_BYTES,
         maxEvents: MAX_CLI_SESSION_HISTORY_EVENTS,
-        onTruncated: () =>
-          cliBackendLog.warn(
-            `cli session history truncated to bounded active context: ${sessionTarget.sessionId}`,
-          ),
+        onTruncated: () => {
+          const { storePath, agentId, sessionId } = sessionTarget;
+          const key = JSON.stringify([storePath, agentId, sessionId]);
+          const message = `cli session history truncated to bounded active context: ${sessionId}`;
+          if (warnedActiveContextTruncations.get(key)) {
+            cliBackendLog.debug(message);
+            return;
+          }
+          warnedActiveContextTruncations.set(key, true);
+          cliBackendLog.warn(message);
+        },
       }),
     );
     return { entries: manager.getBranch(), manager };
