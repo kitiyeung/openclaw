@@ -1,0 +1,92 @@
+# Saves the dependency caches that CI restores, for this fork only.
+#
+# Upstream publishes these caches from vitest-cache-warm.yml, which runs only in openclaw/openclaw.
+# GitHub's cache belongs to one repository, and a pull request restores only caches saved on its
+# head branch, its base branch or the repository's default branch. The fork's CI round opens
+# pull requests on a new ci-base/ branch each time, so this job runs on the default branch and
+# saves there. Without it, every job of a round installs from nothing at the same time, and the
+# release downloads in postinstall scripts (the Matrix crypto library) fail with 504s.
+#
+# It checks out the fork's main, the mirror of upstream main, so its keys match what a round on an
+# upstream base looks for; a round on an older base restores by key prefix. The steps are upstream's
+# own dependencies job, through upstream's own setup actions.
+name: Fork dependency cache
+
+on:
+  push:
+    branches: [nebuchadnezzar]
+  schedule:
+    - cron: "47 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-dependency-cache
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Caches saved on another branch reach no pull request of the CI round.
+    # A schedule runs only on the default branch, and its event names no repository.
+    if: github.repository == 'the-hardline/openclaw' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node environment
+        id: setup-node-env
+        uses: ./.github/actions/setup-node-env
+        with:
+          cache-mode: read-write
+          dependency-cache: "false"
+          install-bun: "false"
+          install-deps: "false"
+
+      - name: Prepare a fresh dependency store
+        if: ${{ steps.setup-node-env.outputs.cache-mode == 'read-write' && steps.setup-node-env.outputs.pnpm-store-cache-key != '' && steps.setup-node-env.outputs.pnpm-store-cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          test "$PNPM_CONFIG_STORE_DIR" = "$GITHUB_WORKSPACE/.cache/openclaw-pnpm-store"
+          # A prefix restore carries old packages forward; a new key starts from an empty store.
+          bootstrap="$(mktemp -d "$RUNNER_TEMP/pnpm-store-bootstrap.XXXXXX")"
+          trap 'rm -rf "$bootstrap"' EXIT
+          if [[ -d "$PNPM_CONFIG_STORE_DIR/toolchain" ]]; then
+            mv "$PNPM_CONFIG_STORE_DIR/toolchain" "$bootstrap/toolchain"
+          fi
+          find "$PNPM_CONFIG_STORE_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          if [[ -d "$bootstrap/toolchain" ]]; then
+            mv "$bootstrap/toolchain" "$PNPM_CONFIG_STORE_DIR/toolchain"
+          fi
+
+      - name: Install dependencies
+        env:
+          CI: "true"
+          DEPENDENCY_CACHE: "false"
+          DEPENDENCY_CACHE_HIT: ${{ steps.setup-node-env.outputs.dependency-cache-hit }}
+          FROZEN_LOCKFILE: "true"
+        run: bash .github/actions/setup-node-env/install-dependencies.sh
+
+      - name: Save pnpm store cache
+        if: ${{ steps.setup-node-env.outputs.cache-mode == 'read-write' && steps.setup-node-env.outputs.pnpm-store-cache-key != '' && steps.setup-node-env.outputs.pnpm-store-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup-node-env.outputs.pnpm-store-cache-path }}
+          key: ${{ steps.setup-node-env.outputs.pnpm-store-cache-key }}
+
+      - name: Warm pinned Bun release assets
+        uses: ./.github/actions/setup-test-bun
+        with:
+          cache-mode: read-write
+
+      - name: Warm Playwright Chromium
+        timeout-minutes: 15
+        uses: ./.github/actions/setup-playwright-chromium
+        with:
+          cache-mode: read-write
