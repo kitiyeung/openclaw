@@ -11,6 +11,7 @@ import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { bindInProcessSubagentResume } from "../../gateway/in-process-subagent-resume.js";
 import { readSessionSendDeliveryAdmission } from "../../gateway/session-send-delivery.js";
 import { claimAgentRunContext, releaseAgentRunContext } from "../../infra/agent-run-registry.js";
+import { chatRef } from "../../sessions/chat-ref.js";
 import {
   communicationEntryBinding,
   type CommunicationEndpoint,
@@ -205,7 +206,7 @@ describe("sessions_send communication boundary", () => {
     expect(input.callGateway).toHaveBeenCalledOnce();
   });
 
-  it("admits the triggering peer after a same-session reset and fences a different session", async () => {
+  it("admits the triggering peer after a reset of the same chat and fences a different chat", async () => {
     const target = endpoint("target", { lifecycleRevision: "before" });
     const input = operation(endpoint("source"), target);
     input.callGateway.mockImplementation(async (request) => {
@@ -225,25 +226,18 @@ describe("sessions_send communication boundary", () => {
         },
       });
       expect(() => guard()).toThrow("Session communication state changed before admission.");
-      guard.onSessionResetCommitted?.(
-        {
-          previous: {
-            sessionId: previous.sessionId ?? "target",
-            lifecycleRevision: previous.lifecycleRevision,
-          },
-          current: { sessionId: rolled.sessionId ?? "target", lifecycleRevision: "rolled" },
-        },
-        rolled,
-      );
+      const chat = chatRef({
+        agentId: target.agentId,
+        storePath: target.storePath,
+        sessionKey: target.sessionKey,
+      });
+      guard.onSessionResetCommitted?.(chat, rolled);
       expect(() => guard()).not.toThrow();
       expect(() =>
-        guard.onSessionResetCommitted?.(
-          {
-            previous: { sessionId: rolled.sessionId ?? "target", lifecycleRevision: "rolled" },
-            current: { sessionId: "other", lifecycleRevision: "other" },
-          },
-          { ...rolled, sessionId: "other", lifecycleRevision: "other" },
-        ),
+        guard.onSessionResetCommitted?.(chatRef({ ...chat, sessionKey: "other" }), {
+          ...rolled,
+          sessionId: "other",
+        }),
       ).toThrow("Reset no longer names the admitted communication target.");
     });
     using gate = await openGate(input);

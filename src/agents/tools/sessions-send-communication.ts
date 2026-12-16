@@ -535,16 +535,13 @@ export async function prepareSessionsSendCommunication(params: {
       endpoints = [...source, ...target];
       bindings = endpoints.map(communicationEndpointBinding);
     };
-    assertCurrent.onSessionResetCommitted = (transition, entry) => {
+    assertCurrent.onSessionResetCommitted = (chat, entry) => {
       const previous = target[0]!;
-      const expected = previous.entry;
+      // A reset keeps the chat's key; only a reset of the admitted chat advances its target.
       if (
-        !expected ||
-        entry.sessionId !== transition.current.sessionId ||
-        entry.lifecycleRevision !== transition.current.lifecycleRevision ||
-        entry.sessionId !== expected.sessionId ||
-        transition.previous?.sessionId !== expected.sessionId ||
-        transition.previous.lifecycleRevision !== expected.lifecycleRevision
+        chat.sessionKey !== previous.sessionKey ||
+        chat.agentId !== previous.agentId ||
+        chat.storePath !== previous.storePath
       ) {
         throw new Error("Reset no longer names the admitted communication target.");
       }
@@ -611,8 +608,8 @@ export async function prepareSessionsSendCommunication(params: {
           throw new Error("Approved communication input changed before admission.");
         }
       };
-      assertAdmission.onSessionResetCommitted = (transition, entry) =>
-        assertCurrent.onSessionResetCommitted?.(transition, entry);
+      assertAdmission.onSessionResetCommitted = (chat, entry) =>
+        assertCurrent.onSessionResetCommitted?.(chat, entry);
       const dispatch = () =>
         params.callGateway<T>(
           bindInProcessSubagentResume(
