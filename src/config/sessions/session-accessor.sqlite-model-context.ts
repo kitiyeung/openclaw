@@ -432,10 +432,25 @@ function withTranscriptContextSnapshot<T>(
               through?.rawSeq ?? Infinity,
             ),
             readRows,
-            // Historical/fenced, full-fidelity and PostgreSQL reads keep canonical navigation.
+            // Unbounded reads and fenced anchored reads keep their own scope; a bounded anchored
+            // read is certified where the anchor sits on the projection's current path.
             readCompacted:
-              limits && !through && !fence && !isMainThread && !isPostgresSqlConnection(database.db)
-                ? () => readCompactedModelContextNavigation(database, resolved, readRows)
+              limits &&
+              (!through || !fence) &&
+              !isMainThread &&
+              !isPostgresSqlConnection(database.db)
+                ? () =>
+                    readCompactedModelContextNavigation(
+                      database,
+                      resolved,
+                      readRows,
+                      fence,
+                      through && {
+                        entryId: through.entryId,
+                        rawSeq: through.rawSeq,
+                        atWatermark: through.rawSeq === version.rawSeq,
+                      },
+                    )
                 : undefined,
           });
           if (!anchorFound) {
