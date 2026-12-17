@@ -4,7 +4,7 @@ Proof run for openclaw/openclaw#216518 plus two follow-up commits that answer th
 
 - `aa2677ae32` keep an attached worker's Desktop status when no sandbox browser is open
 - `280e994c5e` show the sandbox browser as unavailable when the Gateway cannot reach its viewer
-- `5b3c158148` docs for the unavailable state
+- `cfb70a1cee` docs for the unavailable state
 
 Branch with these commits on top of the PR head `deb29de4b0`:
 https://github.com/the-hardline/openclaw/tree/fix/sandbox-desktop-observer
