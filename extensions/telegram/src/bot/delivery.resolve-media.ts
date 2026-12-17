@@ -325,23 +325,34 @@ export async function resolveMedia(params: {
     }
     const apiBase = resolveTelegramApiBase(downloadOptions.apiRoot);
     const url = `${apiBase}/file/bot${downloadOptions.token}/${filePath}`;
+    let resetOnly = true;
+    // The alternative-IP route pins api.telegram.org; the media guard rejects it for any
+    // other apiRoot host, so a custom Bot API server downloads over the other routes only.
+    const downloadHost = new URL(url).hostname;
     return await saveRemoteMedia({
       url,
       fetchImpl,
-      dispatcherAttempts: transport?.dispatcherAttempts,
+      dispatcherAttempts: transport?.dispatcherAttempts?.filter(
+        ({ dispatcherPolicy }) =>
+          !dispatcherPolicy?.pinnedHostname ||
+          dispatcherPolicy.pinnedHostname.hostname === downloadHost,
+      ),
       trustExplicitProxyDns:
         transport?.dispatcherAttempts?.some(
           (attempt) => attempt.dispatcherPolicy?.mode === "explicit-proxy",
         ) ?? false,
-      shouldRetryFetchError: shouldRetryTelegramTransportFallback,
-      // A reset socket fails fast, so a short retry rides out a flaky link while
-      // the lane stays bounded to a few seconds. Timeouts, aborts and HTTP errors
-      // keep one attempt: nested retries would multiply the header deadline, and
-      // the update spool and best-effort album/reply callers own those failures.
+      // Retry only reset-only downloads; leave timeout handling to the update spool and callers.
+      shouldRetryFetchError: (err) => {
+        resetOnly &&= isTelegramDownloadConnectionReset(err);
+        return shouldRetryTelegramTransportFallback(err);
+      },
+      // Each reset retry starts on the route after the one that failed (src/media/fetch.ts),
+      // so the three attempts spread across routes instead of replaying the first.
       retry: {
         ...TELEGRAM_DOWNLOAD_RESET_RETRY,
         label: "telegram:media-download",
-        shouldRetry: (err) => !signal.aborted && isTelegramDownloadConnectionReset(err),
+        shouldRetry: (err) =>
+          resetOnly && !signal.aborted && isTelegramDownloadConnectionReset(err),
       },
       requestInit: { signal },
       filePathHint: filePath,
