@@ -280,8 +280,6 @@ export function shouldRetryTelegramTransportFallback(err: unknown): boolean {
   );
 }
 
-// A reset or refused socket fails within moments of the request, unlike a
-// header or body timeout, so retrying it does not multiply a download deadline.
 const DOWNLOAD_CONNECTION_RESET_CODES = ["ECONNRESET", "EPIPE", "ECONNREFUSED", "UND_ERR_SOCKET"];
 const DOWNLOAD_TIMEOUT_OR_ABORT_CODES = [
   "ETIMEDOUT",
@@ -588,9 +586,15 @@ export function createTelegramTransport(
     }
     const method = extractTelegramApiMethod(input);
     const freshConnection = method === "sendmessage" || method === "sendrichmessage";
+    // getFile is read-only, so a reset is safe to replay on the next route; sends are not.
+    // A reset says little about the route, so that traversal stays in this request and
+    // leaves the sticky route alone: a promotion could strand later requests on a dead path.
+    const isGetFileReset = (error: unknown) =>
+      method === "getfile" && isTelegramDownloadConnectionReset(error);
+    let resetFallback = false;
     const shouldRetryRequest = (error: unknown) =>
       !closed &&
-      shouldRetryTelegramTransportFallback(error) &&
+      (shouldRetryTelegramTransportFallback(error) || isGetFileReset(error)) &&
       (!freshConnection || isSafeToRetrySendError(error));
     const requestFetch = bindTelegramTransportAuthority(
       sourceFetch,
@@ -662,7 +666,7 @@ export function createTelegramTransport(
         transportAttempts[attemptIndex],
         "transport attempt loop index",
       );
-      if (attemptIndex > startIndex) {
+      if (attemptIndex > startIndex && !resetFallback) {
         promoteStickyAttempt(attemptIndex, err);
       }
       const cooldownError = getAttemptCooldownError(attemptIndex);
@@ -727,6 +731,7 @@ export function createTelegramTransport(
         if (!shouldRetryRequest(err)) {
           throw err;
         }
+        resetFallback ||= isGetFileReset(err);
       }
     }
 
