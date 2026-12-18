@@ -4,7 +4,7 @@ import {
   normalizeOptionalString,
 } from "@openclaw/normalization-core/string-coerce";
 import type { SessionEntry } from "../../config/sessions.js";
-import { buildAgentMainSessionKey } from "../../routing/session-key.js";
+import { buildAgentMainSessionKey, classifySessionKeyShape } from "../../routing/session-key.js";
 import { parseAgentSessionKey } from "../../sessions/session-key-utils.js";
 import { deliveryContextFromSession } from "../../utils/delivery-context.read.js";
 import {
@@ -119,16 +119,23 @@ export function resolveSessionDeliveryRoute(params: {
   const turnOwnsTarget =
     !preserveExternalRoute ||
     !(params.isInterSession || originatingChannel === INTERNAL_MESSAGE_CHANNEL);
+  const channel = preserveExternalRoute
+    ? params.isInterSession
+      ? (persistedChannel ?? establishedExternalChannel)
+      : establishedExternalChannel
+    : params.originatingChannelRaw || params.persistedLastChannel;
+  // A stored session-key target on an external channel is a poisoned row; drop it so it heals.
+  const persistedLastTo =
+    isExternalRoutingChannel(normalizeMessageChannel(channel)) &&
+    classifySessionKeyShape(params.persistedLastTo) === "agent"
+      ? undefined
+      : params.persistedLastTo;
   return {
-    channel: preserveExternalRoute
-      ? params.isInterSession
-        ? (persistedChannel ?? establishedExternalChannel)
-        : establishedExternalChannel
-      : params.originatingChannelRaw || params.persistedLastChannel,
+    channel,
     to:
-      (preserveExternalRoute && params.persistedLastTo) ||
+      (preserveExternalRoute && persistedLastTo) ||
       (turnOwnsTarget ? params.originatingToRaw || params.toRaw : undefined) ||
-      params.persistedLastTo,
+      persistedLastTo,
   };
 }
 

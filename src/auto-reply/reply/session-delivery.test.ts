@@ -80,6 +80,47 @@ describe("internal turns on a channel-only external route (#203484)", () => {
     },
   );
 
+  it.each([false, true])(
+    "drops a stored session-key target on the external route (inter-session: %s)",
+    (isInterSession) => {
+      // Rows written before the fix carry the pair already; they must heal, not repeat it.
+      expect(
+        resolveSessionDeliveryRoute({
+          originatingChannelRaw: "webchat",
+          originatingToRaw: "agent:main:build",
+          persistedLastChannel: "telegram",
+          persistedLastTo: "agent:main:build",
+          sessionKey: "agent:main:build",
+          isInterSession,
+        }),
+      ).toEqual({ channel: "telegram", to: undefined });
+    },
+  );
+
+  it("replaces a stored session-key target with an external turn's target", () => {
+    expect(
+      resolveSessionDeliveryRoute({
+        originatingChannelRaw: "telegram",
+        originatingToRaw: "telegram:12345",
+        persistedLastChannel: "telegram",
+        persistedLastTo: "agent:main:build",
+        sessionKey: "agent:main:build",
+      }),
+    ).toEqual({ channel: "telegram", to: "telegram:12345" });
+  });
+
+  it("keeps a session-key target on an internal route", () => {
+    expect(
+      resolveSessionDeliveryRoute({
+        originatingChannelRaw: "webchat",
+        originatingToRaw: "agent:main:main",
+        persistedLastChannel: "webchat",
+        persistedLastTo: "agent:main:main",
+        sessionKey: "agent:main:main",
+      }),
+    ).toEqual({ channel: "webchat", to: "agent:main:main" });
+  });
+
   it("still takes the target from an external turn on that route", () => {
     expect(
       resolveSessionDeliveryRoute({
