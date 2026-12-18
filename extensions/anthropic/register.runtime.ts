@@ -48,7 +48,10 @@ import {
   normalizeAnthropicProviderConfigForProvider,
 } from "./config-defaults.js";
 import { resolveFastModeSupport, setLearnedFastModeUnsupported } from "./fast-mode-policy.js";
-import { createFastModeUnsupportedModels } from "./fast-mode-unsupported.js";
+import {
+  createFastModeUnsupportedAnswers,
+  createFastModeUnsupportedModels,
+} from "./fast-mode-unsupported.js";
 import { resolveModelProfileClasses } from "./model-profile-policy.js";
 import manifest from "./openclaw.plugin.json" with { type: "json" };
 import { createAnthropicAuthMethods, createAnthropicProvider } from "./provider-contract-api.js";
@@ -603,6 +606,8 @@ export function buildAnthropicProvider(): ProviderPlugin {
   };
 }
 
+const fastModeUnsupportedAnswers = createFastModeUnsupportedAnswers();
+
 export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   const version = createClaudeCodeVersionProbe(api);
   const identity = createClaudeCodeVersionRequirement({
@@ -613,6 +618,7 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   });
   api.registerCliBackend(buildAnthropicCliBackend(version));
   const fastModeUnsupported = createFastModeUnsupportedModels({
+    answers: fastModeUnsupportedAnswers,
     openStore: () =>
       api.runtime.state.openKeyedStoreV2({ namespace: "fast-mode-unsupported", maxEntries: 256 }),
     warn: (message) => api.logger.warn?.(message),
@@ -620,6 +626,12 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   setLearnedFastModeUnsupported(fastModeUnsupported);
   api.registerProvider({
     ...buildAnthropicProvider(),
+    resolveFastModeSupport: (ctx) => {
+      if (fastModeUnsupported.live()) {
+        setLearnedFastModeUnsupported(fastModeUnsupported);
+      }
+      return resolveFastModeSupport(ctx);
+    },
     wrapStreamFn: (ctx) => {
       const loadStream = createLazyRuntimeSurface(loadStreamRuntime, (runtime) =>
         runtime.createAnthropicClaudeCodeIdentityWrapper(
@@ -631,10 +643,9 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
       return async (...args) => {
         const stream = await loadStream();
         if (args[0].provider === PROVIDER_ID) {
-          // A later load, such as a prepared model runtime, may have installed its record and
-          // been retired since; the registration serving this request reinstalls its own.
-          setLearnedFastModeUnsupported(fastModeUnsupported);
-          await fastModeUnsupported.ready();
+          if (await fastModeUnsupported.ready()) {
+            setLearnedFastModeUnsupported(fastModeUnsupported);
+          }
         }
         return stream(...args);
       };
