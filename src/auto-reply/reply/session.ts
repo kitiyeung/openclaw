@@ -63,6 +63,7 @@ import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import { runWithGatewayIndependentRootWorkContinuation } from "../../process/gateway-work-admission.js";
 import {
   buildAgentMainSessionKey,
+  classifySessionKeyShape,
   isAcpSessionKey,
   normalizeMainKey,
   toAgentStoreSessionKey,
@@ -579,8 +580,9 @@ async function initSessionStateAttemptLocked(
   const keepDeliveryRoute = isSystemEvent || pinnedMainDmRoute;
   const deliverySource = pinnedMainDmRoute ? (baseEntry ?? entry) : baseEntry;
   let deliveryContext = deliveryContextFromSession(deliverySource);
-  const baseDeliveryOrigin = sessionDeliveryOrigin(deliverySource);
+  let baseDeliveryOrigin = sessionDeliveryOrigin(deliverySource);
   if (!keepDeliveryRoute) {
+    const persistedTo = deliveryContext?.to;
     const { channel, to } = resolveSessionDeliveryRoute({
       originatingChannelRaw,
       originatingToRaw: ctx.OriginatingTo,
@@ -590,6 +592,17 @@ async function initSessionStateAttemptLocked(
       sessionKey,
       isInterSession,
     });
+    // The resolver drops a stored session-key target on an external channel; the stored origin
+    // holds the same value and would put it back.
+    if (
+      persistedTo &&
+      to !== persistedTo &&
+      baseDeliveryOrigin?.to === persistedTo &&
+      classifySessionKeyShape(persistedTo) === "agent"
+    ) {
+      const { to: _staleTo, ...origin } = baseDeliveryOrigin;
+      baseDeliveryOrigin = origin;
+    }
     const preservePersistedThread = isThread || isInternalMessageChannel(originatingChannelRaw);
     deliveryContext = {
       channel,

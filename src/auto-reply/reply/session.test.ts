@@ -2621,6 +2621,38 @@ describe("initSessionState stale threadId fallback", () => {
   });
 });
 
+describe("initSessionState stored session-key target", () => {
+  it("drops a session key stored as the Telegram target on the next WebChat turn", async () => {
+    const storePath = await makeStorePath("session-key-target-");
+    const cfg = { session: { store: storePath } } as OpenClawConfig;
+    const sessionKey = "agent:main:build";
+    await writeSessionStoreFast(storePath, {
+      [sessionKey]: {
+        sessionId: "session-key-target",
+        updatedAt: Date.now(),
+        delivery: {
+          kind: "external",
+          route: { channel: "telegram", target: { to: sessionKey } },
+          context: { channel: "telegram", to: sessionKey },
+          origin: { provider: "telegram", to: sessionKey },
+        },
+      },
+    });
+
+    const result = await initSessionState({
+      ctx: {
+        Body: "webchat turn",
+        SessionKey: sessionKey,
+        OriginatingChannel: "webchat",
+        OriginatingTo: sessionKey,
+      },
+      cfg,
+    });
+    expect(result.sessionEntry.deliveryContext).toEqual({ channel: "telegram" });
+    expect(result.sessionEntry.lastTo).toBeUndefined();
+  });
+});
+
 describe("initSessionState main DM owner pin", () => {
   it("keeps the owner's main route when a non-owner DM shares the pinned main session", async () => {
     const storePath = await makeStorePath("main-dm-owner-pin-");
