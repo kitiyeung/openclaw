@@ -28,6 +28,7 @@ export type ProviderCatalogContext = {
   env: NodeJS.ProcessEnv;
   /** Normalized provider identities selected for this catalog owner; absent means the full catalog. */
   providerIds?: readonly string[];
+  selectedProfileId?: string;
   resolveProviderApiKey: (providerId?: string) => {
     apiKey: string | undefined;
     discoveryApiKey?: string;
@@ -39,6 +40,7 @@ export type ProviderCatalogContext = {
     providerId?: string,
     options?: {
       oauthMarker?: string;
+      excludeProfileIds?: readonly string[];
     },
   ) => ReturnType<ProviderAuthResolver>;
 };
