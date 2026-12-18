@@ -1,5 +1,6 @@
 import { isNonSecretApiKeyMarker } from "openclaw/plugin-sdk/provider-auth-markers";
 import type { resolveApiKeyForProvider } from "openclaw/plugin-sdk/provider-auth-runtime";
+import type { ProviderCatalogContext } from "openclaw/plugin-sdk/provider-catalog-shared";
 import {
   DEFAULT_CONTEXT_TOKENS,
   findCatalogTemplate,
@@ -17,6 +18,7 @@ import {
 } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { OPENAI_UNKNOWN_MODEL_COST } from "./account-models.js";
 import {
+  isOpenAIApiBaseUrl,
   OPENAI_CODEX_RESPONSES_BASE_URL,
   resolveOpenAICodexModelsEndpoint,
   resolveOpenAIDefaultBaseUrl,
@@ -294,6 +296,37 @@ function resolveOpenAICatalogBaseUrl(ctx: {
   );
 }
 
+function isSameOpenAIEndpoint(left: string, right: string): boolean {
+  return (
+    (isOpenAIApiBaseUrl(left) && isOpenAIApiBaseUrl(right)) ||
+    left.replace(/\/+$/u, "") === right.replace(/\/+$/u, "")
+  );
+}
+
+// A media entry that pins an OpenAI profile to its own baseUrl sends that key to another server,
+// such as a self-hosted Whisper endpoint. Such a key is not an OpenAI account credential, so
+// catalog discovery skips it unless some route still sends it to the catalog endpoint.
+function resolveOtherEndpointProfileIds(ctx: ProviderCatalogContext, catalogBaseUrl: string) {
+  const media = ctx.config.tools?.media;
+  const elsewhere = new Set<string>();
+  const here = new Set<string>();
+  for (const entry of media?.models ?? []) {
+    const profileId = normalizeOptionalString(entry.profile ?? entry.preferredProfile);
+    if (!profileId || normalizeProviderId(entry.provider ?? "") !== PROVIDER_ID) {
+      continue;
+    }
+    const capabilities = entry.capabilities ?? (["image", "audio", "video"] as const);
+    for (const capability of capabilities) {
+      const baseUrl =
+        normalizeOptionalString(entry.baseUrl) ??
+        normalizeOptionalString(media?.[capability]?.baseUrl) ??
+        catalogBaseUrl;
+      (isSameOpenAIEndpoint(baseUrl, catalogBaseUrl) ? here : elsewhere).add(profileId);
+    }
+  }
+  return [...elsewhere].filter((profileId) => !here.has(profileId));
+}
+
 export function buildOpenAIProviderCatalog(): Pick<
   ProviderPlugin,
   "catalog" | "staticCatalog" | "augmentModelCatalog"
@@ -305,7 +338,14 @@ export function buildOpenAIProviderCatalog(): Pick<
         if (ctx.providerIds && !ctx.providerIds.includes(PROVIDER_ID)) {
           return null;
         }
-        const auth = ctx.resolveProviderAuth(PROVIDER_ID);
+        const excludeProfileIds = resolveOtherEndpointProfileIds(
+          ctx,
+          resolveOpenAICatalogBaseUrl(ctx),
+        );
+        const auth = ctx.resolveProviderAuth(
+          PROVIDER_ID,
+          excludeProfileIds.length > 0 ? { excludeProfileIds } : undefined,
+        );
         if (isSIWCAuthFlow(auth.authFlow)) {
           const { buildTokenSharingCatalog } = await import("./token-sharing-catalog.js");
           return await buildTokenSharingCatalog({
