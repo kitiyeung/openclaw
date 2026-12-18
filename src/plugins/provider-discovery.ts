@@ -132,6 +132,7 @@ export function normalizePluginDiscoveryResult(params: {
 export async function runProviderCatalog(params: {
   provider: ProviderPlugin;
   providerIds?: readonly string[];
+  selectedProfileId?: string;
   /** Captured catalog identities; the hook still receives its original provider scope. */
   normalizeProviderForScope?: (provider: string) => string;
   config: OpenClawConfig;
@@ -155,6 +156,7 @@ export async function runProviderCatalog(params: {
     workspaceDir: params.workspaceDir,
     env: params.env,
     ...(params.providerIds !== undefined ? { providerIds: params.providerIds } : {}),
+    ...(params.selectedProfileId ? { selectedProfileId: params.selectedProfileId } : {}),
     resolveProviderApiKey: params.resolveProviderApiKey,
     resolveProviderAuth: params.resolveProviderAuth,
   });
