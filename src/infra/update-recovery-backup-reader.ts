@@ -18,10 +18,8 @@ import {
 import { resolvePathViaExistingAncestorSync } from "./boundary-path.js";
 import { sha256Hex } from "./crypto-digest.js";
 import { pinDirectory, sha256File } from "./directory-durability.js";
-import { formatErrorMessage } from "./errors.js";
 import { sameFileMutationFingerprint } from "./file-descriptor.js";
 import { root as safeRoot } from "./fs-safe.js";
-import { StateDatabaseOfflineMaintenanceError } from "./gateway-state-owner-errors.js";
 import { resolveRequiredHomeDir } from "./home-dir.js";
 import { lstatIfExists } from "./path-existence.js";
 import { SQLITE_SIDECAR_SUFFIXES } from "./sqlite-files.js";
@@ -181,22 +179,7 @@ export function captureScopes(env: NodeJS.ProcessEnv): Map<string, Set<string>> 
   return scopes;
 }
 
-/**
- * How a capture that cannot be projected differs from a damaged one: it was
- * read, but belongs elsewhere ("foreign"), or its check could not finish and
- * can be retried ("unverified").
- */
-export type UpdateRecoveryCaptureFault = "foreign" | "unverified";
-
-class UpdateRecoveryCaptureFaultError extends Error {
-  constructor(
-    message: string,
-    readonly fault: UpdateRecoveryCaptureFault,
-    readonly detail?: string,
-  ) {
-    super(message);
-  }
-}
+export class UpdateRecoveryForeignCaptureError extends Error {}
 
 function assertManifestSelectedScope(
   manifest: UpdateRecoveryBackupManifest,
@@ -206,10 +189,8 @@ function assertManifestSelectedScope(
   const stateDir = resolvePathViaExistingAncestorSync(manifest.stateDir);
   const configPath = canonicalEntryPath(manifest.configPath);
   if (!scopes.get(stateDir)?.has(configPath)) {
-    throw new UpdateRecoveryCaptureFaultError(
-      "Update recovery backup belongs to another selected state or configuration",
-      "foreign",
-      `it records state directory ${manifest.stateDir} with configuration ${manifest.configPath}, which are not the selected ones`,
+    throw new UpdateRecoveryForeignCaptureError(
+      `Update recovery backup belongs to another selected state or configuration: it records state directory ${manifest.stateDir} with configuration ${manifest.configPath}`,
     );
   }
 }
@@ -231,10 +212,8 @@ function assertManifestLocation(
       ? path.join(captureDirectory(manifest.runId, manifest.stateDir), manifest.generation.kind)
       : captureDirectory(manifest.runId, manifest.stateDir))
   ) {
-    throw new UpdateRecoveryCaptureFaultError(
-      "Update recovery backup belongs to another state directory or update run",
-      "foreign",
-      `it records run ${manifest.runId} for state directory ${manifest.stateDir}, which does not match where it is stored`,
+    throw new UpdateRecoveryForeignCaptureError(
+      `Update recovery backup belongs to another state directory or update run: it records run ${manifest.runId} for state directory ${manifest.stateDir}`,
     );
   }
 }
@@ -596,7 +575,7 @@ export async function readUpdateRecoveryBaselineIdentity(params: {
   return result;
 }
 
-export type UpdateRecoveryBackupRead =
+type UpdateRecoveryBackupRead =
   | {
       kind: "sealed";
       ref: UpdateRecoveryBackupRef;
@@ -605,13 +584,7 @@ export type UpdateRecoveryBackupRead =
       run: UpdateRunRecord | undefined;
     }
   | { kind: "incomplete"; directory: string }
-  | {
-      kind: "unreadable";
-      directory: string;
-      error: unknown;
-      fault?: UpdateRecoveryCaptureFault;
-      detail?: string;
-    };
+  | { kind: "unreadable"; directory: string; error: unknown };
 
 export async function readUpdateRecoveryBackups(
   readRun: typeof getUpdateRunAsync,
@@ -644,19 +617,7 @@ export async function readUpdateRecoveryBackups(
       const ref = { directory, manifestPath, manifestSha256: sha256Hex(raw) };
       assertManifestLocation(ref, manifest);
       assertManifestSelectedScope(manifest, scopes);
-      let run: UpdateRunRecord | undefined;
-      try {
-        run = await readRun(manifest.runId);
-      } catch (error) {
-        // Offline maintenance keeps its own retry guidance in status.
-        if (error instanceof StateDatabaseOfflineMaintenanceError) {
-          throw error;
-        }
-        throw new UpdateRecoveryCaptureFaultError(
-          `The update ledger could not be read: ${formatErrorMessage(error)}`,
-          "unverified",
-        );
-      }
+      const run = await readRun(manifest.runId);
       const capture = run?.origin.updateRecoveryCapture;
       if (capture && capture.manifestSha256 !== ref.manifestSha256) {
         throw new Error(
@@ -682,14 +643,7 @@ export async function readUpdateRecoveryBackups(
       result.push({ kind: "sealed", ref, manifest, outcome, run });
     } catch (error) {
       // A damaged marked capture remains evidence; it cannot hide verified neighbors.
-      result.push({
-        kind: "unreadable",
-        directory,
-        error,
-        ...(error instanceof UpdateRecoveryCaptureFaultError
-          ? { fault: error.fault, detail: error.detail }
-          : {}),
-      });
+      result.push({ kind: "unreadable", directory, error });
     }
   }
   return result.toSorted((a, b) => {
