@@ -102,6 +102,7 @@ import {
   resolveBoundAcpSessionForCommandReset,
 } from "./session-conversation-binding.js";
 import {
+  dropSessionKeyOriginTarget,
   maybeRetireLegacyMainDeliveryRoute,
   resolveSessionDeliveryRoute,
 } from "./session-delivery.js";
@@ -610,7 +611,7 @@ async function initSessionStateAttemptLocked(
   const keepDeliveryRoute = isSystemEvent || pinnedMainDmRoute;
   const deliverySource = pinnedMainDmRoute ? (baseEntry ?? entry) : baseEntry;
   let deliveryContext = deliveryContextFromSession(deliverySource);
-  const baseDeliveryOrigin = sessionDeliveryOrigin(deliverySource);
+  let baseDeliveryOrigin = sessionDeliveryOrigin(deliverySource);
   if (!keepDeliveryRoute) {
     const { channel, to } = resolveSessionDeliveryRoute({
       originatingChannelRaw,
@@ -621,6 +622,7 @@ async function initSessionStateAttemptLocked(
       sessionKey,
       isInterSession,
     });
+    baseDeliveryOrigin = dropSessionKeyOriginTarget(baseDeliveryOrigin);
     // Internal turns retain the external thread; external non-thread turns clear stale routing.
     const preservePersistedThread = isThread || isInternalMessageChannel(originatingChannelRaw);
     deliveryContext = {
