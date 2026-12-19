@@ -114,6 +114,17 @@ async function archiveSessionColdBatch(
     fn: async () => {
       assertCurrent();
       const databaseOptions = workerDatabaseOptions(options.databaseOptions);
+      const now = Date.now();
+      const storeIdentity = [
+        source.readIdentity.key,
+        source.readIdentity.birthtime,
+        source.readIdentity.canonicalPath,
+      ].join("\0");
+      const scan = cleanupScans.get(storePath);
+      const idleFingerprint =
+        scan?.identity === storeIdentity && scan.idleUntil !== undefined && scan.idleUntil > now
+          ? scan.fingerprint
+          : undefined;
       if (
         !getDatabaseEngineInput("agent") &&
         options.detachBeforeMs === undefined &&
@@ -127,6 +138,7 @@ async function archiveSessionColdBatch(
                 {
                   env: databaseOptions.env,
                   beforeMs: options.beforeMs,
+                  cleanupIdleFingerprint: idleFingerprint,
                   deferIdlePageReclamation: options.deferIdlePageReclamation === true,
                 },
                 options.signal,
@@ -156,18 +168,7 @@ async function archiveSessionColdBatch(
         }
       }
       const cooled = new Set<string>();
-      const now = Date.now();
-      const storeIdentity = [
-        source.readIdentity.key,
-        source.readIdentity.birthtime,
-        source.readIdentity.canonicalPath,
-      ].join("\0");
-      const scan = cleanupScans.get(storePath);
       cleanupScans.delete(storePath);
-      const idleFingerprint =
-        scan?.identity === storeIdentity && scan.idleUntil !== undefined && scan.idleUntil > now
-          ? scan.fingerprint
-          : undefined;
       for (const cache of [restoredUntil, oversizedUntil]) {
         for (const [key, until] of cache) {
           if (until <= now) {
