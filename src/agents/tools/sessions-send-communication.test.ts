@@ -226,9 +226,10 @@ describe("sessions_send communication boundary", () => {
         },
       });
       expect(() => guard()).toThrow("Session communication state changed before admission.");
+      // The Gateway names the chat by its store scope; the endpoint holds the physical store.
       const chat = chatRef({
         agentId: target.agentId,
-        storePath: target.storePath,
+        storePath: `${target.storePath}.scope/sessions.json`,
         sessionKey: target.sessionKey,
       });
       guard.onSessionResetCommitted?.(chat, rolled);

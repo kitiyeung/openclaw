@@ -538,11 +538,9 @@ export async function prepareSessionsSendCommunication(params: {
     assertCurrent.onSessionResetCommitted = (chat, entry) => {
       const previous = target[0]!;
       // A reset keeps the chat's key; only a reset of the admitted chat advances its target.
-      if (
-        chat.sessionKey !== previous.sessionKey ||
-        chat.agentId !== previous.agentId ||
-        chat.storePath !== previous.storePath
-      ) {
+      // The chat names its store scope and the endpoint its physical store, so the agent and
+      // key address the chat, as they do for the change notices above.
+      if (chat.sessionKey !== previous.sessionKey || chat.agentId !== previous.agentId) {
         throw new Error("Reset no longer names the admitted communication target.");
       }
       const previousBinding = communicationEndpointBinding(previous);
