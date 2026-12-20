@@ -102,8 +102,12 @@ function providerConfig<T>(openrouter: T) {
   return { models: { providers: { openrouter } } };
 }
 
-function dynamicContext(modelId: string) {
-  return { provider: "openrouter", modelId, modelRegistry: { find: vi.fn(() => null) } as never };
+function dynamicContext(modelId: string, preparedRow?: ReturnType<typeof runtimeModel>) {
+  return {
+    provider: "openrouter",
+    modelId,
+    modelRegistry: { find: vi.fn(() => preparedRow ?? null) } as never,
+  };
 }
 
 function doneStream() {
@@ -191,7 +195,6 @@ describe("openrouter provider hooks", () => {
     const ids = models.map((model) => model.id);
     expect(ids).toEqual(expect.arrayContaining(["moonshotai/kimi-k2.6", "moonshotai/kimi-k2.5"]));
     expect(ids).not.toContain("auto");
-    // Matches the live catalog, so a pinned thinking level survives a cold Gateway start.
     expect(models.find((model) => model.id === "openrouter/auto")?.reasoning).toBe(true);
   });
 
@@ -267,13 +270,21 @@ describe("openrouter provider hooks", () => {
     }
   });
 
-  it.each(["nitro", "floor:exacto"])(
-    "resolves :%s routing variants from the base catalog row",
-    async (suffix) => {
+  it.each([
+    { suffix: "nitro", prepared: false },
+    { suffix: "nitro", prepared: false, alias: "deepseek-v4-flash" },
+    { suffix: "floor:exacto", prepared: true, alias: "deepseek-v4-pro" },
+    { suffix: "nitro", prepared: true },
+    { suffix: "floor:exacto", prepared: false },
+    { suffix: "floor:exacto", prepared: true },
+  ])(
+    "resolves routing variants from the base catalog row %#",
+    async ({ suffix, prepared, alias }) => {
+      const catalogId = alias ? `deepseek/${alias}` : "acme/vision-model";
       loadedCapabilities.mockReset();
       loadCapabilities.mockClear();
       loadedCapabilities.mockImplementation((id: string) =>
-        id === "acme/vision-model"
+        id === catalogId
           ? {
               name: "Vision model",
               reasoning: true,
@@ -284,13 +295,13 @@ describe("openrouter provider hooks", () => {
             }
           : undefined,
       );
-      const modelId = `openrouter/acme/vision-model:${suffix}`;
-      const context = dynamicContext(modelId);
+      const modelId = `openrouter/${alias ?? catalogId}:${suffix}`;
+      const context = dynamicContext(modelId, prepared ? runtimeModel(modelId) : undefined);
 
       await provider.prepareDynamicModel?.(context);
       const model = provider.resolveDynamicModel?.(context);
 
-      expect(loadCapabilities).toHaveBeenCalledWith("acme/vision-model");
+      expect(loadCapabilities).toHaveBeenCalledWith(catalogId);
       expect(model).toMatchObject({
         id: modelId,
         reasoning: true,
@@ -335,6 +346,32 @@ describe("openrouter provider hooks", () => {
     });
   });
 
+  it("keeps the prepared registry row when capabilities failed to load", async () => {
+    loadedCapabilities.mockReset();
+    loadedCapabilities.mockReturnValue(undefined);
+    const preparedRow = {
+      id: "acme/effort-model",
+      reasoning: true,
+      input: ["text", "image"],
+      compat: { supportedReasoningEfforts: ["high", "medium", "low"] },
+    };
+    const modelId = "acme/effort-model";
+
+    const withPreparedRow = provider.resolveDynamicModel?.({
+      provider: "openrouter",
+      modelId,
+      modelRegistry: { find: vi.fn(() => preparedRow) },
+    } as never);
+    expect(withPreparedRow).toBeUndefined();
+
+    const withoutPreparedRow = provider.resolveDynamicModel?.({
+      provider: "openrouter",
+      modelId,
+      modelRegistry: { find: vi.fn(() => null) },
+    } as never);
+    expect(withoutPreparedRow).toMatchObject({ id: modelId, api: "openai-completions" });
+  });
+
   it.each([
     "typesafe/jev-1.13",
     "typesafe/jev-1.14",
@@ -373,11 +410,6 @@ describe("openrouter provider hooks", () => {
     });
   });
 
-  // OpenRouter proxies Mistral, which requires the
-  // strict9 tool_call_id mode the direct `mistral` provider already applies.
-  // Without strict9, replayed assistant turns fail with HTTP 400
-  // `invalid_function_call` 3280. Other OpenRouter-routed models (Gemini,
-  // OpenAI, Anthropic, etc.) must keep the existing passthrough policy.
   describe("OpenRouter Mistral tool_call_id strict9 (#58012)", () => {
     it.each([
       ["unprefixed Mistral", "mistral-large-latest"],
@@ -409,6 +441,18 @@ describe("openrouter provider hooks", () => {
   it("owns native reasoning output mode", async () => {
     expect(provider.resolveReasoningOutputMode?.(hookContext("openai/gpt-5.4"))).toBe("native");
   });
+
+  it.each(["openrouter/deepseek-v4-flash:nitro", "openrouter/deepseek-v4-pro:floor"])(
+    "selects the DeepSeek profile before wrapping %s",
+    async (modelId) => {
+      expect(resolveThinkingProfile({ provider: "openrouter", modelId })?.defaultLevel).toBe(
+        "high",
+      );
+      const payload = { reasoning: { effort: "low" }, messages: [] };
+      await capturePayload(modelId, "low", payload, { baseUrl: API });
+      expect(payload.reasoning.effort).toBe("high");
+    },
+  );
 
   it("exposes DeepSeek V4 thinking levels through the lightweight policy artifact", () => {
     const profile = resolveThinkingProfile({
@@ -998,4 +1042,21 @@ describe("openrouter provider hooks", () => {
 
     expect(contribution).toBeUndefined();
   });
+});
+
+it.each([
+  ["google/gemini-helium", true],
+  ["~google/gemini-helium-latest", true],
+  ["google/gemini-4-neon:batch", true],
+  ["google/gemini-3.1-pro-preview", true],
+  ["google/gemini-2.5-flash-lite", true],
+  ["google/gemini-2.0-flash-001", false],
+  ["google/gemini-pro-1.5", false],
+  ["google/gemini-pro", false],
+  ["google/gemini-pro:nitro", false],
+  ["google/gemini-flash-1.5:free", false],
+  ["google/gemma-3-27b-it", false],
+] as const)("arms cache-TTL pruning for %s: %s", async (modelId, expected) => {
+  const provider = await registerSingleProviderPlugin(openrouterPlugin);
+  expect(provider.isCacheTtlEligible?.({ provider: "openrouter", modelId })).toBe(expected);
 });

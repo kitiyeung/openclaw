@@ -247,6 +247,34 @@ it("keeps timed-out cron runs from being overwritten by late cancellation", asyn
   }
 });
 
+it.each([false, true])(
+  "retries a timed-out one-shot only without reported effects (effects: %s)",
+  async (effects) => {
+    const job = agentJob("prompt-settlement-timeout", 1);
+    job.delivery = { mode: "none" };
+    const runner = pendingRunner(({ onExecutionStarted, onPotentialSideEffects }) => {
+      onExecutionStarted?.(attribution(job.id));
+      if (effects) {
+        onPotentialSideEffects?.();
+      }
+    });
+    const { state, advance, jobState } = await fixture(job, { runIsolatedAgentJob: runner.run });
+    const first = onTimer(state);
+    try {
+      await runner.started.promise;
+      await advance(1_010);
+      await first;
+      expect(jobState().lastErrorReason).toBe("timeout");
+      expect(requireJob(state, job.id).enabled).toBe(!effects);
+      expect(jobState().nextRunAtMs).toBe(effects ? undefined : SCHEDULED_AT + 30_000);
+    } finally {
+      stop(state);
+      runner.result.resolve(done);
+      await drain(first, runner.result.promise);
+    }
+  },
+);
+
 it.each(["one-shot", "recurring"])(
   "fences %s timeout retries until the original execution settles",
   async (mode) => {
@@ -600,9 +628,11 @@ it("re-arms the pre-execution watchdog when a fallback runner returns to setup (
   const sendCronFailureAlert = vi.fn<NonNullable<CronServiceDeps["sendCronFailureAlert"]>>(
     async () => {},
   );
+  const onIsolatedAgentSetupTimeout = vi.fn();
   const { state, advance } = await fixture(job, {
     cleanupTimedOutAgentRun,
     sendCronFailureAlert,
+    onIsolatedAgentSetupTimeout,
     runIsolatedAgentJob: runner.run,
   });
   const timer = onTimer(state);
@@ -610,7 +640,7 @@ it("re-arms the pre-execution watchdog when a fallback runner returns to setup (
   await advance(60_100);
   await timer;
   const diagnostic =
-    "cron: isolated agent run stalled before execution start (last phase: runtime-plugins)";
+    "cron: agent run stalled before execution start (last phase: runtime-plugins) — check this automation's run history for a later attempt before retrying.";
   const result = requireJob(state, job.id);
   expect(signal?.aborted).toBe(true);
   expect(result.state.lastStatus).toBe("error");
@@ -623,4 +653,5 @@ it("re-arms the pre-execution watchdog when a fallback runner returns to setup (
   expect(cleanupTimedOutAgentRun).toHaveBeenCalledOnce();
   expect(sendCronFailureAlert).toHaveBeenCalledOnce();
   expect(sendCronFailureAlert.mock.calls[0]?.[0].payload.text).toContain("Cause: timeout");
+  expect(onIsolatedAgentSetupTimeout).not.toHaveBeenCalled();
 });

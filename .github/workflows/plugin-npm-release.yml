@@ -146,7 +146,7 @@ env:
   RELEASE_PUBLISH_RUN_ATTEMPT: ${{ inputs.release_publish_run_attempt }}
   RELEASE_TARGET_SHA: ${{ inputs.ref }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  NODE_VERSION: "24.22.1"
+  NODE_VERSION: "24.24.0"
   PREPARED_NPM_ARTIFACT: ${{ inputs.prepared_artifact }}
   PREPARED_NPM_SOURCE_SHA: ${{ inputs.ref }}
   PREPARED_NPM_FRV_RUN_ID: ${{ inputs.full_release_validation_run_id }}
@@ -159,6 +159,7 @@ env:
 
 jobs:
   preview_plugins_npm:
+    cache-mode: read
     # Scheduled preview is nonpublishing and considers all unpublished packages.
     if: (github.event_name != 'schedule' || github.repository == 'openclaw/openclaw') && (github.event_name != 'push' || github.ref != 'refs/heads/main' || vars.OPENCLAW_CI_ON_PUSH == 'true')
     runs-on: &linux_runner_release_ubuntu_latest >-
@@ -535,6 +536,7 @@ jobs:
             --deny-self-hosted-runners
 
   preview_plugin_pack:
+    cache-mode: read
     needs: preview_plugins_npm
     if: inputs.prepared_artifact == '' && ((needs.preview_plugins_npm.outputs.has_candidates == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.preflight_only)) || (github.event_name == 'workflow_dispatch' && inputs.preflight_only && !inputs.trusted_publisher_preflight && needs.preview_plugins_npm.outputs.has_selection == 'true'))
     runs-on: *linux_runner_release_ubuntu_latest
@@ -879,22 +881,35 @@ jobs:
           name: plugin-npm-package-source-${{ needs.preview_plugins_npm.outputs.ref_revision }}-${{ matrix.plugin.extensionId }}
           path: ${{ runner.temp }}/plugin-npm-preflight-readback
 
+      # Hydrate the exact blob while checkout still owns repository-scoped authentication.
+      - name: Checkout exact npm preflight source manifest
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preview_plugins_npm.outputs.ref_revision }}
+          path: .npm-preflight-source
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: ${{ matrix.plugin.packageDir }}/package.json
+          sparse-checkout-cone-mode: false
+
       - name: Read exact npm preflight source package
+        working-directory: .npm-preflight-source
         env:
           EXTENSION_ID: ${{ matrix.plugin.extensionId }}
           PACKAGE_DIR: ${{ matrix.plugin.packageDir }}
           SOURCE_SHA: ${{ needs.preview_plugins_npm.outputs.ref_revision }}
+          GIT_NO_LAZY_FETCH: "1"
         run: |
           set -euo pipefail
           exec python3 -I -S "$CI_GIT_OWNER" --policy - <<'PYTHON'
           import os
 
-          from ci_git_owner import fetch, git_output
+          from ci_git_owner import git_output
 
-          workspace = os.environ["GITHUB_WORKSPACE"]
+          workspace = os.getcwd()
           source_sha = os.environ["SOURCE_SHA"]
-          fetch(workspace, source_sha, blobless=True)
-          # The partial fetch leaves this one manifest blob for git show to hydrate.
+          if git_output(workspace, "rev-parse", "HEAD", timeout=120).strip() != source_sha:
+              raise SystemExit("Unexpected npm preflight source revision.")
           package_json = git_output(
               workspace,
               "show",

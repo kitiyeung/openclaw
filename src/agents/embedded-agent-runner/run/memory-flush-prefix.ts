@@ -2,14 +2,11 @@ import { readRunOperatorAuthority } from "../../admitted-run-context.js";
 import { sessionManagerReadTranscriptBranch } from "../../sessions/session-manager-view-types.js";
 import { TOOL_SEARCH_CONTROL_TOOL_NAMES } from "../../tool-search-protocol.js";
 import { resolvePromptHistoryId } from "../session-prompt-history-id.js";
-import { parseSystemPromptRouteKey } from "../session-prompt-state.js";
-import {
-  readToolSurfaceCheckpoint,
-  resolveSessionToolPolicyDigest,
-} from "../session-tool-checkpoint.js";
+import { matchesSystemPromptModel, parseSystemPromptRouteKey } from "../session-prompt-state.js";
+import { readToolSurfaceCheckpoint } from "../session-tool-checkpoint.js";
+import { selectSessionToolPolicyDigest } from "./participation-tool-series.js";
 import type { EmbeddedRunAttemptParams } from "./types.js";
 
-/** Use declarations from the admitted source branch, never its executors. Recovery needs the smaller request. */
 export function prepareMemoryFlushPrefix(attempt: EmbeddedRunAttemptParams, agentId: string) {
   const manager = attempt.sessionManager;
   if (!manager || attempt.sessionPersistence !== "detached" || attempt.compactionForbidden) {
@@ -22,10 +19,7 @@ export function prepareMemoryFlushPrefix(attempt: EmbeddedRunAttemptParams, agen
     !pin ||
     typeof pin.prefix !== "string" ||
     !route ||
-    route.provider !== attempt.provider ||
-    route.model !== attempt.modelId ||
-    route.api !== attempt.model.api ||
-    route.baseUrl !== (attempt.model.baseUrl ?? null) ||
+    !matchesSystemPromptModel(route, attempt) ||
     route.harness !==
       (attempt.agentHarnessRuntimeOverride ?? attempt.agentHarnessId ?? "openclaw") ||
     route.personalProfile !== (attempt.sessionUserProfileId ?? null) ||
@@ -36,11 +30,11 @@ export function prepareMemoryFlushPrefix(attempt: EmbeddedRunAttemptParams, agen
         historyBoundaryCount: manager.getBoundaryCount(),
       }) ||
     pin.toolPolicy !==
-      resolveSessionToolPolicyDigest(
-        attempt.config,
+      selectSessionToolPolicyDigest(
+        attempt,
         agentId,
         readRunOperatorAuthority(attempt)?.participationCeiling,
-        attempt.toolBindings,
+        (toolPolicy) => toolPolicy === pin.toolPolicy,
       )
   ) {
     return undefined;
@@ -60,8 +54,13 @@ export function prepareMemoryFlushPrefix(attempt: EmbeddedRunAttemptParams, agen
   const target = attempt.memoryFlushWritePath;
   const instructions = [attempt.extraSystemPrompt, attempt.prompt].filter(Boolean).join("\n\n");
   return {
-    memoryFlushPin: { prefix: pin.prefix, tools: pin.tools, dispatcher },
-    // A custom plan can rely on the old writer's description to name the destination.
+    memoryFlushPin: {
+      prefix: pin.prefix,
+      tools: pin.tools,
+      unresolvedToolNames: pin.unresolvedToolNames,
+      reservedNodeNames: pin.reservedNodeNames,
+      dispatcher,
+    },
     prompt:
       target && !instructions.includes(target)
         ? `${instructions}\n\nAppend to ${target}.`

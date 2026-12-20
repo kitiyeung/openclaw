@@ -159,6 +159,27 @@ describe("Google Interactions provider parity", () => {
     expect(headers.has("x-goog-api-key")).toBe(false);
   });
 
+  it("sends Helium plan tools without enabling streamed arguments", async () => {
+    const id = "gemini-helium";
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => success());
+    vi.stubGlobal("fetch", fetch);
+    const requestModel = { ...model, id };
+    const streamFn = select(requestModel);
+    assert(streamFn);
+    await (
+      await streamFn(
+        requestModel,
+        { ...context, tools: [{ name: "write", description: "Write", parameters: {} }] },
+        { apiKey: JSON.stringify({ token: "synthetic-plan-token" }) },
+      )
+    ).result();
+    const body = fetch.mock.calls[0]?.[1]?.body;
+    assert(typeof body === "string", "Expected a serialized Interactions request");
+    const request = JSON.parse(body);
+    expect(request.model).toBe(id);
+    expect(request.generation_config?.stream_function_call_arguments).toBeUndefined();
+  });
+
   it("preserves a plan allowance decision and reset without rotating to an API key", async () => {
     vi.stubEnv("GEMINI_API_KEYS", "synthetic-paid-key");
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
@@ -329,7 +350,6 @@ describe("Google Interactions provider parity", () => {
       ...context,
       tools: [{ name: "lookup", description: "Look up", parameters: { type: "object" } }],
     };
-    // Agent call options carry Google's toolChoice beyond the shared simple options.
     const callOptions = { apiKey: "gemini-key-1", toolChoice };
     await (await streamFn(model, toolContext, callOptions)).result();
     const body: unknown = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body ?? "{}"));

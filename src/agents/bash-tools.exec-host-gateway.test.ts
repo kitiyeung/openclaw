@@ -925,6 +925,7 @@ describe("processGatewayAllowlist", () => {
       env,
       secretEgressBindings,
       autoReview: false,
+      shellPathBaseline: "/login/bin:/usr/bin",
       ...durable,
     });
     const expectedGitArgPattern = buildCwdBoundHashedArgPattern(
@@ -939,7 +940,13 @@ describe("processGatewayAllowlist", () => {
     expect(runExecProcessMock).not.toHaveBeenCalled();
     approval.resolve("allow-always");
     await waitForFollowup();
-    expectCall(runExecProcessMock, { env, secretEgressBindings, ...durable, notifyOnExit: false });
+    expectCall(runExecProcessMock, {
+      env,
+      secretEgressBindings,
+      shellPathBaseline: "/login/bin:/usr/bin",
+      ...durable,
+      notifyOnExit: false,
+    });
     expectCall(commitAuthorizationMock, {
       authorization: expect.objectContaining({ source: "explicit-approval" }),
       allowAlwaysDecision: {
@@ -1053,6 +1060,36 @@ describe("processGatewayAllowlist", () => {
       requireExactCommandApproval: true,
     });
   });
+
+  it.skipIf(process.platform === "win32").each(["cd /tmp && /bin/pwd", "sh -c '/bin/pwd'"])(
+    "withholds Gateway exact approval for uncertain scope: %s",
+    async (command) => {
+      const actual = await vi.importActual<typeof import("../infra/exec-approvals.js")>(
+        "../infra/exec-approvals.js",
+      );
+      const result = await actual.evaluateShellAllowlistWithAuthorization({
+        command,
+        cwd: "/",
+        allowlist: [],
+        safeBins: new Set(),
+      });
+      expect(result.uncertainCwd).toBe(true);
+      mockAllowlist(result);
+      mockExactTrust(command);
+      durableApprovalMock.mockReturnValue(false);
+      exactApprovalMock.mockReturnValue(false);
+      await expect(runGatewayAllowlist({ command, workdir: "/" })).rejects.toThrow(
+        "exec denied: allowlist miss",
+      );
+      expect(durableApprovalMock).toHaveBeenCalledWith(
+        expect.objectContaining({ commandText: undefined }),
+      );
+      expect(exactApprovalMock).toHaveBeenCalledWith(
+        expect.objectContaining({ commandText: undefined }),
+      );
+      expect(commitAuthorizationMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps denying allowlist misses when durable trust does not match", async () => {
     mockAllowlist({

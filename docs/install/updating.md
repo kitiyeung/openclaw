@@ -127,6 +127,11 @@ If the Gateway is already running, `gateway start` leaves it running and reports
 the old serving version and the prepared new version. Run
 `openclaw gateway restart` to apply the prepared release.
 
+After installing a newer npm package, run `openclaw update --dry-run` from
+that CLI to preview the change without restarting the Gateway. If your service
+uses the selected release, the preview shows it as current and the local
+package as the target. Use `--tag` or `--channel` to preview a different target.
+
 `openclaw update status` shows the invoking CLI, selected release, pending
 trial, and observed Gateway separately. An unavailable or remote Gateway is
 not treated as a verified local release. Saved update results are historical,
@@ -678,7 +683,7 @@ schemas; follow [downgrade recovery](/reference/database-schemas/integrity-and-r
 before running either bridge release against that state.
 
 Back up the state first and use a [supported Node version](/install/node):
-Node 24.16.0+ on the 24.x line, or Node 26.1.0+. Node 24.22.1+/26.12.1+ is strongly recommended for security; older compatible releases warn without blocking the update. Keep the same owning account,
+Node 24.16.0+ on the 24.x line, or Node 26.1.0+. Node 24.24.0+/26.15.1+ is strongly recommended for security; older compatible releases warn without blocking the update. Keep the same owning account,
 installation prefix, profile, and state/configuration paths throughout.
 
 For an npm installation with an OpenClaw-managed Gateway service, run this
@@ -725,6 +730,12 @@ the shell's CLI version. Check `openclaw status`, `openclaw doctor`, or
 `openclaw gateway status` for both install roots and versions, then run
 `openclaw update` or use the CLI from the service's install root. Changing only
 the Node executable in a service definition does not update its OpenClaw package.
+
+Gateway startup warns when the `openclaw` command on the Gateway's own `PATH`
+reports a different version than the Gateway. The Gateway puts the directory of
+its own Node executable first on that `PATH`, so with Node in `/usr/bin` a
+root-installed copy there is found before the service's own npm prefix. The
+warning names the copy it found. A second copy of the same version does not warn.
 
 ```bash
 openclaw update
@@ -2082,7 +2093,13 @@ selection and skips their refresh. `OPENCLAW_DEV_SOURCE_ROOT` is not required.
 
 Managed npm plugins on the beta channel use the same newest-of-beta/latest
 selection, including official plugins such as `@openclaw/codex`. An older beta
-tag cannot hold a plugin behind the current stable release. Startup repair
+tag cannot hold a plugin behind the current stable release. For unversioned and
+`@latest` selectors, when the selected tag requires a newer plugin API or OpenClaw version than the installed core
+exposes, OpenClaw installs the newest older beta or stable release that the
+core supports. If no published release is compatible, the plugin step reports
+the incompatibility. Explicit tags such as `@beta`, exact versions and
+release-cohort pins (such as `openclaw plugins update` targeting the host
+version) stay strict. Startup repair
 leaves already-current packages in place so a no-op refresh does not require
 another restart.
 

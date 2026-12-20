@@ -20,7 +20,6 @@ import {
 export type SandboxMountPlan = {
   binds: string[];
   protectedTargets: string[];
-  /** Writable self-binds pinning protected mounts' ancestors; upgrade-safe like protectedTargets. */
   pinnedAncestors?: readonly string[];
   skippedBinds: string[];
   readOnlyWorkspaceSkillMounts: ReturnType<
@@ -29,13 +28,10 @@ export type SandboxMountPlan = {
   tmpfs: ReturnType<typeof resolveSandboxTmpfsMounts>;
 };
 
-/** Returns whether the Gateway sees a managed directory through a read-only bind. */
 function gatewaySourceIsReadOnly(
   namespace: readonly InspectedSandboxMount[],
   hostPath: string,
 ): boolean {
-  // Ancestors may not exist yet; the covering bind of their nearest existing
-  // parent is the one the engine would project.
   const source = resolveSandboxHostPathViaExistingAncestor(path.resolve(hostPath));
   const covering = namespace
     .filter((entry) => isPathInside(entry.destination, source))
@@ -63,8 +59,6 @@ export async function prepareSandboxMountPlanFilesystem(
 ): Promise<SandboxMountPlan> {
   const selection = resolveSandboxMountSelection(params);
   const namespace = params.namespace;
-  // A Gateway read-only bind under the workspace is already projected as its own
-  // mountpoint (with its writable children intact), so it needs no extra pin.
   const ancestors = resolveProtectedMountAncestors(selection.mounts).filter(
     (ancestor) => !namespace || !gatewaySourceIsReadOnly(namespace, ancestor.hostPath),
   );
@@ -149,7 +143,6 @@ export async function prepareSandboxMountPlanFilesystem(
     ancestors.map((ancestor) => normalizeMountContainerPath(ancestor.containerPath)),
   );
   for (const mount of selection.mounts) {
-    // Keep each self-bind ancestor directly before the first protected mount it pins.
     for (const ancestor of ancestorsByProtectedTarget.get(
       normalizeMountContainerPath(mount.containerPath),
     ) ?? []) {
@@ -189,8 +182,6 @@ export async function prepareSandboxMountPlanFilesystem(
       );
     }
   }
-  // Custom mounts retain their daemon-host contract. Protected instruction mounts
-  // win exact collisions; other explicit overrides match filesystem bridge policy.
   for (const bind of selection.custom) {
     const parsed = splitSandboxBindSpec(bind);
     const target = parsed ? normalizeMountContainerPath(parsed.container) : bind;

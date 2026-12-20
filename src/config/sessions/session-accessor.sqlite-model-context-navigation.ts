@@ -8,9 +8,16 @@ import {
 import { isTranscriptArtifactProvider } from "../../../packages/agent-core/src/harness/session/transcript-model.js";
 import { jsonPathValue } from "../../infra/database-engine/json-values.js";
 import {
+  createSqliteQueryCache,
   executeSqliteQueryTakeFirstSync,
   iterateSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
+import { pruneMapToMaxSize } from "../../infra/map-size.js";
+import {
+  readSqliteDatabaseScopedWriteToken,
+  sqliteSessionIdWriteScope,
+} from "../../infra/sqlite-database-admission.js";
+import { hasUncommittedSqliteWrites } from "../../infra/sqlite-schema-facts.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { chunkItems } from "../../utils/chunk-items.js";
 import {
@@ -20,15 +27,24 @@ import {
 } from "./session-accessor.sqlite-projection-read.js";
 import type { resolveSqliteTranscriptReadScope } from "./session-accessor.sqlite-read-scope.js";
 import { readLatestActiveBoundaryMetadata } from "./session-accessor.sqlite-reset-window.js";
+import { isIndexedSessionEntry } from "./session-entry-codec.js";
 import {
   MODEL_CONTEXT_PAGE_SIZE,
   type ModelContextNavigationRow,
 } from "./session-model-context-pages.js";
 import type { ContextEntry } from "./session-model-context-window.js";
 import { SessionTranscriptColdError } from "./session-transcript-cold-error.js";
+import { sameSessionTranscriptContextVersion } from "./session-transcript-context-version.js";
+import type { SessionTranscriptContextVersion } from "./session-transcript-context-version.types.js";
 import type { resolveSqliteSessionTranscriptReadFence } from "./session-transcript-read-fence.js";
+import { parseSessionTranscriptTreeEntry } from "./transcript-tree.js";
 
 export const MODEL_CONTEXT_PAYLOAD_BATCH_SIZE = 400;
+
+const verifiedMessagePrefixes = createSqliteQueryCache(
+  () =>
+    new Map<string, { token: string; start: number; version: SessionTranscriptContextVersion }>(),
+);
 
 function readCompactedModelContextPageSequences(
   database: Pick<OpenClawAgentDatabase, "db">,
@@ -78,7 +94,6 @@ function readCompactedModelContextPageSequences(
   return Array.from(iterateSqliteQuerySync(database.db, pages), (row) => row.seq);
 }
 
-/** Borrow the active-path owner before projecting payloads in a compacted or reset model window. */
 export function readCompactedModelContextNavigation(
   database: Pick<OpenClawAgentDatabase, "agentId" | "db" | "path">,
   resolved: ReturnType<typeof resolveSqliteTranscriptReadScope>,
@@ -87,15 +102,18 @@ export function readCompactedModelContextNavigation(
     end: number,
     sequences?: number[],
   ) => Iterable<ModelContextNavigationRow>,
-  fence?: ReturnType<typeof resolveSqliteSessionTranscriptReadFence>,
-  through?: { entryId: string; rawSeq: number; atWatermark: boolean },
+  options: {
+    kind: "model" | "messages";
+    fence?: ReturnType<typeof resolveSqliteSessionTranscriptReadFence>;
+    through?: { entryId: string; rawSeq: number; atWatermark: boolean };
+  },
 ) {
   try {
     const result = readCurrentProjectionSnapshot(database, resolved, (projection) => {
-      // Opaque imported ancestry needs the full tree's retained-anchor normalization.
       if (projection.hasUnindexedPrefix) {
         return undefined;
       }
+      const { fence, through } = options;
       // An anchor at the raw watermark that is the current leaf reads the current path as is.
       // An anchor behind it (a completed turn followed by its own bookkeeping rows) reads the
       // current path's prefix up to the anchor. That prefix is the anchor's ancestry only while
@@ -162,7 +180,6 @@ export function readCompactedModelContextNavigation(
                 .where("identity.session_id", "=", sessionId)
                 .where("identity.event_id", "=", keepId),
             )?.active_position;
-      // Unknown/off-branch keep markers retain the canonical reader's behavior.
       if (start === undefined || start > boundary.active_position) {
         return undefined;
       }
@@ -218,12 +235,26 @@ export function readCompactedModelContextNavigation(
           return undefined;
         }
       }
+      // A verified prefix is reused only for the plain current-path read of a compaction.
+      const token =
+        options.kind === "messages" &&
+        !reset &&
+        fence === undefined &&
+        anchorPosition === undefined &&
+        projection.version.generation !== null &&
+        !hasUncommittedSqliteWrites(database.db)
+          ? readSqliteDatabaseScopedWriteToken(database.db, [sqliteSessionIdWriteScope(sessionId)])
+          : undefined;
+      const verified =
+        token === undefined ? undefined : verifiedMessagePrefixes(database.db).get(sessionId);
+      const reusePrefix =
+        verified !== undefined &&
+        verified.token === token &&
+        verified.start === start &&
+        sameSessionTranscriptContextVersion(verified.version, projection.version);
       const dependency = /* kysely-allow-raw: fixed stored dependency navigation column. */ sql.ref(
         "facts.dependency_navigation_json",
       );
-      // The discarded prefix reaches the window only through unplaced background results,
-      // placements of those results, and the latest thinking level. Select just those rows,
-      // plus any row whose dependency facts cannot be certified.
       const prefix = iterateSqliteQuerySync(
         database.db,
         activeRows
@@ -238,7 +269,6 @@ export function readCompactedModelContextNavigation(
             eb.or([
               eb("identity.event_type", "is", null),
               eb("identity.event_type", "in", ["thinking_level_change", "reset", "branch_summary"]),
-              // Context-eligible messages never carry dependency navigation.
               eb.and([
                 eb("facts.seq", "is", null),
                 eb.or([
@@ -269,11 +299,10 @@ export function readCompactedModelContextNavigation(
             ]),
           ),
       );
-      // Mirror canonical pending-result retention over the discarded prefix.
       const pending = new Map<string, (typeof window)[number]>();
       let thinking: (typeof window)[number] | undefined;
       // A reset retired every pending result, so its prefix supplies only the thinking level below.
-      for (const row of reset ? [] : prefix) {
+      for (const row of reusePrefix || reset ? [] : prefix) {
         if (row.event_id === null || row.event_type === null) {
           return undefined;
         }
@@ -285,7 +314,6 @@ export function readCompactedModelContextNavigation(
           thinking = row;
           continue;
         }
-        // Missing identities or dependency facts cannot certify what the prefix omits.
         if (row.dependency_navigation_json === null) {
           return undefined;
         }
@@ -299,7 +327,6 @@ export function readCompactedModelContextNavigation(
         try {
           placement = readBackgroundResultPlacement(entry);
         } catch {
-          // The canonical reader owns invalid-placement errors.
           return undefined;
         }
         for (const id of placement?.resultEntryIds ?? []) {
@@ -374,7 +401,6 @@ export function readCompactedModelContextNavigation(
             !isTranscriptArtifactProvider(entry.message.provider))
         );
       });
-      // Without a model state in the window, inference may still depend on an old assistant.
       if (!hasModel) {
         return undefined;
       }
@@ -382,8 +408,16 @@ export function readCompactedModelContextNavigation(
       const entries: ContextEntry[] = [];
       for (const identity of [...carried, ...window]) {
         const entry = rows.get(identity.event_seq)?.entry;
-        // Native duplicate-member semantics must agree with the recorded identity.
         if (!entry || entry.id !== identity.event_id || entry.type !== identity.event_type) {
+          return undefined;
+        }
+        if (entry.id === keepId && !isIndexedSessionEntry(entry)) {
+          return undefined;
+        }
+        if (
+          entry.parentId === entry.id ||
+          (Object.hasOwn(entry, "parentId") && !parseSessionTranscriptTreeEntry(entry))
+        ) {
           return undefined;
         }
         let placement: BackgroundResultPlacement | undefined;
@@ -392,7 +426,6 @@ export function readCompactedModelContextNavigation(
         } catch {
           return undefined;
         }
-        // A window placement naming an already placed prefix result needs the full path.
         if (placement?.resultEntryIds.some((id) => !ids.has(id))) {
           return undefined;
         }
@@ -402,24 +435,54 @@ export function readCompactedModelContextNavigation(
       if (reset) {
         // A reset window depends only on its own rows and the inherited thinking row; warm
         // refreshes reject later boundaries and placements, so receipts for those pages suffice.
-        return { rows, entries, observedSeqs: [...carried, ...window].map((row) => row.event_seq) };
+        // A side entry written after the window is where the canonical tree appends next; name
+        // it only when it is the newest indexed row, so a warm refresh accepts the next append.
+        const newest =
+          fence === undefined && anchorPosition === undefined
+            ? executeSqliteQueryTakeFirstSync(
+                database.db,
+                db
+                  .selectFrom("transcript_event_identities")
+                  .select(["seq", "event_id", "event_type"])
+                  .where("session_id", "=", sessionId)
+                  .where("seq", "<=", projection.state.indexedSeq)
+                  .orderBy("seq", "desc")
+                  .limit(1),
+              )
+            : undefined;
+        return {
+          rows,
+          entries,
+          ...(newest?.seq === projection.state.indexedSeq && newest.event_type !== "leaf"
+            ? { appendParentId: newest.event_id }
+            : {}),
+          observedSeqs:
+            options.kind === "messages" ? [] : [...carried, ...window].map((row) => row.event_seq),
+        };
+      }
+      if (token !== undefined && !reusePrefix && pending.size === 0) {
+        const prefixes = verifiedMessagePrefixes(database.db);
+        prefixes.delete(sessionId);
+        prefixes.set(sessionId, { token, start, version: projection.version });
+        pruneMapToMaxSize(prefixes, 64);
       }
       return {
         rows,
         entries,
-        observedSeqs: readCompactedModelContextPageSequences(
-          database,
-          sessionId,
-          start,
-          projection.state.indexedSeq,
-          window,
-        ),
+        observedSeqs:
+          options.kind === "messages"
+            ? []
+            : readCompactedModelContextPageSequences(
+                database,
+                sessionId,
+                start,
+                projection.state.indexedSeq,
+                window,
+              ),
       };
     });
-    // Stale projections keep the original read path; readers never reconcile the writer.
     return result.kind === "value" ? result.value : undefined;
   } catch (error) {
-    // Cold storage retains the original reader's payload and error contract.
     if (error instanceof SessionTranscriptColdError) {
       return undefined;
     }
