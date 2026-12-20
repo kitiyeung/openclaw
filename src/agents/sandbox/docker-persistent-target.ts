@@ -11,7 +11,6 @@ import {
   type DockerPersistentExecTarget,
 } from "./persistent-exec.types.js";
 
-/** The existing registry provider envelope retains the daemon after stream custody ends. */
 export function dockerPersistentTargetToEngineTarget(
   target: DockerPersistentExecTarget,
 ): SandboxContainerEngineTarget {

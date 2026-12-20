@@ -64,8 +64,6 @@ it("runs both release callers independently of Boat with the pinned Blacksmith w
       "openclaw/openclaw/.github/workflows/full-release-state-watcher.yml@" + revision,
     );
   }
-  // Retain the exact pinned definition independently of current watcher edits.
-  // This fixture is the git blob at revision above, so shallow CI needs no history.
   const selectedSource = readFileSync(
     "test/scripts/fixtures/full-release-state-watcher-b5e0ed.yml",
     "utf8",
@@ -93,7 +91,6 @@ it("runs release tooling only from the trusted revision without persisted creden
   expect(tooling.length).toBeGreaterThan(0);
   for (const entry of tooling) {
     const checkout = entry.with as Record<string, unknown>;
-    // The publisher tooling scan runs the admitted publisher P, FRV's other trusted revision.
     const ref =
       entry.name === "Checkout publisher tooling"
         ? "${{ env.PUBLISHER_SHA }}"
@@ -149,6 +146,53 @@ it("scans with publisher tooling while the plugin npm preflight child runs", () 
     /tsx \.release-tooling\/scripts\/plugin-npm-release-plan\.ts[\s\S]*tsx \.release-tooling\/scripts\/check-plugin-npm-security-scan\.mts \\\n\s+--tooling-root \.release-tooling/u,
   );
 });
+
+it.each(["beta", "stable", "full"])(
+  "dispatches the release QA performance contract for %s",
+  (profile) => {
+    const dispatch = allSteps.find((entry) =>
+      String(entry.run).includes("dispatch_child openclaw-performance.yml"),
+    );
+    assert(typeof dispatch?.run === "string");
+    const block = dispatch.run.match(/^ {2}performance\)\n([\s\S]*?)^ {4};;$/mu)?.[1];
+    assert(block, "missing performance dispatch branch");
+    const root = tempDirs.make("release-qa-performance-");
+    const output = execFileSync(
+      "bash",
+      ["-euc", 'dispatch_child() { printf "%s\\n" "$@"; };\n' + block],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TARGET_SHA: "b".repeat(40),
+          RELEASE_PROFILE: profile,
+          GITHUB_RUN_ID: "77",
+          GITHUB_RUN_ATTEMPT: "1",
+          GITHUB_STEP_SUMMARY: join(root, "summary"),
+        },
+      },
+    );
+    const [workflowName, title, ...args] = output.trim().split("\n");
+    expect(workflowName).toBe("openclaw-performance.yml");
+    expect(title).toBe("OpenClaw Performance full-release-validation-77-1");
+    expect(args).toContain("mode=qa-lab");
+    expect(
+      releaseChildDispatchInputs(
+        readFileSync(".github/workflows/openclaw-performance.yml", "utf8"),
+        args,
+      ),
+    ).toMatchObject({
+      target_ref: "b".repeat(40),
+      mode: "qa-lab",
+      profile: "release",
+      repeat: "3",
+      deep_profile: "false",
+      live_openai_candidate: "false",
+      fail_on_regression: String(profile !== "beta"),
+      publish_reports: "false",
+    });
+  },
+);
 
 describe("full release same-parent recovery workflow", () => {
   it("normalizes scalar dispatch defaults and rejects unfamiliar declarations", () => {

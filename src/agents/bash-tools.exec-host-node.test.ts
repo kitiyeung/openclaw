@@ -27,6 +27,7 @@ type MockAllowlistSegment = {
   argv: string[];
 };
 type MockAllowlistResult = {
+  uncertainCwd?: boolean;
   allowlistMatches: unknown[];
   analysisOk: boolean;
   allowlistSatisfied: boolean;
@@ -294,8 +295,6 @@ function expectSystemRunInvoke(params: {
   runTimeoutMs: number;
 }) {
   const call = requireGatewayCommand("system.run");
-  // Three ordered budgets: node program runtime < Gateway invocation deadline <
-  // caller wait, so the Gateway deadline answer wins over a caller giving up.
   expect(requireRunParams(call).timeoutMs).toBe(params.runTimeoutMs);
   expect(call.params?.timeoutMs).toBe(params.invokeDeadlineMs);
   expect(call.options.timeoutMs).toBe(params.invokeWaitMs);
@@ -898,7 +897,6 @@ describe("executeNodeHostCommand", () => {
     const message = followupMock.mock.calls[0]?.[1];
     expect(message).toContain(`[stdout]\n${stdout}`);
     expect(message).toContain(`[stderr]\n${stderr}`);
-    // The compact notify formatter would have collapsed every run of whitespace.
     expect(message).not.toContain("first line indented last line");
     expect(message).toContain(`\n\n${pathWarning}`);
   });
@@ -1189,7 +1187,6 @@ describe("executeNodeHostCommand", () => {
     },
   ] as const)("does not use fallback-full when node auto-review $name", async ({ decision }) => {
     const autoReviewer = vi.fn<ExecAutoReviewer>(async () => {
-      // Exercise the runtime boundary against a contradictory custom reviewer response.
       return decision as unknown as ExecAutoReviewDecision;
     });
     setHostPolicy("allowlist", "on-miss", "full");
@@ -1246,6 +1243,33 @@ describe("executeNodeHostCommand", () => {
     expect(evalEnvs.length).toBeGreaterThanOrEqual(2);
     expect(evalEnvs.every((env) => env?.PATH === "" && env?.Path === "")).toBe(true);
     await vi.waitFor(() => expect(approvalDecisionMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("withholds node command markers and reusable coverage after a directory change", async () => {
+    const command = "cd /tmp && /bin/pwd";
+    mockGateway({ approvals: { version: 1, agents: {} } });
+    nodeApprovalsMock.mockReturnValue(
+      createNodeApprovals([
+        { pattern: nodeCommandMarker, source: "allow-always" },
+        { pattern: "/bin/pwd", source: "allow-always" },
+      ]),
+    );
+    allowlistMock.mockReturnValue({
+      ...analysis([segment(["cd", "/tmp"]), segment(["/bin/pwd"])], {
+        segmentAllowlistEntries: [null, null],
+      }),
+      uncertainCwd: true,
+    });
+    patternCoverageMock.mockReturnValue({ complete: true, patterns: [{ pattern: "/bin/pwd" }] });
+    setHostPolicy("allowlist", "on-miss");
+    approvalDecisionMock.mockRejectedValue(new Error("approval request failed"));
+    await expect(runNode({ command, security: "allowlist", ask: "on-miss" })).rejects.toThrow(
+      "exec denied: request-failed",
+    );
+    expect(commandMarkerMock).not.toHaveBeenCalled();
+    expect(persistenceMock).toHaveBeenCalledWith(expect.objectContaining({ uncertainCwd: true }));
+    expect(registerApprovalMock).toHaveBeenCalledTimes(1);
+    expectNoSystemRun();
   });
 
   it("reuses exact node allow-always command entries for prechecks", async () => {

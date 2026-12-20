@@ -100,8 +100,6 @@ export function resolveSessionDeliveryRoute(params: {
       ? sessionKeyChannelHint
       : undefined;
 
-  // Webchat can own a direct/main session only before an external route exists;
-  // otherwise dashboard turns would redirect subsequent channel replies.
   if (
     originatingChannel === INTERNAL_MESSAGE_CHANNEL &&
     !establishedExternalChannel &&
@@ -113,8 +111,6 @@ export function resolveSessionDeliveryRoute(params: {
     };
   }
 
-  // Preserve channel and destination together so inter-session/internal turns
-  // cannot redirect an established external conversation to the dashboard.
   const preserveExternalRoute = Boolean(
     establishedExternalChannel &&
     (params.isInterSession || !isExternalRoutingChannel(originatingChannel)),
@@ -156,7 +152,6 @@ export function dropSessionKeyOriginTarget(origin?: SessionOrigin): SessionOrigi
   return rest;
 }
 
-/** Internal turns cannot retire a canonical external delivery route. */
 export function resolveSessionInputDeliveryKey(ctx: MsgContext): string | undefined {
   const delivery = normalizeSessionDeliveryState({
     context: {

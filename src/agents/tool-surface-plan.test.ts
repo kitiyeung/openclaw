@@ -19,8 +19,6 @@ import {
 import { applyAgentToolSurfaceCatalog } from "./tool-surface-plan.js";
 import { createProgressCardTool } from "./tools/progress-card-tool.js";
 
-// Params type stays module-local in production; derive it so the test cannot
-// keep a public export alive that no production caller needs.
 type AgentToolSurfacePlanParams = Parameters<typeof resolveAgentToolSurfacePlan>[0];
 
 const controlsEnabledConfig: OpenClawConfig = {
@@ -34,6 +32,18 @@ const basePlanParams: AgentToolSurfacePlanParams = {
 };
 
 describe("resolveAgentToolSurfacePlan", () => {
+  it("uses configured selection at standalone intake and preserves authoritative plans", () => {
+    const config: OpenClawConfig = { agents: { defaults: { modelProfile: "unknown/missing" } } };
+    expect(() => resolveAgentToolSurfacePlan({ ...basePlanParams, config })).toThrow();
+    expect(() =>
+      resolveAgentToolSurfacePlan({
+        ...basePlanParams,
+        config,
+        runtimePlan: { modelProfile: undefined },
+      }),
+    ).not.toThrow();
+  });
+
   it("reuses the attempt profile and keeps native host-tool defaults without another selection", () => {
     const modelProfile = modelProfiles.resolveBuiltInModelProfile({
       runtime: "codex",
@@ -264,6 +274,66 @@ describe("resolveAgentToolSurfacePlan", () => {
       expect(plan.codeModeControlsEnabled).toBe(expected);
     },
   );
+
+  it("keeps declared sibling Code Mode separate and preserves omitted activation", () => {
+    const config: OpenClawConfig = {
+      models: {
+        providers: {
+          custom: {
+            baseUrl: "https://proxy.example/v1",
+            models: ["model", "custom/model"].map((id) => ({
+              id,
+              name: id,
+              reasoning: false,
+              input: ["text"],
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              contextWindow: 128000,
+              maxTokens: 4096,
+            })),
+          },
+        },
+      },
+      agents: {
+        defaults: {
+          models: {
+            "custom/model": { codeMode: true },
+            "custom/custom/model": { codeMode: false },
+          },
+        },
+      },
+    };
+    const plan = (modelId: string) =>
+      resolveAgentToolSurfacePlan({
+        ...basePlanParams,
+        config,
+        modelProvider: "custom",
+        modelId,
+        agentId: "local",
+        model: { id: "wire-current", compat: { codeMode: "preferred" } },
+      });
+    expect(plan("model").codeModeControlsEnabled).toBe(true);
+    expect(plan("custom/model").codeModeControlsEnabled).toBe(false);
+    expect(plan("custom/model").toolSearchControlsEnabled).toBe(true);
+    config.agents = {
+      defaults: config.agents?.defaults,
+      entries: {
+        local: {
+          models: {
+            "custom/custom/model": { codeMode: true },
+            "custom/model": { codeMode: false },
+          },
+        },
+      },
+    };
+    expect(plan("model").codeModeControlsEnabled).toBe(false);
+    expect(plan("custom/model").codeModeControlsEnabled).toBe(true);
+    config.agents = { defaults: { models: { "custom/model": { codeMode: false } } } };
+    expect(plan("custom/model").codeModeConfig.enabled).toBe("auto");
+    expect(plan("custom/model").codeModeControlsEnabled).toBe(true);
+    expect(plan("model").codeModeControlsEnabled).toBe(false);
+    delete config.models;
+    expect(plan("custom/model").codeModeControlsEnabled).toBe(false);
+  });
 
   it("uses automatic activation by default while honoring model policy and fallback capability", () => {
     const config: OpenClawConfig = {

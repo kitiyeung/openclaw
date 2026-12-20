@@ -39,14 +39,17 @@ import {
   upsertSessionEntryCore,
 } from "./session-accessor.js";
 import { retainPreparedSessionEntryPredicate } from "./session-accessor.sqlite-entry-cache-publication-state.js";
-import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
+import { getSessionKysely, resolveSqliteTranscriptScope } from "./session-accessor.sqlite-scope.js";
 import {
   appendAbortedSessionTranscriptPartial,
   readLatestSessionTranscriptReport,
 } from "./session-accessor.sqlite-transcript-reports.js";
+import { prepareTranscriptReportSelection } from "./session-accessor.sqlite-transcript-reports.kernel.js";
+import { readTranscriptContextVersionInTransaction } from "./session-accessor.sqlite-transcript-state.js";
 import { replaceTranscriptEvents } from "./session-accessor.sqlite-transcript-write.test-support.js";
 import { createRetainedSkillsSnapshotFixture } from "./session-skills-snapshot.test-support.js";
 import { readSessionTranscriptAnchorsAsync } from "./session-transcript-anchor-read.js";
+import * as reportReader from "./session-transcript-report-read.js";
 import { readTranscriptReportEvent } from "./session-transcript-report-read.js";
 import { messageEvent } from "./transcript-message.test-support.js";
 import {
@@ -261,6 +264,48 @@ describe("SQLite report payload selection", () => {
       },
     );
     expect(transcriptSnapshot(db)).toEqual(before);
+  });
+
+  it("reuses compressed report identities only until the transcript is rewritten", async () => {
+    const reports = (first: string) =>
+      [first, "other"].map((runId, index) => ({
+        type: "custom_message",
+        id: "report-" + index,
+        parentId: index ? "report-0" : null,
+        customType: "status",
+        content: body,
+        display: true,
+        details: { runId },
+      }));
+    const db = await seedEvents(reports("first"));
+    expect(transcriptSnapshot(db).events.filter((event) => event.event_zstd !== null)).toHaveLength(
+      2,
+    );
+    const select = (customRunId: string) => {
+      const database = agentDatabase();
+      const version = readTranscriptContextVersionInTransaction(database, scope.sessionId);
+      return prepareTranscriptReportSelection(
+        database,
+        resolveSqliteTranscriptScope(scope),
+        {
+          kind: "custom",
+          customTypes: ["status"],
+          customRunId,
+        },
+        version.generation,
+      ).latest;
+    };
+    using read = vi.spyOn(reportReader, "readTranscriptReportEvent");
+    expect(select("new")).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockClear();
+    expect(select("next")).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(select("first")?.details).toEqual({ runId: "first" });
+    expect(read).toHaveBeenCalledOnce();
+    await replaceTranscriptEvents(scope, [header, ...reports("replacement")]);
+    expect(select("replacement")?.details).toEqual({ runId: "replacement" });
+    expect(select("first")).toBeUndefined();
   });
 
   it("reuses the compiled payload read across sessions and sequences", async () => {
@@ -559,7 +604,6 @@ describe("SQLite report payload selection", () => {
     "keeps %s reporting independent of unselected compressed bodies",
     async (kind) => {
       const db = await seedReports();
-      // Unselected bodies are unavailable; their recorded navigation still supports report decisions.
       const changed = db
         .prepare(
           "UPDATE transcript_events SET event_zstd = x'010203' WHERE session_id = ? AND event_zstd IS NOT NULL AND seq != 3 AND seq != ?",
@@ -598,7 +642,6 @@ describe("SQLite report payload selection", () => {
       admitSqliteSchema(other);
       const selectReport = vi.fn((latest: { content: unknown } | undefined) => {
         if (selectReport.mock.calls.length === 1) {
-          // Force the actual selection-to-commit race without a timer or worker test hook.
           insertEvent(other, 6, {
             type: "custom_message",
             id: "competitor",

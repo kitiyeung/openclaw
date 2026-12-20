@@ -25,6 +25,13 @@ See the [database protection policy](/install/updating).
 `--no-restart` leaves the Gateway running and activates the trial at its next
 start, using the same database protection policy. The new Gateway performs state
 migrations at boot; plugin failures are reported without failing the core update.
+When a schema change may require a startup check of the SQLite state database,
+the updater reports the size and an estimated duration in text and JSON. The
+estimate uses a reference read speed of 300 MB/s and excludes migration time.
+For a recognized additive change, the estimate applies if startup cannot reuse
+the clean-close seal. When a check lasts at least five seconds, startup logs and
+`openclaw update status` show the database size and approximate bytes read when
+available. SQLite can read the same pages more than once.
 
 The older admission, in-place replacement, and recovery details on this page
 remain relevant to the first hop performed by an older installed updater.
@@ -164,7 +171,7 @@ Cleanup warnings never fail or roll back the successful update. Manual
 `openclaw update cleanup` remains available for inspection and retry; see
 [recovery retirement](/cli/update/repair-and-recovery#update-cleanup).
 
-Compatible Node 24.16.0+ on 24.x and 26.1.0+ remain accepted. If the updater or selected service Node is below the recommended security patches (24.22.1/26.12.1), update prints a prominent warning and continues; this recommendation alone does not reject the update. SQLite capability and target-package compatibility checks still apply. Run `openclaw security audit` to review the local Node security-patch warning.
+Compatible Node 24.16.0+ on 24.x and 26.1.0+ remain accepted. If the updater or selected service Node is below the recommended security patches (24.24.0/26.15.1), update prints a prominent warning and continues; this recommendation alone does not reject the update. SQLite capability and target-package compatibility checks still apply. Run `openclaw security audit` to review the local Node security-patch warning.
 
 ## Usage
 

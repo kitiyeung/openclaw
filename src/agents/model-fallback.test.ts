@@ -322,7 +322,6 @@ function createFallbackOnlyRun() {
   });
 }
 
-// Reported Anthropic/OpenAI-compatible insufficient_quota payload under HTTP 400.
 const INSUFFICIENT_QUOTA_PAYLOAD =
   '{"type":"error","error":{"type":"insufficient_quota","message":"Your account has insufficient quota balance to run this request."}}';
 
@@ -507,8 +506,6 @@ describe("runWithModelFallback", () => {
     },
   );
 
-  // Transport harnesses preserve provider ceiling figures only in rawError after replacing
-  // the visible message with context-overflow copy.
   const GROQ_REQUEST_CEILING_413 =
     "413 Request too large for model `openai/gpt-oss-120b` in organization `org_x` " +
     "service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8098, " +
@@ -1396,6 +1393,27 @@ it("runWithImageModelFallback preserves cancellation without starting a fallback
 });
 
 describe("model fallback live selection", () => {
+  it("redirects past an unrelated candidate to the exact literal sibling", async () => {
+    const calls: string[] = [];
+    const result = await runWithModelFallback({
+      cfg: { plugins: { enabled: false } },
+      provider: "lab",
+      model: "lab/vision",
+      requestedRouteResolution: "resolved",
+      manifestPlugins: [],
+      fallbacksOverride: ["lab/other", "lab/vision"],
+      skipAuthProfileRuntime: true,
+      run: async (provider, model) => {
+        calls.push(model);
+        if (model === "lab/vision") {
+          throw new LiveSessionModelSwitchError({ provider, model: "vision" });
+        }
+        return model;
+      },
+    });
+    expect(calls).toEqual(["lab/vision", "vision"]);
+    expect(result).toMatchObject({ provider: "lab", model: "vision", attempts: [] });
+  });
   const switchTarget = { provider: "anthropic", model: "claude-sonnet-4-6" };
   it.each([true, false])(
     "handles a live switch on the last candidate (target selected=%s)",

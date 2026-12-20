@@ -54,7 +54,6 @@ function normalizeAnnounceRouteTarget(
     ]);
   const target = stripPrefixes(rawTo);
   const normalized = messaging?.normalizeTarget?.(target) ?? target;
-  // Target normalizers can add prefixes; conversation IDs use the unqualified domain.
   const rawId = stripPrefixes(normalized);
   if (!rawId) {
     return undefined;
@@ -106,7 +105,6 @@ function mergeAnnounceDeliveryContext(
     normalizedFallback &&
     shouldStripThreadFromAnnounceFallback(normalizedPrimary, normalizedFallback)
   ) {
-    // A stored thread only applies to the same normalized route target.
     const { threadId: _ignore, ...rest } = normalizedFallback;
     return mergeDeliveryContext(normalizedPrimary, rest);
   }
@@ -119,8 +117,6 @@ export function resolveAnnounceOrigin(
 ): DeliveryContext | undefined {
   const normalizedRequester = normalizeDeliveryContext(requesterOrigin);
   const normalizedEntry = deliveryContextFromSession(entry);
-  // The captured turn owns completion routing, including an explicit WebChat
-  // origin. Stored outbound history is a fallback, not permission to redirect it.
   return mergeAnnounceDeliveryContext(normalizedRequester, normalizedEntry);
 }
 
@@ -153,7 +149,6 @@ function resolveBoundConversationOrigin(params: {
   };
 }
 
-/** Resolve the bound or hook-provided external origin for a completed subagent. */
 export async function resolveSubagentCompletionOrigin(params: {
   childSessionKey: string;
   requesterSessionKey: string;
@@ -246,7 +241,6 @@ function dropSessionKeyTarget(context?: DeliveryContext): DeliveryContext | unde
   return normalizeDeliveryContext(rest);
 }
 
-/** Resolve normalized session and external completion origins once for every delivery path. */
 export function resolveCompletionDeliveryOrigins(params: {
   expectsCompletionMessage: boolean;
   completionDirectOrigin?: DeliveryContext;
@@ -302,7 +296,6 @@ export function inferDeliveryTargetChatType(target: {
     : undefined;
 }
 
-/** Resolve the durable generated-media handoff route from the canonical completion origin. */
 export function resolveGeneratedMediaSessionDeliveryRoute(params: {
   sessionKey: string;
   completionDirectOrigin?: DeliveryContext;

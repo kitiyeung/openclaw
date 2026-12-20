@@ -314,7 +314,6 @@ describe("google-interactions provider", () => {
       cost: { input: 10, output: 20, cacheRead: 5, cacheWrite: 5 },
       headers: { "X-Goog-Api-Key": "model-key", "x-GOOG-user-project": "model-project" },
     };
-    // The Google wrapper passes perUserQuota through the simple options bag.
     const options = {
       apiKey: "plan-token",
       perUserQuota: true,
@@ -839,7 +838,6 @@ describe("google-interactions provider", () => {
     let cancelCalled = false;
     const encoder = new TextEncoder();
 
-    // ReadableStream that delivers a text delta and [DONE], then hangs forever unless cancelled
     const stream = makeStallingStream(
       [
         encoder.encode(
@@ -1286,7 +1284,6 @@ describe("google-interactions provider", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  // Google documents completed, requires_action and incomplete; anything else is not a finished turn.
   it.each(["requires_continuation", "in_progress", "a_future_status"])(
     "never reports a turn that ended with status %s as complete",
     async (status) => {
@@ -1427,6 +1424,65 @@ describe("google-interactions provider", () => {
       expect(request).toHaveProperty("generation_config", { ...expected, top_p: 0.4, seed: 7 });
     },
   );
+
+  it.each([
+    ["off", "minimal"],
+    ["minimal", "minimal"],
+    ["low", "low"],
+    ["medium", "medium"],
+    ["high", "high"],
+    ["xhigh", "xhigh"],
+  ] as const)(
+    "sends %s as native %s for a Gemini row that maps thinking levels whatever its id",
+    async (reasoning, expected) => {
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(sseResponse(completedSse() + "data: [DONE]\n\n"));
+
+      await streamSimpleGoogleInteractions(
+        {
+          ...makeInteractionsModel(),
+          id: "gemini-helium",
+          reasoning: true,
+          thinkingLevelMap: {
+            minimal: "minimal",
+            low: "low",
+            medium: "medium",
+            high: "high",
+            xhigh: "xhigh",
+          },
+        },
+        basicContext,
+        { apiKey: "test-api-key", reasoning },
+      ).result();
+
+      expect(requestJson(fetchMock.mock.calls[0]?.[1]?.body)).toHaveProperty(
+        "generation_config.thinking_level",
+        expected,
+      );
+    },
+  );
+
+  it("keeps disabled thinking off for a Gemma 4 row with a level map", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(sseResponse(completedSse() + "data: [DONE]\n\n"));
+
+    await streamSimpleGoogleInteractions(
+      {
+        ...makeInteractionsModel(),
+        id: "gemma-4-26b-a4b-it",
+        reasoning: true,
+        thinkingLevelMap: { low: "minimal", high: "high" },
+      },
+      basicContext,
+      { apiKey: "test-api-key", reasoning: "off" },
+    ).result();
+
+    expect(requestJson(fetchMock.mock.calls[0]?.[1]?.body)).not.toHaveProperty(
+      "generation_config.thinking_level",
+    );
+  });
 
   it.each([
     { reasoning: "xhigh", thinkingLevelMap: { xhigh: "xhigh" }, expected: "xhigh" },

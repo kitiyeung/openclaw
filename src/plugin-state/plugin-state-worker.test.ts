@@ -139,7 +139,6 @@ it.for([false, true])(
       expect(await store.lookup("key")).toBe("persisted");
     }
     const databasePath = resolveOpenClawStateSqlitePath(state.env);
-    // Deliberate disk corruption without a host reader: inspection must use private durable bytes.
     const writer = new DatabaseSync(databasePath);
     try {
       writer
@@ -186,7 +185,6 @@ it("checks cross-namespace leases in the write transaction", async ({ state }) =
       conditions: [{ namespace: "head", key: "writer", comparison }],
     });
 
-  // The released synchronous writer can replace a lease after async preparation.
   const legacy = syncKeyedStore<string>("lease-test", "head", { ...options });
   legacy.register("writer", "replacement-owner");
   expect(await link(lease.comparison)).toEqual({ status: "conflict", current: previous });
@@ -412,6 +410,35 @@ it.for(["revoked", "closing"])(
   },
 );
 
+it("observes a nonresident key while another connection holds the writer", async ({ state }) => {
+  const pluginId = "observe-fixture";
+  const namespace = "large";
+  const count = 10_001;
+  seed(
+    pluginId,
+    namespace,
+    Array.from({ length: count }, (_, i) => ({ key: String(i), value: i })),
+  );
+  const store = openStore<number>(pluginId, namespace, { env: state.env, maxEntries: count });
+  const before = await store.observe("1");
+  expect(before.value).toBe(1);
+  const blocking = holdForeignWriter(captureOpenClawStateWorkerContext({ env: state.env }));
+  try {
+    await expect(store.observe("1")).resolves.toEqual(before);
+    expect((await store.observe("missing")).value).toBeUndefined();
+  } finally {
+    blocking.close();
+  }
+  await store.register("1", 2);
+  await expect(
+    store.compareAndApply("1", before.comparison, {
+      operation: "delete",
+      action: "delete",
+    }),
+  ).resolves.toMatchObject({ status: "conflict", current: { value: 2 } });
+  expect(await store.lookup("1")).toBe(2);
+});
+
 it("revalidates contended compareDelete and rolls back refused transactions", async ({ state }) => {
   const revoked = new Error("plugin owner revoked after dispatch");
   const owner = authority(revoked);
@@ -463,7 +490,6 @@ it("revalidates contended compareDelete and rolls back refused transactions", as
         throw new Error("Plugin operation settled before worker dispatch");
       }),
     ]);
-    // The dispatched operation must revalidate authority after acquiring the native writer.
     owner.revoke();
     foreign.release();
     await expect(pending).resolves.toMatchObject({
@@ -480,7 +506,6 @@ it("revalidates contended compareDelete and rolls back refused transactions", as
     owner.restore();
   }
   expect(await store.lookup("workspace")).toBe("owner");
-  // Claim the actual writer lock before closing the worker to prove refusal rolled back.
   const nextOwner = holdForeignWriter(captured);
   nextOwner.close();
   await expect(execute()).resolves.toEqual({ status: "applied" });
@@ -624,7 +649,6 @@ it.for(["created_at", "expires_at"] as const)(
     expect(() => sync.entries()).toThrowError(expect.objectContaining(corrupt));
     await expect(store.entries()).rejects.toMatchObject(corrupt);
 
-    // Raw fault injection starts a new owner lifecycle, outside the publication contract.
     await closeOpenClawStateDatabaseAsync();
     updateRow(pluginId, namespace, "unsafe", column, 9223372036854775807n);
     const { db } = openOpenClawStateDatabase();

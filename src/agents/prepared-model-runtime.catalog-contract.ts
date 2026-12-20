@@ -31,6 +31,7 @@ export type PreparedModelRuntimeAgentBaseFacts = {
   authStore: AuthProfileStore;
   templateAuthStorage: AuthStorage;
   credentials: Readonly<AuthStorageData>;
+  selectedProfileIds?: ReadonlyMap<string, string>;
   providerIds: string[];
   configuredModelRefs: readonly ModelCatalogRef[];
 };
@@ -67,7 +68,6 @@ export type PreparedModelRuntimeCatalogAccessParams = {
   retirementSignal: AbortSignal;
   inventoryOwner: Pick<PreparedModelRuntimeOwner, "catalogInventory" | "catalogAttempt"> &
     Partial<Pick<PreparedModelRuntimeOwner, "provenance">>;
-  /** The agent's account inventory; a cold owner for another workspace starts from it. */
   seedInventory?: PreparedModelCatalogInventory;
 };
 

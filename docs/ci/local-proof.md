@@ -131,7 +131,7 @@ pnpm test:perf:groups --full-suite --allow-failures --output .artifacts/test-per
 pnpm test:perf:groups:compare .artifacts/test-perf/baseline-before.json .artifacts/test-perf/after-agent.json
 pnpm test:startup:memory
 pnpm test:extensions:memory -- --json .artifacts/openclaw-performance/source/mock-provider/extension-memory.json
-pnpm perf:kova:summary --report .artifacts/kova/reports/mock-provider/report.json --output .artifacts/kova/summary.md
+pnpm perf:qa --target-root . --output-dir .artifacts/qa-performance/local
 ```
 
 Native locale checks remain strict locally. With `CI=true` or `CI=1`, the native
@@ -351,6 +351,16 @@ and QA Lab. If the count differs from `config/env-var-count-budget.txt`, the
 check fails both locally and in GitHub Actions. Update the budget in the same
 change that adds or removes a name. A repository maintainer can approve an
 increase; growth relative to the comparison base follows the severity policy above.
+
+`pnpm check:updater-size` counts physical production lines under
+`src/update`, including the generated launcher config and excluding tests, test
+support, fixtures and docs. It fails locally and in GitHub Actions when the
+count exceeds `config/updater-size-budget.txt`, when that budget exceeds 6000,
+or when it rises above the comparison base. Reductions pass without editing the
+budget. The output lists per-file changes, headroom and the overall production
+source delta, and flags correlated growth elsewhere when `src/update` shrinks.
+When it prints a recommended budget, lower the file in a follow-up once the
+reduction holds on `main`: 100-line steps with about 100 lines of headroom.
 
 The policy also covers numeric bundle, declaration, package, startup memory,
 CPU, timing, and test-root budgets. Measurements and thresholds are unchanged.
