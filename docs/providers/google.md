@@ -207,7 +207,7 @@ model IDs do not change.
 `google/gemini-4-hydrogen` has a 1,048,576-token context window shared by input
 and output, and up to 65,536 output tokens by default. Google accepts text,
 image, video, audio, and PDF input. Thinking levels are low, medium, and high;
-xhigh currently sends high. Like Argon, it supports implicit context caching only.
+The bundled row sends `xhigh` as `high` unless explicitly opted in. Like Argon, it supports implicit context caching only.
 The catalog prices it at Google's paid-tier rates per million tokens: $1.50 input,
 $7.50 output (thinking tokens included), and $0.075 cached input. See
 [Google's model documentation](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen)
@@ -328,14 +328,24 @@ OpenClaw maps these models and `gemini-*-latest` alias reasoning controls to
 `thinkingLevel` so default/low-latency runs do not send disabled
 `thinkingBudget` values.
 
-`/think adaptive` keeps Google's dynamic thinking semantics instead of choosing
-a fixed OpenClaw level. Gemini 3, Gemini 4, and Gemini Helium omit a fixed `thinkingLevel` so
-Google can choose the level; Gemini 2.5 sends Google's dynamic sentinel
-`thinkingBudget: -1`.
+`/think adaptive` is supported on Gemini 2.5 (`thinkingBudget: -1`, Google's
+dynamic thinking budget). Gemini 3, Gemini 4, Gemini Helium, and Gemma 4 use
+discrete `thinkingLevel` values and do not offer `adaptive`. Automatic config
+repair and `openclaw doctor --fix` migrate saved preferences to the fixed level
+the route previously used. See [Google adaptive thinking migration](/gateway/doctor/config-migrations#google-adaptive-thinking-migration)
+for route-specific levels and session repair.
+
+Gemini Hydrogen and Gemini Helium default to `high` across Google providers
+(`google`, `google-vertex`, `google-gemini-cli`); Gemini Neon and Carbon
+default to `medium`. Use `/think medium` or `/think low` to reduce reasoning
+effort.
 
 Gemini Helium supports `minimal`, `low`, `medium`, `high` (Google's default),
-and `xhigh`; `off` sends `minimal`. On GenerateContent and Vertex AI requests,
-`xhigh` sends `high`.
+and `xhigh`; `off` sends `minimal`. Only rows with
+`thinkingLevelMap: { xhigh: "xhigh" }` offer `/think xhigh` and send
+`thinkingLevel: XHIGH` on GenerateContent and Vertex AI requests. The bundled
+Helium row opts in. Other rows send `HIGH` unless you opt in on a custom model
+row such as Vertex `gemini-4-hydrogen`.
 
 Gemini 4 Argon supports `low`, `medium`, and `high`. OpenClaw maps `minimal` and
 `off` to `low`, because thinking cannot be fully disabled on this model.
