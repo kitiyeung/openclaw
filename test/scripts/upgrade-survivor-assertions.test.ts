@@ -18,6 +18,7 @@ import { UPGRADE_SURVIVOR_ASSERTION_SCENARIOS } from "../../scripts/lib/upgrade-
 import { readLegacySessionStoreEntries } from "../../src/config/sessions/legacy-store-inspection.js";
 import type { PluginInstallRecord } from "../../src/config/types.plugins.js";
 import type { PluginUpdateOutcome } from "../../src/plugins/update.js";
+import { withTempDirSync } from "../../src/test-helpers/temp-dir.js";
 import { withEnv } from "../../src/test-utils/env.js";
 import { resolveTestNodeExecPath } from "../../src/test-utils/node-process.js";
 import {
@@ -390,8 +391,7 @@ describe("upgrade recovery result assertions", () => {
     ],
   };
   it("checks a manual update to the installed tarball without requiring a launcher trial", () => {
-    const root = mkdtempSync(join(tmpdir(), "qa-same-package-"));
-    try {
+    withTempDirSync({ prefix: "qa-same-package-" }, (root) => {
       const candidate = join(root, "candidate.json");
       const receipt = join(root, "update.json");
       const trial = join(root, ".trial");
@@ -469,9 +469,7 @@ describe("upgrade recovery result assertions", () => {
       }
       writeJson(trial, { runId: run.runId, phase: "failed" });
       expect(verify().status).toBe(1);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    });
   });
   it("accepts already-current but not a claimed activation without a trial", () => {
     const root = mkdtempSync(join(tmpdir(), "qa-update-status-"));

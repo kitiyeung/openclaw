@@ -3479,7 +3479,7 @@ function runCandidateAcquisitionStep(
   return { output, result };
 }
 
-function runFullReleaseCandidateRequest(packagePublished: boolean) {
+function runFullReleaseCandidateRequest(packagePublished: boolean, packageOnly = false) {
   const step = workflowStep(
     workflowJob(LIVE_E2E_WORKFLOW, "prepare_docker_e2e_image"),
     "Build full release candidate request",
@@ -3497,6 +3497,7 @@ function runFullReleaseCandidateRequest(packagePublished: boolean) {
       ALLOW_UNRELEASED_CHANGELOG: "false",
       GITHUB_OUTPUT: outputPath,
       NODE_OPTIONS: "--preserve-symlinks-main",
+      PACKAGE_ONLY: String(packageOnly),
       PACKAGE_PUBLISHED: String(packagePublished),
       PATH: process.env.PATH,
       RELEASE_PROFILE: "beta",
@@ -6486,7 +6487,7 @@ gh() {
     cp "$RUNNER_TEMP/preflight-manifest.json" "$destination/"
     cp -R "$RUNNER_TEMP/dependency-evidence" "$destination/"
   elif [[ "$1 $2" == "release view" ]]; then
-    printf '%s\\n' 'Initial release notes'
+    printf '%s\\n' '{"isDraft":true,"body":"Initial release notes"}'
   elif [[ "$1 $2" == "release edit" ]]; then
     record notes
   else return 99; fi
@@ -6503,6 +6504,7 @@ node() {
 }
 zip() { cat > "$3"; }
 attach_or_verify_release_asset() { record "asset:$(cat "$1")"; }
+canonical_release_body_matches() { grep -qx "Initial release notes" "$1"; }
 render_github_release_notes() { cp "$2" "$1"; printf '%s\\n' '{"verificationIncluded":true}' > "$3"; }
 `,
       },
@@ -9683,7 +9685,7 @@ test "$package_manager" = "pnpm@12.1.0"
       "release_execution_plan",
     ];
     expect(decision.uses).toBe(
-      "openclaw/openclaw/.github/workflows/full-release-state-watcher.yml@b5e0ed2fdd00553915067a258603606515236c58",
+      "openclaw/openclaw/.github/workflows/full-release-state-watcher.yml@ec3f0296a7df35dd69c5dd544dcf1ef93a16fe0b",
     );
     expect(drain.uses).toBe(decision.uses);
     expect(decision.with?.mode).toBe("decision");
@@ -10100,7 +10102,7 @@ describe("package artifact reuse", () => {
         "Pack prerelease plugin registry artifact",
       ).if,
     ).toBe(
-      "steps.plan.outputs.needs_package == '1' && (inputs.prepared_npm_bundle_json != '' || (inputs.enable_prepublish_plugin_registry && steps.plan.outputs.needs_prepublish_plugin_registry == '1')) && inputs.prepublish_plugin_registry_artifact_id == ''",
+      "(!inputs.package_only) && steps.plan.outputs.needs_package == '1' && (inputs.prepared_npm_bundle_json != '' || (inputs.enable_prepublish_plugin_registry && steps.plan.outputs.needs_prepublish_plugin_registry == '1')) && inputs.prepublish_plugin_registry_artifact_id == ''",
     );
     expect(
       workflowJob(LIVE_E2E_WORKFLOW, "prepare_docker_e2e_image").outputs
@@ -10209,6 +10211,9 @@ describe("package artifact reuse", () => {
       uses: "./.github/actions/setup-node-env",
     });
     expect(workflowStep(prepareDockerImage, planStepName).env).toEqual({
+      PACKAGE_ONLY: "${{ inputs.package_only || false }}",
+      BIND_PREPARED_PACKAGE:
+        "${{ inputs.prepare_only && inputs.emit_candidate_evidence && inputs.prepared_npm_bundle_json != '' && inputs.shared_image_policy == 'no-push-artifact' }}",
       INCLUDE_OPENWEBUI: "${{ inputs.include_openwebui }}",
       INCLUDE_RELEASE_PATH_SUITES: "${{ inputs.include_release_path_suites }}",
       LANES: "${{ inputs.docker_lanes }}",
@@ -10602,6 +10607,7 @@ describe("package artifact reuse", () => {
     expect(prepare.with).toMatchObject({
       enable_prepublish_plugin_registry: true,
       emit_candidate_evidence: true,
+      package_only: "${{ fromJSON(inputs.request_json).packageOnly == true }}",
       package_published: "${{ fromJSON(inputs.request_json).packagePublished }}",
       prepare_only: true,
       release_soak: "${{ fromJSON(inputs.request_json).releaseSoak }}",
@@ -10918,8 +10924,8 @@ describe("package artifact reuse", () => {
       expect(JSON.parse(recorded.output.candidate_artifact_json ?? "")).toMatchObject({
         packageArtifactId: binding.package.artifact.id,
         packageSha256: binding.package.packageSha256,
-        imageArtifactId: binding.sharedImage.artifact.id,
-        prepublishPluginRegistryArtifactId: binding.prepublishPluginRegistry.artifact.id,
+        imageArtifactId: manifest.sharedImage.artifact.id,
+        prepublishPluginRegistryArtifactId: manifest.prepublishPluginRegistry.artifact.id,
       });
       expect(
         runCandidateAcquisitionStep("Enforce candidate acquisition", {
@@ -11034,6 +11040,16 @@ describe("package artifact reuse", () => {
       expect(JSON.parse(output.json ?? "{}")).toMatchObject({ packagePublished });
     },
   );
+
+  it("binds package-only scope to a distinct request for the same package", () => {
+    const full = runFullReleaseCandidateRequest(false).output;
+    const minimal = runFullReleaseCandidateRequest(false, true).output;
+    expect(JSON.parse(minimal.json ?? "")).toEqual({
+      ...JSON.parse(full.json ?? ""),
+      packageOnly: true,
+    });
+    expect(minimal.sha256).not.toBe(full.sha256);
+  });
 
   it.each(["beta", "minimum", "stable", "full"])(
     "accepts every runnable focused live suite for the %s profile",
@@ -11276,6 +11292,9 @@ describe("package artifact reuse", () => {
   it("shards broad native live tests instead of one serial live-all job", () => {
     const workflow = readFileSync(LIVE_E2E_WORKFLOW, "utf8");
     const nativeLiveJob = workflowJob(LIVE_E2E_WORKFLOW, "validate_live_provider_suites");
+    expect(workflowStep(nativeLiveJob, "Run ${{ matrix.label }}").env).toMatchObject({
+      OPENCLAW_LIVE_SUITE_ID: "${{ matrix.suite_id }}",
+    });
     const selection = workflowStep(nativeLiveJob, "Select native live suite");
 
     expect(workflow).not.toContain("suite_id: live-all");

@@ -152,6 +152,7 @@ OpenClaw omits the generated-audio switch, as required by the
         providers: {
           pixverse: {
             baseUrl: "https://app-api.pixverse.ai/openapi/v2",
+            models: [],
           },
         },
       },

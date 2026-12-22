@@ -68,7 +68,7 @@ New jobs that can run tools always store an explicit tool policy. A job created 
 `--tools` (or with `*`) stores `*`: each run uses the owner session's current tool policy,
 including its group, agent, sandbox, and runtime restrictions. A `read-only` owner session
 stays `read-only` for its isolated and current-session jobs: their runs omit managed mutation
-tools and deny exec, and the ceiling follows the owner session's current mode. A detached job inherits its scheduling session's spawn depth, so `agents.defaults.subagents.maxSpawnDepth` also bounds `sessions_spawn` from isolated and current-session runs. An agent that requests a
+tools and deny exec, and the ceiling follows the owner session's current mode. An agent that requests a
 finite list is capped to the tools available to its creating turn and cannot widen the
 stored list. If a requested name, group, or pattern matches no captured tool, agent-created
 jobs and agent tool-cap edits fail with that entry in the error instead of saving a partial
@@ -79,6 +79,8 @@ explicit tool policy retain their current behavior until their tool policy is ex
 edited or the job is recreated. Agent-created script payloads, condition triggers, and jobs
 whose creator captured Codex app authority store the creating turn's tools instead: scripts
 reach MCP only through servers their list names, and app authority is bound to that list.
+
+A detached job inherits its scheduling session's spawn depth, so `agents.defaults.subagents.maxSpawnDepth` also bounds `sessions_spawn` from isolated and current-session runs.
 
 When authoring a finite `payload.toolsAllow` for Codex Gateway shell access, use
 the canonical capabilities `exec` and `process` (CLI: `--tools exec,process`).
@@ -478,6 +480,8 @@ The script may return an object with these optional fields:
 - `state`: JSON state, capped at 16 KB and persisted only after a successful run. If required delivery fails or is unconfirmed, the previous state is kept. The next run receives a frozen copy as `trigger.state`, matching trigger scripts. Because that namespace has one persisted owner, a script payload cannot be combined with a condition trigger on the same job.
 - `nextCheck`: A duration such as `"15m"`. It is valid only for jobs with pacing enabled and uses the same pacing clamp as agent-turn proposals.
 
+After a restart, accepted `wake` follow-ups for recurring jobs resume without rerunning the script if the job, conversation, destination, and requester access still match.
+
 Throws, timeouts, exhausted tool budgets, invalid results, and `nextCheck` without pacing are normal automation run errors: they enter run history, backoff, and failure-alert handling without persisting returned state.
 
 Before starting a script or condition check that reuses a prepared Docker sandbox,
@@ -497,12 +501,7 @@ Gateway restart. The completed run still retains its history.
 
 ## Authoring recurring jobs
 
-Choose the payload first. If a machine can tell whether anything changed (an HTTP
-status, a file, a command's output, a count), gate the job with a condition trigger
-and spend a model turn only when it fires. If every step is mechanical, use a
-[script payload](#script-payloads). Use a plain `agentTurn` only for work that needs
-judgment on every run, such as a summary or triage. The `automations` tool states
-this rule first and shows a trigger as its worked example.
+If the agent should run on schedule, omit `trigger` even when some runs should stay quiet. Use a condition trigger only when a separate read-only check can skip the run. For entirely mechanical work, use a [script payload](#script-payloads).
 
 A recurring job re-runs the same instructions on every fire, so anything the model
 works out from scratch costs the same time and tokens each run. Keep the model for
@@ -574,7 +573,7 @@ With `announce`, agent, command, and script results belong to the chat or topic 
 
   </Accordion>
   <Accordion title="What 'fresh session' means for isolated jobs">
-    A new transcript/session id per run. OpenClaw carries safe preferences (thinking/fast/verbose settings, labels, display names, sidebar placement, custom categories, icons and colors, dashboard face and presentation, explicit user-selected model/auth overrides), but does not inherit ambient conversation context from an older automation session row: channel/group routing, send or queue policy, elevation, origin, or ACP runtime binding. Use `current` or `session:<id>` when a recurring job should deliberately build on the same conversation context.
+    Each run gets a new transcript and session id. A detached run interrupted by a graceful restart can resume its recorded session once; if unavailable, it does not start over. OpenClaw carries safe preferences (thinking/fast/verbose settings, labels, display names, sidebar placement, custom categories, icons and colors, dashboard face and presentation, explicit user-selected model/auth overrides), but does not inherit ambient conversation context from an older automation session row: channel/group routing, reply send or queue policy, elevation, origin, or ACP runtime binding. Use `current` or `session:<id>` when a recurring job should deliberately build on the same conversation context.
 
     Detached runs check the linked conversation's current communication limits whenever a peer message is sent or received, including cross-agent and resumed runs. These limits are not copied to the automation. Changes apply to the next message; an explicit stricter automation override still applies. Use **Reset** in the session menu's **Advanced** settings to remove a saved override.
 

@@ -406,11 +406,11 @@ A liveness check sent to your own number can therefore become agent input with `
   </Accordion>
 
   <Accordion title="Pending group history injection">
-    If the original sender edits a group message without mentioning the bot, the next mention uses the corrected text. A queued follow-up uses the corrected text when it starts. To get a reply to the edit itself, @mention the bot while the original message is still pending. Once the bot has used the original, send a new message mentioning the bot. Later edits leave previously submitted history intact.
+    Sender edits update pending group context and native quotes until each queued question starts, even after another question has used the unread history. Withdrawals remove pending quoted text. To request a reply to an edit, @mention the bot while its original message is pending; otherwise send a new mentioned message. Edits do not rewrite completed turns.
 
     If someone shares a contact card, mention the assistant and ask for the name and phone numbers, or quote the card in your question. In pending history, the name and numbers appear as untrusted JSON beside the contact placeholder on the same line. The same sender visibility rules apply as for other messages.
 
-    Unprocessed group messages are included as context when the bot is mentioned. A mention queued during a reply gets newly arrived messages, not a second copy of the history already included in that reply.
+    Each mention receives only unread group context, not history already assigned to another reply. With `followup` queueing, pending questions retain that context and observed quote corrections across a graceful Gateway restart. Visibility rules and history limits still apply to ambient context; zero excludes earlier unquoted messages. Broadcast history is not repeated in later rounds or replayed for individual agents after restart. Quiet messages without an accepted mention are not persisted here. Finish pending questions before downgrading: older builds can discard their saved quote corrections.
     If `drop: old` evicts a queued mention, its unread group history can move to the next queued mention in the same group and agent session, even if a different member sent it. The surviving mention’s visibility rules and history limit still apply; the evicted mention and its quote are not carried over.
 
     If a mention is refused because another member’s turn is still running, or is blocked by a `before_agent_run` hook, unread group messages remain available for the next mention.
@@ -657,7 +657,7 @@ openclaw channels status
   </Accordion>
 
   <Accordion title="No active listener when sending">
-    Outbound sends fail immediately when no gateway listener is registered for the target account; confirm the gateway is running and the account is linked. During a reconnect, sends wait up to 10 seconds for the replacement listener, and a send that still fails after that wait reports a reconnecting connection, not a missing link: retry it.
+    If `message send` reports pending delivery, do not resend. Wait for the queued result to avoid a duplicate. Outbound sends fail immediately when no gateway listener is registered for the target account; confirm the gateway is running and the account is linked. During a reconnect, sends wait up to 10 seconds for the replacement listener, and a send that still fails after that wait reports a reconnecting connection, not a missing link: retry it.
   </Accordion>
 
   <Accordion title="Reply appears in transcript but not in WhatsApp">

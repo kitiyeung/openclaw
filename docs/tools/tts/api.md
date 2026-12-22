@@ -37,6 +37,12 @@ more work. A slot returns only after its producer and tracked cleanup settle.
 A provider that never settles keeps its slot; Stop does not forcibly terminate it.
 
 A conversion keeps its prepared provider selection while trying fallbacks.
+When fallback is enabled, configured `agents.defaults.voiceModel.fallbacks`
+remain available after a provider or persona model fails, including when
+`voiceModel.primary` is unset. A fallback that supplies the unpinned first
+attempt is not repeated merely because it supplied that default. A separate model
+pin and configured fallback remain separate attempts, even when a provider maps
+them to the same model.
 Configuration changes are picked up when the next conversion is prepared.
 
 ### Tool profiles
