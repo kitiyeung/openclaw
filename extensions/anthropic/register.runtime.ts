@@ -165,7 +165,8 @@ function isAnthropicUnreleasedGenerationModel(modelId: string): boolean {
 }
 
 function resolveAnthropicUnreleasedCanonicalModelId(modelId: string): string {
-  return /(?:^|-)claude-sonnet-/.test(modelId) ? "claude-sonnet-5-5" : "claude-opus-5-5";
+  const aliases = manifest.modelIdNormalization.providers.anthropic.aliases;
+  return /(?:^|-)claude-sonnet-/.test(modelId) ? aliases.sonnet : aliases.opus;
 }
 
 let anthropicManifestModelIndex: Map<string, ProviderRuntimeModel> | undefined;
@@ -619,7 +620,7 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   api.registerMediaUnderstandingProvider({
     id: "anthropic",
     capabilities: ["image"],
-    defaultModels: { image: "claude-opus-5-5" },
+    defaultModels: manifest.mediaUnderstandingProviderMetadata.anthropic.defaultModels,
     autoPriority: { image: 20 },
     nativeDocumentInputs: ["pdf"],
     describeImage: undefined,
