@@ -47,11 +47,12 @@ import {
   applyAnthropicConfigDefaults,
   normalizeAnthropicProviderConfigForProvider,
 } from "./config-defaults.js";
-import { resolveFastModeSupport, setLearnedFastModeUnsupported } from "./fast-mode-policy.js";
 import {
-  createFastModeUnsupportedAnswers,
-  createFastModeUnsupportedModels,
-} from "./fast-mode-unsupported.js";
+  resolveFastModeSupport,
+  setLearnedFastModeUnsupported,
+  whenFastModeAnswersLoaded,
+} from "./fast-mode-policy.js";
+import { createFastModeUnsupportedModels } from "./fast-mode-unsupported.js";
 import { resolveModelProfileClasses } from "./model-profile-policy.js";
 import manifest from "./openclaw.plugin.json" with { type: "json" };
 import { createAnthropicAuthMethods, createAnthropicProvider } from "./provider-contract-api.js";
@@ -165,7 +166,8 @@ function isAnthropicUnreleasedGenerationModel(modelId: string): boolean {
 }
 
 function resolveAnthropicUnreleasedCanonicalModelId(modelId: string): string {
-  return /(?:^|-)claude-sonnet-/.test(modelId) ? "claude-sonnet-5-5" : "claude-opus-5-5";
+  const aliases = manifest.modelIdNormalization.providers.anthropic.aliases;
+  return /(?:^|-)claude-sonnet-/.test(modelId) ? aliases.sonnet : aliases.opus;
 }
 
 let anthropicManifestModelIndex: Map<string, ProviderRuntimeModel> | undefined;
@@ -566,8 +568,6 @@ export function buildAnthropicProvider(): ProviderPlugin {
   };
 }
 
-const fastModeUnsupportedAnswers = createFastModeUnsupportedAnswers();
-
 export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   const version = createClaudeCodeVersionProbe(api);
   const identity = createClaudeCodeVersionRequirement({
@@ -577,21 +577,15 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
     warn: (message) => api.logger.warn?.(message),
   });
   api.registerCliBackend(buildAnthropicCliBackend(version));
-  const fastModeUnsupported = createFastModeUnsupportedModels({
-    answers: fastModeUnsupportedAnswers,
-    openStore: () =>
-      api.runtime.state.openKeyedStoreV2({ namespace: "fast-mode-unsupported", maxEntries: 256 }),
-    warn: (message) => api.logger.warn?.(message),
-  });
-  setLearnedFastModeUnsupported(fastModeUnsupported);
+  setLearnedFastModeUnsupported(
+    createFastModeUnsupportedModels({
+      openStore: () =>
+        api.runtime.state.openKeyedStoreV2({ namespace: "fast-mode-unsupported", maxEntries: 256 }),
+      warn: (message) => api.logger.warn?.(message),
+    }),
+  );
   api.registerProvider({
     ...buildAnthropicProvider(),
-    resolveFastModeSupport: (ctx) => {
-      if (fastModeUnsupported.live()) {
-        setLearnedFastModeUnsupported(fastModeUnsupported);
-      }
-      return resolveFastModeSupport(ctx);
-    },
     wrapStreamFn: (ctx) => {
       const loadStream = createLazyRuntimeSurface(loadStreamRuntime, (runtime) =>
         runtime.createAnthropicClaudeCodeIdentityWrapper(
@@ -602,9 +596,7 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
       return async (...args) => {
         const stream = await loadStream();
         if (args[0].provider === PROVIDER_ID) {
-          if (await fastModeUnsupported.ready()) {
-            setLearnedFastModeUnsupported(fastModeUnsupported);
-          }
+          await whenFastModeAnswersLoaded();
         }
         return stream(...args);
       };
@@ -619,7 +611,7 @@ export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   api.registerMediaUnderstandingProvider({
     id: "anthropic",
     capabilities: ["image"],
-    defaultModels: { image: "claude-opus-5-5" },
+    defaultModels: manifest.mediaUnderstandingProviderMetadata.anthropic.defaultModels,
     autoPriority: { image: 20 },
     nativeDocumentInputs: ["pdf"],
     describeImage: undefined,

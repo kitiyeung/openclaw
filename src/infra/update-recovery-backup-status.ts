@@ -3,7 +3,6 @@ import { resolveStateDir } from "../config/paths.js";
 import { withOpenClawStateDatabaseReadSnapshot } from "../state/openclaw-state-db-readonly.js";
 import { StateDatabaseOfflineMaintenanceError } from "./gateway-state-owner-errors.js";
 import {
-  UpdateRecoveryForeignCaptureError,
   hasUpdateRecoveryForwardResolution,
   readUpdateRecoveryBackups,
 } from "./update-recovery-backup-reader.js";
@@ -40,12 +39,10 @@ function unreadableCapture(directory: string, error: unknown, isCapture = true) 
     status: "unreadable" as const,
     nextAction: maintenance
       ? detail
-      : error instanceof UpdateRecoveryForeignCaptureError
-        ? "openclaw update cleanup --dry-run"
-        : "Preserve this capture and current state; inspect with openclaw update status --json before manual recovery.",
+      : "Preserve this capture and current state; inspect with openclaw update status --json before manual recovery.",
     message: maintenance
       ? `${subject} at ${directory}: update history is temporarily unavailable. ${retained}`
-      : `${subject} at ${directory} is unreadable: ${detail.replace(/\.$/u, "")}. ${retained}`,
+      : `${subject} at ${directory} is unreadable: ${detail}. ${retained}`,
   };
 }
 

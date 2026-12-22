@@ -16,7 +16,10 @@ import {
   resolveLockPath,
   withMemoryWorkspaceLock,
 } from "./memory-workspace-lock.js";
-import { filterLiveShortTermRecallEntries } from "./short-term-promotion-record.js";
+import {
+  filterLiveShortTermRecallEntries,
+  resolveShortTermSourcePathCandidates,
+} from "./short-term-promotion-record.js";
 import {
   readPhaseSignalStore,
   readShortTermStore,
@@ -37,7 +40,6 @@ import {
   enforceShortTermRecallStoreRetention,
   normalizeIsoDay,
   normalizeShortTermRecallStore,
-  resolveShortTermSourcePathCandidates,
 } from "./short-term-promotion-utils.js";
 
 export { resolveStorePath as resolveShortTermRecallStorePath } from "./short-term-promotion-store.js";
@@ -133,15 +135,11 @@ export async function auditShortTermPromotionArtifacts(params: {
         fixable: true,
       });
     }
-    const overflowCount = await enforceShortTermRecallStoreRetention(workspaceDir, {
-      ...store,
-      entries: { ...store.entries },
-    });
-    if (overflowCount > 0) {
+    if (entryCount > SHORT_TERM_RECALL_MAX_ENTRIES) {
       issues.push({
         severity: "warn",
         code: "recall-store-over-limit",
-        message: `Short-term recall store contains ${entryCount} entries; ${overflowCount} are dropped at runtime, keeping the newest ${SHORT_TERM_RECALL_MAX_ENTRIES} and a bounded set of older entries with interactive recalls.`,
+        message: `Short-term recall store contains ${entryCount} entries; only the newest ${SHORT_TERM_RECALL_MAX_ENTRIES} are kept at runtime.`,
         fixable: true,
       });
     }
@@ -209,7 +207,7 @@ export async function repairShortTermPromotionArtifacts(params: {
       for (const key of danglingEntryKeys) {
         delete store.entries[key];
       }
-      removedOverflowEntries = await enforceShortTermRecallStoreRetention(workspaceDir, store);
+      removedOverflowEntries = enforceShortTermRecallStoreRetention(store);
       if (removedInvalidEntries > 0 || before !== JSON.stringify(store.entries)) {
         if (removedDanglingEntries > 0) {
           await pruneShortTermStore(workspaceDir, danglingEntryKeys);

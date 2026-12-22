@@ -9,6 +9,7 @@ import type { MemorySearchResult } from "openclaw/plugin-sdk/memory-core-host-ru
 import { formatMemoryDreamingDay } from "openclaw/plugin-sdk/memory-core-host-status";
 import { normalizeStringEntries, uniqueStrings } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { normalizeConceptToken } from "./concept-vocabulary.js";
+import { isPromotionOriginBlocked } from "./dreaming-consolidation-candidates.js";
 import { readRecentDreamDiaryEntries } from "./dreaming-dreams-file.js";
 import {
   readSessionIngestionState,
@@ -53,11 +54,7 @@ import {
   type SessionIngestionMessage,
   type SessionIngestionSource,
 } from "./session-ingestion.js";
-import {
-  compareStoreTimestampDesc,
-  isGenericDailyHeading,
-  isPromotionOriginBlocked,
-} from "./short-term-promotion-utils.js";
+import { compareStoreTimestampDesc, isGenericDailyHeading } from "./short-term-promotion-utils.js";
 import {
   filterLiveShortTermRecallEntries,
   filterFreshLightDreamingEntries,

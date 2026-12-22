@@ -115,9 +115,13 @@ built, and calls a participant's cell makes are refused the same way. Under the 
 Code Mode, so a session that uses Code Mode lists different tools for the owner
 and a participant.
 
+When a [phone notification](/platforms/android#notification-forwarding) disables
+Tool Search or Code Mode, it starts a new tool list with only the tools allowed
+for that notification. Sessions that already list tools directly keep their list
+and refuse calls outside the notification's grant.
+
 An isolated cron run and a Side chat question each start their own request series.
-So does a [forwarded phone notification](/platforms/android#notification-forwarding)
-when Tool Search or Code Mode is on. They list only the tools allowed for that run. A memory flush reuses matching
+They list only the tools allowed for that run. A memory flush reuses matching
 session prompts and tools without widening what it can execute; overflow recovery
 and flushes without a usable pin keep their smaller request.
 

@@ -3,6 +3,7 @@ import {
   asPositiveFiniteNumber,
   resolveNonNegativeIntegerOption,
 } from "openclaw/plugin-sdk/number-runtime";
+import { isPromotionOriginBlocked } from "./dreaming-consolidation-candidates.js";
 import { readPhaseSignalStore, readStore } from "./short-term-promotion-store.js";
 import type {
   PromotionCandidate,
@@ -14,7 +15,6 @@ import {
   calculateRecencyComponent,
   clampScore,
   isContaminatedDreamingSnippet,
-  isPromotionOriginBlocked,
   isShortTermMemoryPath,
   isShortTermSessionCorpusPath,
   resolvePromotionThresholds,

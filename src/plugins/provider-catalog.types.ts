@@ -25,7 +25,6 @@ export type ProviderCatalogContext = {
   workspaceDir?: string;
   env: NodeJS.ProcessEnv;
   providerIds?: readonly string[];
-  selectedProfileId?: string;
   resolveProviderApiKey: (providerId?: string) => {
     apiKey: string | undefined;
     discoveryApiKey?: string;
@@ -36,7 +35,6 @@ export type ProviderCatalogContext = {
     providerId?: string,
     options?: {
       oauthMarker?: string;
-      excludeProfileIds?: readonly string[];
     },
   ) => ReturnType<ProviderAuthResolver>;
 };

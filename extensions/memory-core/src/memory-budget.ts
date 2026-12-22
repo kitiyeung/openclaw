@@ -1,6 +1,4 @@
-// Both writers emit dated sections: the append path and deep consolidation.
-const PROMOTION_SECTION_HEADING_RE =
-  /^## (?:Promoted From Short-Term Memory|Consolidated Memory) \(([^)]+)\)\s*$/;
+const PROMOTION_SECTION_HEADING_RE = /^## Promoted From Short-Term Memory \(([^)]+)\)\s*$/;
 
 const PROMOTION_SUBSECTION_HEADING_RE = /^### (?:Global|Project: .+?)\s*$/;
 
@@ -8,9 +6,6 @@ const PROMOTION_ENTRY_MARKER_RE = /^<!--\s*openclaw-memory-promotion:.*-->\s*$/i
 
 const GENERATED_PROMOTION_ENTRY_MARKER_RE =
   /^<!--\s*openclaw-memory-promotion:(?:(?!-->).)*-->\s*$/i;
-
-// Lineage markers only qualify blocks for deletion, so they take the same single-comment shape.
-const LINEAGE_MARKER_RE = /^<!--\s*openclaw-memory-lineage:(?:(?!-->).)*-->\s*$/i;
 
 const ATX_HEADING_RE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
@@ -40,12 +35,6 @@ function isGeneratedPromotionBlock(lines: string[]): boolean {
       while (index < lines.length && (lines[index] ?? "").trim().length === 0) {
         index += 1;
       }
-    }
-
-    // Consolidation writes a lineage marker directly above the promotion
-    // marker of a lineage-tracked entry; it belongs to that generated entry.
-    if (LINEAGE_MARKER_RE.test(lines[index] ?? "")) {
-      index += 1;
     }
 
     if (!GENERATED_PROMOTION_ENTRY_MARKER_RE.test(lines[index] ?? "")) {

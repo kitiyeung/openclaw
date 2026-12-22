@@ -189,12 +189,12 @@ export async function prepareProviderCatalogOAuthAuth(
   }
   const resolvePreparedProviderAuth = (
     requestedProvider?: string,
-    options?: Parameters<ProviderAuthResolver>[1],
+    options?: { oauthMarker?: string },
   ) => {
     const target = requestedProvider?.trim() || provider;
     const auth = resolveProviderAuth(target, {
       ...options,
-      excludeProfileIds: [...(options?.excludeProfileIds ?? []), ...failedProfileIds],
+      excludeProfileIds: failedProfileIds,
     });
     if (
       auth.mode === "none" &&

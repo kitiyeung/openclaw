@@ -175,8 +175,6 @@ export function captureScopes(env: NodeJS.ProcessEnv): Map<string, Set<string>> 
   return scopes;
 }
 
-export class UpdateRecoveryForeignCaptureError extends Error {}
-
 function assertManifestSelectedScope(
   manifest: UpdateRecoveryBackupManifest,
   scopes: Map<string, Set<string>>,
@@ -184,9 +182,7 @@ function assertManifestSelectedScope(
   const stateDir = resolvePathViaExistingAncestorSync(manifest.stateDir);
   const configPath = canonicalEntryPath(manifest.configPath);
   if (!scopes.get(stateDir)?.has(configPath)) {
-    throw new UpdateRecoveryForeignCaptureError(
-      `Update recovery backup belongs to another selected state or configuration: it records state directory ${manifest.stateDir} with configuration ${manifest.configPath}`,
-    );
+    throw new Error("Update recovery backup belongs to another selected state or configuration.");
   }
 }
 
@@ -206,9 +202,7 @@ function assertManifestLocation(
       ? path.join(captureDirectory(manifest.runId, manifest.stateDir), manifest.generation.kind)
       : captureDirectory(manifest.runId, manifest.stateDir))
   ) {
-    throw new UpdateRecoveryForeignCaptureError(
-      `Update recovery backup belongs to another state directory or update run: it records run ${manifest.runId} for state directory ${manifest.stateDir}`,
-    );
+    throw new Error("Update recovery backup belongs to another state directory or update run.");
   }
 }
 
