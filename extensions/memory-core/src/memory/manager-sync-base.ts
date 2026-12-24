@@ -39,7 +39,10 @@ import {
   type MemoryIndexMeta,
   type MemoryIndexProviderIdentity,
 } from "./manager-reindex-state.js";
-import { MemoryBackgroundRebuildInterruptedError } from "./manager-sync-control.js";
+import {
+  MemoryBackgroundRebuildInterruptedError,
+  MemoryManagerClosingError,
+} from "./manager-sync-control.js";
 import { MemorySyncOutcomeLedger } from "./manager-sync-outcome.js";
 import type { MemoryCoreRuntimeHost } from "./runtime-host.js";
 import { buildMemorySourceFilter, type MemorySourceFilter } from "./source-filter.js";
@@ -118,6 +121,7 @@ type MemoryFullReindexRetryBackoff = {
 };
 
 const VECTOR_LOAD_TIMEOUT_MS = 30_000;
+const FOREGROUND_CLOSE_GRACE_MS = 5_000;
 const FULL_REINDEX_RETRY_INITIAL_DELAY_MS = 30_000;
 const FULL_REINDEX_RETRY_MAX_DELAY_MS = 30 * 60_000;
 const log = createSubsystemLogger("memory");
@@ -222,6 +226,9 @@ export abstract class MemoryManagerSyncBase {
   protected sessionBackgroundIndexing = false;
   protected syncIsBackground = false;
   protected backgroundEmbeddingController?: AbortController;
+  protected foregroundCloseGraceMs = FOREGROUND_CLOSE_GRACE_MS;
+  private foregroundCloseController?: AbortController;
+  private foregroundCloseTimer?: NodeJS.Timeout;
 
   protected setSyncBackground(background = false): void {
     this.syncIsBackground = background;
@@ -230,7 +237,26 @@ export abstract class MemoryManagerSyncBase {
 
   protected beginClosing(): void {
     this.closing = true;
-    this.backgroundEmbeddingController?.abort(new Error("Memory index manager is closing"));
+    this.backgroundEmbeddingController?.abort(new MemoryManagerClosingError());
+    this.foregroundCloseTimer ??= setTimeout(
+      () => this.resolveForegroundCloseController().abort(new MemoryManagerClosingError()),
+      this.foregroundCloseGraceMs,
+    ).unref();
+  }
+
+  protected endForegroundCloseGrace(): void {
+    clearTimeout(this.foregroundCloseTimer);
+  }
+
+  private resolveForegroundCloseController(): AbortController {
+    return (this.foregroundCloseController ??= new AbortController());
+  }
+
+  protected resolveIndexEmbeddingSignal(): AbortSignal {
+    const closeSignal = this.resolveForegroundCloseController().signal;
+    return this.backgroundEmbeddingController
+      ? AbortSignal.any([this.backgroundEmbeddingController.signal, closeSignal])
+      : closeSignal;
   }
 
   protected joinIndexSync(sync: Promise<void>, background = false): Promise<void> {
@@ -242,6 +268,7 @@ export abstract class MemoryManagerSyncBase {
   protected abstract readonly reindexProgress: MemoryReindexProgress | undefined;
 
   protected shouldYieldSessionIndexing(): boolean {
+    this.foregroundCloseController?.signal.throwIfAborted();
     const interrupted =
       this.syncIsBackground &&
       (this.closed ||
