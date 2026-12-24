@@ -255,7 +255,7 @@ export abstract class MemoryManagerEmbeddingOps extends MemoryManagerEmbeddingCa
     }
     const structured = inputs.some((input) => typeof input !== "string");
     const label = structured ? "structured batch" : "batch";
-    const signal = this.backgroundEmbeddingController?.signal;
+    const signal = this.resolveIndexEmbeddingSignal();
     const requestItems = inputs.map((input, index) => ({
       input,
       cacheCandidate: cacheCandidates?.[index],
