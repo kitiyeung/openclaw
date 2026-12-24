@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout } from "node:timers/promises";
 import type {
   EmbeddingInput,
   EmbeddingProviderCallOptions,
@@ -57,6 +58,7 @@ type CloseFields = {
   closed: boolean;
   closing: boolean;
   dirty: boolean;
+  foregroundCloseGraceMs: number;
   markMemoryWatchDirty(): void;
   syncBackground: (params: { reason: string; force: boolean }) => Promise<void>;
   syncPublishedIndexInBackground: (params: { reason: string }) => Promise<void>;
@@ -227,6 +229,52 @@ describe("MemoryIndexManager observation close lifecycle", () => {
         joined ? ["fulfilled", "fulfilled", "fulfilled"] : ["rejected", "fulfilled"],
       );
       expect(release).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["started by a sync", "joined by a sync", "started by a search"] as const)(
+    "stops a long index build %s once the close grace ends",
+    async (origin) => {
+      const { manager, fields, entry, release } = await open(() => {});
+      entry.close.mockResolvedValue(undefined);
+      fields.foregroundCloseGraceMs = 50;
+      const entered = createDeferred<void>();
+      const rescue = new AbortController();
+      embedding.embedBatch.mockClear().mockImplementation(async (_inputs, { signal }) => {
+        entered.resolve();
+        const ended = AbortSignal.any([signal!, rescue.signal]);
+        await new Promise((_resolve, reject) => {
+          ended.addEventListener("abort", () => reject(ended.reason), { once: true });
+        });
+        return [];
+      });
+      const calls: Promise<unknown>[] = [];
+      if (origin === "joined by a sync") {
+        calls.push(fields.syncBackground({ reason: "watch", force: true }));
+        await entered.promise;
+        calls.push(manager.sync({ reason: "explicit-sync" }));
+      } else if (origin === "started by a sync") {
+        calls.push(manager.sync({ reason: "explicit-sync", force: true }));
+      } else {
+        calls.push(manager.search("alpha"));
+      }
+      const outcomes = Promise.allSettled(calls);
+      try {
+        await entered.promise;
+        const startedAt = performance.now();
+        const closed = manager.close().then(() => "closed" as const);
+        await expect(
+          Promise.race([closed, setTimeout(3_000, "held", { ref: false })]),
+        ).resolves.toBe("closed");
+        expect(performance.now() - startedAt).toBeGreaterThanOrEqual(40);
+        expect((await outcomes).map((call) => call.status)).toEqual(calls.map(() => "rejected"));
+        expect(embedding.embedBatch).toHaveBeenCalledOnce();
+        expect(release).toHaveBeenCalledOnce();
+      } finally {
+        rescue.abort(new Error("test ended"));
+        await outcomes;
+        await manager.close();
+      }
     },
   );
 
