@@ -214,6 +214,7 @@ export function readModelContextNavigationPages(params: {
         entries: ContextEntry[];
         appendParentId?: string;
         observedSeqs: number[];
+        boundaryCount?: number;
       }
     | undefined;
   readRows: (after: number, through: number) => Iterable<ModelContextNavigationRow>;
@@ -309,6 +310,7 @@ export function readModelContextNavigationPages(params: {
         rows: snapshot.rows,
         entries: snapshot.entries,
         anchorFound: true,
+        boundaryCount: undefined,
         prepared: {
           requests: snapshot.requests,
           prefix: {
@@ -352,7 +354,7 @@ export function readModelContextNavigationPages(params: {
       rememberPage(pages, seq);
     }
     if (compacted && [...pages.values()].some((page) => page.token === undefined)) {
-      return { rows, entries, anchorFound, prepared: undefined };
+      return { rows, entries, anchorFound, boundaryCount: undefined, prepared: undefined };
     }
     const requests = collectSessionModelContextRequests(entries);
     const pending = collectSessionPendingBackgroundResultRequests(entries);
@@ -381,5 +383,11 @@ export function readModelContextNavigationPages(params: {
     trimRequests(snapshot, entries);
     cache.set(sessionId, snapshot);
   }
-  return { rows, entries, anchorFound, prepared: undefined };
+  return {
+    rows,
+    entries,
+    anchorFound,
+    boundaryCount: compacted?.boundaryCount,
+    prepared: undefined,
+  };
 }
