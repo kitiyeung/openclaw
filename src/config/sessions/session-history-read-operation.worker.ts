@@ -368,9 +368,20 @@ async function prepareHistoryRead(
     case "model-context": {
       const { readSessionTranscriptModelContext } =
         await import("./session-accessor.sqlite-model-context.js");
+      const forkWindow =
+        !request.limits && request.forkRead === "retained"
+          ? (
+              await import("../../agents/embedded-agent-runner/run/session-context-limits.js")
+            ).resolveEmbeddedSessionContextLimits({})
+          : undefined;
       return () =>
         runWithSessionTranscriptReadFence(request.admission, () =>
-          readSessionTranscriptModelContext(request.target, request.through, request.limits),
+          readSessionTranscriptModelContext(
+            request.target,
+            request.through,
+            request.limits,
+            forkWindow,
+          ),
         );
     }
     case "transcript-watermark": {

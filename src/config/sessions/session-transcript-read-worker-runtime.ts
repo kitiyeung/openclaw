@@ -133,12 +133,13 @@ export async function readSessionTranscriptModelContextInWorker(
   through?: SessionModelContextWorkerInput["through"],
   limits?: SessionModelContextWorkerInput["limits"],
   expectedIdentity?: SessionModelContextWorkerInput["expectedIdentity"],
+  forkRead?: SessionModelContextWorkerInput["forkRead"],
 ): Promise<ReturnType<typeof readSessionTranscriptModelContext>> {
   signal?.throwIfAborted();
   const value = unwrapSessionTranscriptWorkerReply(
     await modelContextReads
       .run(
-        { kind: "model-context", target, admission, through, limits, expectedIdentity },
+        { kind: "model-context", target, admission, through, limits, forkRead, expectedIdentity },
         { timeoutMs: 180_000, signal },
         {
           storePaths: [target.storePath],

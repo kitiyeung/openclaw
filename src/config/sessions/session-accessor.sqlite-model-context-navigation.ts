@@ -5,7 +5,6 @@ import {
   isPendingBackgroundResultMessage,
   readBackgroundResultPlacement,
 } from "../../../packages/agent-core/src/harness/session/background-result-placement.js";
-import { isTranscriptArtifactProvider } from "../../../packages/agent-core/src/harness/session/transcript-model.js";
 import { jsonPathValue } from "../../infra/database-engine/json-values.js";
 import {
   createSqliteQueryCache,
@@ -23,20 +22,24 @@ import { chunkItems } from "../../utils/chunk-items.js";
 import {
   getActiveTranscriptKysely,
   readCurrentProjectionSnapshot,
+  selectActiveTranscriptEventRows,
   selectActiveTranscriptIdentityRows,
 } from "./session-accessor.sqlite-projection-read.js";
 import type { resolveSqliteTranscriptReadScope } from "./session-accessor.sqlite-read-scope.js";
 import { readLatestActiveBoundaryMetadata } from "./session-accessor.sqlite-reset-window.js";
 import { isIndexedSessionEntry } from "./session-entry-codec.js";
+import type { SessionModelContextLimits } from "./session-history-read.types.js";
 import {
   MODEL_CONTEXT_PAGE_SIZE,
   type ModelContextNavigationRow,
 } from "./session-model-context-pages.js";
+import { isModelContextSource } from "./session-model-context-read.js";
 import type { ContextEntry } from "./session-model-context-window.js";
 import { SessionTranscriptColdError } from "./session-transcript-cold-error.js";
 import { sameSessionTranscriptContextVersion } from "./session-transcript-context-version.js";
 import type { SessionTranscriptContextVersion } from "./session-transcript-context-version.types.js";
 import type { resolveSqliteSessionTranscriptReadFence } from "./session-transcript-read-fence.js";
+import { transcriptPredicateSql } from "./transcript-payload.js";
 import { parseSessionTranscriptTreeEntry } from "./transcript-tree.js";
 
 export const MODEL_CONTEXT_PAYLOAD_BATCH_SIZE = 400;
@@ -94,6 +97,68 @@ function readCompactedModelContextPageSequences(
   return Array.from(iterateSqliteQuerySync(database.db, pages), (row) => row.seq);
 }
 
+function readPrefixModelSource(
+  database: Pick<OpenClawAgentDatabase, "db">,
+  sessionId: string,
+  start: number,
+  lastSeq: number,
+  readRows: (
+    after: number,
+    end: number,
+    sequences?: number[],
+  ) => Iterable<ModelContextNavigationRow>,
+) {
+  const candidates = selectActiveTranscriptEventRows(database)
+    .innerJoin("transcript_event_identities as identity", (join) =>
+      join
+        .onRef("identity.session_id", "=", "active.session_id")
+        .onRef("identity.seq", "=", "active.event_seq"),
+    )
+    .select([
+      "active.event_seq",
+      "active.active_position",
+      "identity.event_id",
+      "identity.event_type",
+    ])
+    .where("active.session_id", "=", sessionId)
+    .where("active.active_position", "<", start)
+    .where((eb) =>
+      eb.or([
+        eb("identity.event_type", "=", "model_change"),
+        eb.and([
+          eb("identity.event_type", "=", "message"),
+          eb(transcriptPredicateSql(database.db, "message_role", "event"), "=", "assistant"),
+        ]),
+      ]),
+    )
+    .orderBy("active.active_position", "desc");
+  // The newest candidate normally matches. Transcript artifacts can precede it, so widen each
+  // batch, and leave a longer artifact run to the full read.
+  for (
+    let offset = 0, size = 1;
+    offset + size <= MODEL_CONTEXT_PAYLOAD_BATCH_SIZE;
+    offset += size, size *= 4
+  ) {
+    const batch = Array.from(
+      iterateSqliteQuerySync(database.db, candidates.limit(size).offset(offset)),
+    );
+    if (batch.length === 0) {
+      return undefined;
+    }
+    const sequences = batch.map((identity) => identity.event_seq);
+    const rows = new Map(
+      Array.from(readRows(-1, lastSeq, sequences), (row) => [row.entry.seq, row] as const),
+    );
+    for (const identity of batch) {
+      const row = rows.get(identity.event_seq);
+      if (row && isModelContextSource(row.entry)) {
+        return { identity, row };
+      }
+    }
+  }
+  return undefined;
+}
+
 export function readCompactedModelContextNavigation(
   database: Pick<OpenClawAgentDatabase, "agentId" | "db" | "path">,
   resolved: ReturnType<typeof resolveSqliteTranscriptReadScope>,
@@ -106,6 +171,9 @@ export function readCompactedModelContextNavigation(
     kind: "model" | "messages";
     fence?: ReturnType<typeof resolveSqliteSessionTranscriptReadFence>;
     through?: { entryId: string; rawSeq: number; atWatermark: boolean };
+    // The unlimited retained view of a fork or idle cache read: the latest window, its
+    // inherited state and custom rows, or the canonical reader when that would not fit.
+    forkWindow?: SessionModelContextLimits;
   },
 ) {
   try {
@@ -113,7 +181,7 @@ export function readCompactedModelContextNavigation(
       if (projection.hasUnindexedPrefix) {
         return undefined;
       }
-      const { fence, through } = options;
+      const { fence, through, forkWindow } = options;
       // An anchor at the raw watermark that is the current leaf reads the current path as is.
       // An anchor behind it (a completed turn followed by its own bookkeeping rows) reads the
       // current path's prefix up to the anchor. That prefix is the anchor's ancestry only while
@@ -187,6 +255,9 @@ export function readCompactedModelContextNavigation(
       if (anchorPosition !== undefined && boundary.active_position > anchorPosition) {
         return undefined;
       }
+      if (forkWindow && boundary.active_position - start + 1 > forkWindow.maxEvents) {
+        return undefined;
+      }
       const db = getActiveTranscriptKysely(database);
       const activeRows = db
         .selectFrom("session_transcript_active_events as active")
@@ -216,6 +287,17 @@ export function readCompactedModelContextNavigation(
             ),
         ),
       );
+      if (
+        forkWindow &&
+        (window.length > forkWindow.maxEvents ||
+          window.some(
+            (row) =>
+              row.active_position > boundary.active_position &&
+              (row.event_type === "compaction" || row.event_type === "reset"),
+          ))
+      ) {
+        return undefined;
+      }
       if (fence) {
         // The current path certifies the fenced prefix only while the admitted entry directly
         // extends the row written just before it (the leaf the canonical fenced read selects)
@@ -275,6 +357,7 @@ export function readCompactedModelContextNavigation(
             eb.or([
               eb("identity.event_type", "is", null),
               eb("identity.event_type", "in", ["thinking_level_change", "reset", "branch_summary"]),
+              ...(forkWindow ? [eb("identity.event_type", "in", ["custom", "model_change"])] : []),
               eb("facts.seq", "is", null),
               eb.and([
                 eb("identity.event_type", "=", "message"),
@@ -301,17 +384,30 @@ export function readCompactedModelContextNavigation(
       );
       const pending = new Map<string, (typeof window)[number]>();
       let thinking: (typeof window)[number] | undefined;
-      // A reset retired every pending result, so its prefix supplies only the thinking level below.
-      for (const row of reusePrefix || reset ? [] : prefix) {
+      const rows = new Map([[boundary.seq, boundaryRow]]);
+      const custom: (typeof window)[number][] = [];
+      let prefixBytes = 0;
+      let lastModelChange: (typeof window)[number] | undefined;
+      let lastReset: (typeof window)[number] | undefined;
+      // A reset retired every pending result, so its prefix supplies only the thinking level
+      // below, plus the custom and model rows of the retained fork view.
+      for (const row of reusePrefix || (reset && !forkWindow) ? [] : prefix) {
         if (row.event_id === null || row.event_type === null) {
           return undefined;
         }
         if (row.event_type === "reset" || row.event_type === "branch_summary") {
           pending.clear();
+          if (forkWindow && row.event_type === "reset") {
+            lastReset = row;
+          }
           continue;
         }
         if (row.event_type === "thinking_level_change") {
           thinking = row;
+          continue;
+        }
+        if (forkWindow && row.event_type === "model_change") {
+          lastModelChange = row;
           continue;
         }
         if (row.dependency_navigation_json === null) {
@@ -319,6 +415,19 @@ export function readCompactedModelContextNavigation(
         }
         // SAFETY: Stored dependency navigation is produced by the transcript facts owner.
         const entry = JSON.parse(row.dependency_navigation_json) as ContextEntry;
+        if (forkWindow && row.event_type === "custom") {
+          if (entry.type !== "custom" || entry.id !== row.event_id) {
+            return undefined;
+          }
+          entry.seq = row.event_seq;
+          const bytes = Buffer.byteLength(row.dependency_navigation_json, "utf8");
+          prefixBytes += bytes;
+          if (prefixBytes > forkWindow.maxBytes) {
+            return undefined;
+          }
+          rows.set(row.event_seq, { entry, bytes, withoutCheckpointBytes: bytes });
+          custom.push(row);
+        }
         if (entry.type === "message" && isPendingBackgroundResultMessage(entry.message)) {
           pending.set(row.event_id, row);
           continue;
@@ -359,7 +468,8 @@ export function readCompactedModelContextNavigation(
         if (gap) {
           return undefined;
         }
-        thinking = executeSqliteQueryTakeFirstSync(
+        // The retained fork view walked the prefix above and already holds the thinking row.
+        thinking ??= executeSqliteQueryTakeFirstSync(
           database.db,
           selectActiveTranscriptIdentityRows(database)
             .select([
@@ -376,12 +486,15 @@ export function readCompactedModelContextNavigation(
             .limit(1),
         );
       }
-      const carried = [...(thinking ? [thinking] : []), ...pending.values()].toSorted(
-        (left, right) => left.active_position - right.active_position,
-      );
-      const rows = new Map([[boundary.seq, boundaryRow]]);
+      const carried = [
+        ...custom,
+        ...(thinking ? [thinking] : []),
+        ...(lastModelChange ? [lastModelChange] : []),
+        ...(lastReset ? [lastReset] : []),
+        ...pending.values(),
+      ].toSorted((left, right) => left.active_position - right.active_position);
       for (const batch of chunkItems(
-        [...carried, ...window].filter((row) => row.event_seq !== boundary.seq),
+        [...carried, ...window].filter((row) => !rows.has(row.event_seq)),
         MODEL_CONTEXT_PAYLOAD_BATCH_SIZE,
       )) {
         for (const row of readRows(
@@ -392,15 +505,25 @@ export function readCompactedModelContextNavigation(
           rows.set(row.entry.seq, row);
         }
       }
-      const hasModel = window.some((identity) => {
+      let hasModel = window.some((identity) => {
         const entry = rows.get(identity.event_seq)?.entry;
-        return (
-          (entry?.type === "model_change" && !isTranscriptArtifactProvider(entry.provider)) ||
-          (entry?.type === "message" &&
-            entry.message.role === "assistant" &&
-            !isTranscriptArtifactProvider(entry.message.provider))
-        );
+        return entry !== undefined && isModelContextSource(entry);
       });
+      if (!hasModel && !forkWindow) {
+        const model = readPrefixModelSource(
+          database,
+          sessionId,
+          start,
+          projection.state.indexedSeq,
+          readRows,
+        );
+        if (model) {
+          rows.set(model.row.entry.seq, model.row);
+          carried.push(model.identity);
+          carried.sort((left, right) => left.active_position - right.active_position);
+          hasModel = true;
+        }
+      }
       if (!hasModel) {
         return undefined;
       }
@@ -426,11 +549,43 @@ export function readCompactedModelContextNavigation(
         } catch {
           return undefined;
         }
-        if (placement?.resultEntryIds.some((id) => !ids.has(id))) {
+        if (
+          identity.active_position >= start &&
+          placement?.resultEntryIds.some((id) => !ids.has(id))
+        ) {
+          return undefined;
+        }
+        if (forkWindow && entry.type === "label" && !ids.has(entry.targetId)) {
           return undefined;
         }
         entry.parentId = entries.at(-1)?.id ?? null;
         entries.push(entry);
+      }
+      let boundaryCount: number | undefined;
+      if (forkWindow) {
+        if (
+          !window.some((identity) => {
+            const entry = rows.get(identity.event_seq)?.entry;
+            return entry?.type === "message" && entry.message.role === "assistant";
+          }) ||
+          [...rows.values()].reduce((bytes, row) => bytes + row.bytes, 0) > forkWindow.maxBytes
+        ) {
+          return undefined;
+        }
+        boundaryCount = executeSqliteQueryTakeFirstSync(
+          database.db,
+          selectActiveTranscriptIdentityRows(database)
+            .select((eb) => eb.fn.count<number>("identity.seq").as("count"))
+            .where("identity.session_id", "=", sessionId)
+            .where("identity.event_type", "in", ["compaction", "reset"])
+            .where("active.active_position", "<=", boundary.active_position)
+            .$if(fence !== undefined, (query) =>
+              query.where("active.event_seq", "<", fence!.beforeRawSeq),
+            ),
+        )?.count;
+        if (boundaryCount === undefined) {
+          return undefined;
+        }
       }
       if (reset) {
         // A reset window depends only on its own rows and the inherited thinking row; warm
@@ -438,7 +593,7 @@ export function readCompactedModelContextNavigation(
         // A side entry written after the window is where the canonical tree appends next; name
         // it only when it is the newest indexed row, so a warm refresh accepts the next append.
         const newest =
-          fence === undefined && anchorPosition === undefined
+          fence === undefined && anchorPosition === undefined && !forkWindow
             ? executeSqliteQueryTakeFirstSync(
                 database.db,
                 db
@@ -456,8 +611,11 @@ export function readCompactedModelContextNavigation(
           ...(newest?.seq === projection.state.indexedSeq && newest.event_type !== "leaf"
             ? { appendParentId: newest.event_id }
             : {}),
+          boundaryCount,
           observedSeqs:
-            options.kind === "messages" ? [] : [...carried, ...window].map((row) => row.event_seq),
+            options.kind === "messages" || forkWindow
+              ? []
+              : [...carried, ...window].map((row) => row.event_seq),
         };
       }
       if (token !== undefined && !reusePrefix && pending.size === 0) {
@@ -469,8 +627,9 @@ export function readCompactedModelContextNavigation(
       return {
         rows,
         entries,
+        boundaryCount,
         observedSeqs:
-          options.kind === "messages"
+          options.kind === "messages" || forkWindow
             ? []
             : readCompactedModelContextPageSequences(
                 database,

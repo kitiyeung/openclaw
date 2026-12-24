@@ -1,5 +1,6 @@
 import { isMainThread } from "node:worker_threads";
 import type { AgentMessage, SessionTreeEntry } from "@openclaw/agent-core";
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { sql, type Expression } from "kysely";
 import {
   iterateSessionContextEntries,
@@ -89,6 +90,7 @@ import {
 
 export type { SessionModelContextLimits } from "./session-history-read.types.js";
 type TranscriptContextSnapshot = {
+  boundaryCount?: number;
   prepared?: { requests: ModelContextRequest[]; prefix: ModelContextPrefix };
   header: TranscriptEvent;
   entries: ContextEntry[];
@@ -257,6 +259,7 @@ export function readSessionTranscriptModelContext(
   scope: SessionTranscriptReadScope,
   through?: TranscriptEntryAnchor,
   limits?: SessionModelContextLimits,
+  forkWindow?: SessionModelContextLimits,
 ): SessionTranscriptModelContext {
   if (
     limits &&
@@ -269,13 +272,25 @@ export function readSessionTranscriptModelContext(
   }
   const result = withTranscriptContextSnapshot(
     scope,
-    ({ header, entries, readModelEntries, readModelEntrySizes, version, prepared }) => {
-      return projectSessionModelContext(
+    ({
+      header,
+      entries,
+      readModelEntries,
+      readModelEntrySizes,
+      version,
+      prepared,
+      boundaryCount,
+    }) => {
+      const context = projectSessionModelContext(
         { header, entries, readModelEntries, readModelEntrySizes, version, prepared },
         limits,
       );
+      if (boundaryCount !== undefined) {
+        context.boundaryCount = boundaryCount;
+      }
+      return context;
     },
-    { kind: "model", through, limits },
+    { kind: "model", through, limits, forkWindow },
   );
   return result.found ? result.value : { events: [] };
 }
@@ -323,10 +338,15 @@ function withTranscriptContextSnapshot<T>(
   scope: SessionTranscriptReadScope,
   read: (snapshot: TranscriptContextSnapshot) => T,
   selection:
-    | { kind: "model"; through?: TranscriptEntryAnchor; limits?: SessionModelContextLimits }
+    | {
+        kind: "model";
+        through?: TranscriptEntryAnchor;
+        limits?: SessionModelContextLimits;
+        forkWindow?: SessionModelContextLimits;
+      }
     | { kind: "messages"; seed?: SessionContextSeedRequest },
 ): { found: true; value: T } | { found: false } {
-  const { through, limits } = selection.kind === "model" ? selection : {};
+  const { through, limits, forkWindow } = selection.kind === "model" ? selection : {};
   const seed = selection.kind === "messages" ? selection.seed : undefined;
   const resolved = resolveSqliteTranscriptReadScope(scope);
   return withOpenClawAgentDatabaseReadOnly(
@@ -418,11 +438,15 @@ function withTranscriptContextSnapshot<T>(
               };
             }
           }
+          const transcriptHeader: TranscriptEvent = header
+            ? JSON.parse(header.event_json)
+            : undefined;
           const {
             rows: navigation,
             entries,
             anchorFound,
             prepared,
+            boundaryCount,
           } = readModelContextNavigationPages({
             database: database.db,
             sessionId: resolved.sessionId,
@@ -439,9 +463,11 @@ function withTranscriptContextSnapshot<T>(
             // where a fence or an anchor sits on the projection's current path, but not both.
             readCompacted:
               (selection.kind === "messages"
-                ? !fence && !through
-                : limits !== undefined && (!through || !fence)) &&
-              !isMainThread &&
+                ? !isMainThread && !fence && !through
+                : (forkWindow !== undefined || (!isMainThread && limits !== undefined)) &&
+                  (!through || !fence)) &&
+              // A copied chat keeps the canonical reader for the retained fork view.
+              !(forkWindow && isRecord(transcriptHeader) && transcriptHeader.inheritedThrough) &&
               !isPostgresSqlConnection(database.db)
                 ? () =>
                     readCompactedModelContextNavigation(database, resolved, readRows, {
@@ -452,6 +478,7 @@ function withTranscriptContextSnapshot<T>(
                         rawSeq: through.rawSeq,
                         atWatermark: through.rawSeq === version.rawSeq,
                       },
+                      forkWindow,
                     })
                 : undefined,
           });
@@ -555,7 +582,8 @@ function withTranscriptContextSnapshot<T>(
             hydrateContextEntry(readPayload(entry).rows[0]!.event_json, entry);
           return read({
             prepared,
-            header: header ? JSON.parse(header.event_json) : undefined,
+            boundaryCount,
+            header: transcriptHeader,
             entries,
             version,
             readEntry,
