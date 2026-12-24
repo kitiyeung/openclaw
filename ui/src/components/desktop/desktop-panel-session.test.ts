@@ -135,11 +135,12 @@ describe("session desktop connection", () => {
           : { requestedSource: environment.id, documentMode: true, documentControl: true }),
       });
       await waitForSolid(() => expect(connect).toHaveBeenCalledOnce());
-      expect(request).toHaveBeenCalledWith("environments.session.status", {
-        sessionKey,
-        agentId,
-        includeSandboxBrowser: true,
-      });
+      const statusCalls = rpcCalls(request, "environments.session.status");
+      expect(statusCalls).toEqual(
+        surface === "session"
+          ? [["environments.session.status", { sessionKey, agentId, includeSandboxBrowser: true }]]
+          : [],
+      );
       expect(request).toHaveBeenLastCalledWith("desktop.observe", { source, control: false });
       clickPanelButton(panel, 'button[aria-label="Take control"]');
       await waitForSolid(() =>
@@ -201,27 +202,31 @@ describe("session desktop connection", () => {
   );
 
   it("keeps an unavailable sandbox pop-out on its reason and retries the same browser", async () => {
-    let environment: EnvironmentSummary = unreachableSandbox;
+    let running = false;
     const request = requests({
-      "environments.session.status": () => ({
-        attachment: null,
-        sandboxBrowser: { sessionId: "current-session", environment },
-      }),
+      "desktop.observe": () => {
+        if (!running) {
+          throw new Error("No running headed sandbox browser is available");
+        }
+        return observation;
+      },
     });
     const { panel, connect } = await mount(request, {
       sessionKey: "agent:main:preview",
       requestedSource: unreachableSandbox.id,
       documentMode: true,
     });
-    await waitForSolid(() => expect(panel.textContent).toContain("Viewer unreachable"));
+    await waitForSolid(() =>
+      expect(panel.textContent).toContain("No running headed sandbox browser is available"),
+    );
     expect(rpcCalls(request, "environments.list")).toHaveLength(0);
     expect(connect).not.toHaveBeenCalled();
-    environment = { ...unreachableSandbox, status: "available", desktop: true };
-    const retry = [...panel.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Retry",
+    running = true;
+    const reconnect = [...panel.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Reconnect",
     );
-    expect(retry).toBeDefined();
-    retry?.click();
+    expect(reconnect).toBeDefined();
+    reconnect?.click();
     await waitForSolid(() => expect(connect).toHaveBeenCalledOnce());
     expect(request).toHaveBeenLastCalledWith("desktop.observe", {
       source: { kind: "sandbox", sessionKey: "agent:main:preview" },

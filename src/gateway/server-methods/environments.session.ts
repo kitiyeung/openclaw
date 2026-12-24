@@ -23,6 +23,7 @@ import { resolveSessionStoreIdentity } from "../session-store-key.js";
 import { loadGatewaySessionEntryReadOnlyAsync } from "../session-utils-store.js";
 import { summarizeWorkerEnvironment } from "../worker-environments/environment-summary.js";
 import type { WorkerEnvironmentSessionIdentity } from "../worker-environments/session-attachment.js";
+import { formatForLog } from "../ws-log.js";
 import { captureSessionEnvironmentToolPolicy } from "./environments.session-tool-policy.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers } from "./types.js";
 import { dispatchUiCommandToRequester } from "./ui-command.js";
@@ -289,21 +290,28 @@ export const environmentsSessionHandlers: GatewayRequestHandlers = {
           canObserveSandboxBrowser(options.client) &&
           (!result || result.attachment.closedAtMs !== null || !environment?.desktop)
         ) {
-          const { resolveSandboxDesktopTarget, sandboxDesktopEnvironment } =
-            await import("../desktop/sandbox-source.js");
-          const entry = await caller.loadEntry();
-          const target = await resolveSandboxDesktopTarget({
-            config: context.getRuntimeConfig(),
-            ...caller.identity,
-            entry,
-            placementService: context.workerSessionPlacementService,
-            assertCurrent: caller.assertCurrent,
-          });
-          if (target) {
-            sandboxBrowser = {
-              sessionId: caller.identity.sessionId,
-              environment: sandboxDesktopEnvironment(caller.identity, target),
-            };
+          try {
+            const { resolveSandboxDesktopTarget, sandboxDesktopEnvironment } =
+              await import("../desktop/sandbox-source.js");
+            const entry = await caller.loadEntry();
+            const target = await resolveSandboxDesktopTarget({
+              config: context.getRuntimeConfig(),
+              ...caller.identity,
+              entry,
+              placementService: context.workerSessionPlacementService,
+              assertCurrent: caller.assertCurrent,
+            });
+            if (target) {
+              sandboxBrowser = {
+                sessionId: caller.identity.sessionId,
+                environment: sandboxDesktopEnvironment(caller.identity, target),
+              };
+            }
+          } catch (error) {
+            if (!result || result.attachment.closedAtMs !== null) {
+              throw error;
+            }
+            context.logGateway.warn(`sandbox browser lookup failed: ${formatForLog(error)}`);
           }
         }
         caller.assertCurrent();

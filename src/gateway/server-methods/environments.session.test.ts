@@ -317,6 +317,11 @@ it("discovers and observes an existing sandbox browser through the session opera
     await expectWorkerStatusWithoutSandbox();
     execute.mockRejectedValueOnce(Object.assign(new Error("docker not found"), { code: "ENOENT" }));
     await expectWorkerStatusWithoutSandbox();
+    execute.mockRejectedValueOnce(new Error("docker inspect timed out"));
+    await expectWorkerStatusWithoutSandbox();
+    expect(context.logGateway.warn).toHaveBeenCalledWith(
+      expect.stringContaining("docker inspect timed out"),
+    );
     execute.mockImplementation(inspectDocker);
     await withEnvAsync(
       { DOCKER_CONTEXT: undefined, DOCKER_HOST: "ssh://docker.example.test" },

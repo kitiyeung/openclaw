@@ -33,18 +33,17 @@ async function requestDesktopEnvironments(
   }
   if (sessionTarget !== undefined) {
     if (sessionTarget.startsWith("sandbox:")) {
-      const sandbox = sandboxDesktopSource(sessionTarget);
-      if (!sandbox) {
-        return [];
-      }
-      const status = await client.request<{
-        sandboxBrowser?: { environment: EnvironmentSummary };
-      }>("environments.session.status", {
-        sessionKey: sandbox.sessionKey,
-        ...(sandbox.agentId ? { agentId: sandbox.agentId } : {}),
-        includeSandboxBrowser: true,
-      });
-      return status.sandboxBrowser ? [status.sandboxBrowser.environment] : [];
+      return sandboxDesktopSource(sessionTarget)
+        ? [
+            {
+              id: sessionTarget,
+              type: "local",
+              label: "Sandbox browser",
+              status: "available",
+              desktop: true,
+            },
+          ]
+        : [];
     }
     try {
       return [
