@@ -4,6 +4,7 @@ import {
   formatAudioTranscripts,
 } from "../../packages/media-understanding-common/src/format.js";
 import type { RuntimeMsgContext as MsgContext } from "../auto-reply/templating.js";
+import { copyConversationBindingRouteFacts } from "../channels/conversation-binding-route-facts.js";
 import type { OpenClawConfig } from "../config/types.js";
 import { logVerbose, shouldLogVerbose } from "../globals.js";
 import { normalizeMediaFacts } from "../media/media-facts.js";
@@ -23,6 +24,7 @@ import {
 
 type AudioPreflightParams = {
   ctx: MsgContext;
+  route?: Parameters<typeof copyConversationBindingRouteFacts>[0];
   cfg: OpenClawConfig;
   assertCurrent?: () => void;
   agentDir?: string;
@@ -61,7 +63,10 @@ async function transcribeAudio(
   params: AudioPreflightParams,
   mode: "first" | "all" | CaptionTargets,
 ): Promise<string | undefined> {
-  const { ctx, cfg } = params;
+  const { ctx, cfg, route } = params;
+  if (route) {
+    copyConversationBindingRouteFacts(route, ctx);
+  }
   const firstOnly = mode === "first";
   const targets = typeof mode === "object" ? mode : undefined;
 
