@@ -49,6 +49,7 @@ export type SessionTranscriptContextSelection =
 export type SessionTranscriptModelContext = {
   events: TranscriptEvent[];
   version?: SessionTranscriptContextVersion;
+  boundaryCount?: number;
 };
 
 export type SessionTranscriptReadSnapshot = {
