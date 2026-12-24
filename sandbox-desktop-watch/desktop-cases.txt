@@ -1,0 +1,115 @@
+== control
+   6.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   7.1s pane << environments.session.status {"attachment":null,"sandbox":"available"}
+   7.1s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   7.2s pane << desktop.observe {"reply":"transport,wsPath,expiresAtMs,control,auth,preauthenticated"}
+   7.2s pane observer open
+  17.0s turn long page "failures": 0
+  18.9s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":true}
+  19.0s pane << desktop.observe {"reply":"transport,wsPath,expiresAtMs,control,auth,preauthenticated"}
+  19.0s pane observer open
+  19.3s pane observer closed
+  27.7s restart browser container
+  27.9s pane observer closed
+  31.8s pane: Desktop Sandbox browser Reconnect Desktop disconnected desktop stream closed
+== popout
+   7.4s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   7.6s pane << environments.session.status {"attachment":"yes","worker":"error","sandbox":"available"}
+   7.6s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   7.7s pane << desktop.observe {"reply":"transport,wsPath,expiresAtMs,control,auth,preauthenticated"}
+   7.8s pane observer open
+  13.8s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  14.1s pop-out << desktop.observe {"reply":"transport,wsPath,expiresAtMs,control,auth,preauthenticated"}
+  14.1s pop-out observer open
+  18.3s pop-out: Take control Keyboard Fit Actual Back
+  18.3s http://127.0.0.1:19801/focus/desktop/source/sandbox%3Aagent%3Aproof%3Amain
+  18.3s docker stop
+  18.5s pop-out observer closed
+  18.5s pane observer closed
+  19.4s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  19.5s pop-out << desktop.observe ERROR Error: No running headed sandbox browser is available for this session. Start it with the browser tool, then reopen Desktop.
+  25.3s pop-out: Back Desktop disconnected: Error: No running headed sandbox browser is available for this session. Start it with the browser tool, then reopen Desktop. Reconnect
+  25.4s docker start
+  28.8s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  28.9s pop-out << desktop.observe {"reply":"transport,wsPath,expiresAtMs,control,auth,preauthenticated"}
+  28.9s pop-out observer open
+  33.8s pop-out: Take control Keyboard Fit Actual Back
+== worker
+  12.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  12.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  14.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  14.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  16.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  16.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  18.7s pane: Desktop Take control Click to take control Starting your device…
+  18.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  18.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  20.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  20.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  22.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  22.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  24.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  24.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  26.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  26.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  28.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  28.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  30.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  30.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  32.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  32.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  34.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  34.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  36.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  36.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  38.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  38.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  40.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  40.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  42.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  42.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  44.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  44.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  46.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  46.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  48.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  48.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  50.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  50.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  52.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  52.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  54.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  54.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  56.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  56.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  58.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  58.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  60.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  60.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  62.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  62.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  64.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  64.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  66.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  66.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  68.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  68.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  70.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  70.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  72.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  72.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  74.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  74.9s pane << environments.session.status {"attachment":"yes","worker":"starting"}
+  76.4s create ended: Worker host did not answer. Check the machine, then create the environment again.
+  76.9s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  76.9s pane << environments.session.status {"attachment":"yes","worker":"error"}
+  93.9s pane: Desktop Retry Desktop Couldn’t load desktop sources. Try again. Worker host did not answer. Check the machine, then create the environment again.
+== bridge
+   6.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   7.1s pane << environments.session.status {"attachment":"yes","worker":"error","sandbox":"available"}
+   7.1s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   7.2s pane << desktop.observe ERROR Error: The sandbox browser's viewer did not answer. Docker publishes it only on the host's loopback, which a Gateway in a bridge-networked container cannot reach. Use host networking, or run the Gateway on the host.
+  12.6s pane: Desktop Sandbox browser Reconnect Couldn’t connect to the desktop Error: The sandbox browser's viewer did not answer. Docker publishes it only on the host's loopback, which a Gateway in a bridge-networked container cannot reach. Use host networking, or run the Gateway on the host.
+  13.3s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  13.4s pop-out << desktop.observe ERROR Error: The sandbox browser's viewer did not answer. Docker publishes it only on the host's loopback, which a Gateway in a bridge-networked container cannot reach. Use host networking, or run the Gateway on the host.
+  18.9s pop-out: Back Desktop disconnected: Error: The sandbox browser's viewer did not answer. Docker publishes it only on the host's loopback, which a Gateway in a bridge-networked container cannot reach. Use host networking, or run the Gateway on the host. Reconnect

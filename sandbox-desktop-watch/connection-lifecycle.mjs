@@ -11,7 +11,7 @@ await p.addInitScript(() => { const W = window.WebSocket; let n = 0;
     ws.addEventListener("open", () => console.log("LIFE", id, "open"));
     if (obs) ws.addEventListener("message", e => { bytes += e.data.byteLength ?? e.data.size ?? 0; });
     ws.addEventListener("close", e => console.log("LIFE", id, "close", "code="+e.code, "reason="+JSON.stringify(e.reason), obs ? "received="+bytes : "")); return ws; } }); });
-p.on("console", m => { if (m.text().startsWith("LIFE")) log(m.text().slice(5)); });
+p.on("console", m => { if (m.text().startsWith("LIFE")) log(m.text().slice(5).replace("observer#1","observer").replace("observer#2","new observer")); });
 const stat = async what => log(what, JSON.stringify(await p.evaluate(() => window.__obs && ({ id: __obs.id, open: __obs.state === 1, received: __obs.bytes }))));
 const turn = async m => (await oc(`bash /tmp/oc-up/turn.sh "${m}"`)).includes('"failures": 0') ;
 const open = async () => { await p.goto("http://127.0.0.1:19801/chat?session=agent%3Aproof%3Amain#token=throwaway-gw-token"); await p.waitForTimeout(6000); if (!(await p.evaluate(() => window.__obs))) await p.keyboard.press("Control+Alt+Shift+D"); await p.waitForTimeout(6000); };
