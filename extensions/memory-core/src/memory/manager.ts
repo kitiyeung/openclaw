@@ -702,6 +702,7 @@ export class MemoryIndexManager extends MemorySearchOrchestration implements Mem
     await pendingProviderInit?.catch(reportPendingWorkError);
     await pendingFallbackInit?.catch(reportPendingWorkError);
     await this.syncing?.catch(reportPendingWorkError);
+    this.endForegroundCloseGrace();
     await this.retryFailedClose();
   }
 }
