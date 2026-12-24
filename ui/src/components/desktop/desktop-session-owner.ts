@@ -9,8 +9,8 @@ import { t } from "../../i18n/index.ts";
 import { readSessionChangedEvent } from "../../lib/sessions/reconcile.ts";
 import type { SessionCapability } from "../../lib/sessions/session-capability.ts";
 import { areUiSessionKeysEquivalent } from "../../lib/sessions/session-key.ts";
+import { loadDesktopEnvironments } from "./desktop-inventory.ts";
 import {
-  loadDesktopEnvironments,
   resolveChatPaneDesktopTarget,
   sameDesktopTarget,
   type DesktopTarget,
@@ -324,19 +324,35 @@ export class DesktopSessionOwner {
           return null;
         }
         const status = await client.request<
-          | { attachment: null }
-          | { attachment: { sessionId: string }; closed: boolean; environment: EnvironmentSummary }
+          { sandboxBrowser?: { sessionId: string; environment: EnvironmentSummary } } & (
+            | { attachment: null }
+            | {
+                attachment: { sessionId: string };
+                closed: boolean;
+                environment: EnvironmentSummary;
+              }
+          )
         >("environments.session.status", {
           sessionKey: selected.sessionKey,
           agentId: selected.agentId,
+          includeSandboxBrowser: true,
         });
-        if (status.attachment === null) {
-          return "gateway";
+        if (status.attachment !== null) {
+          if (status.attachment.sessionId !== selected.sessionId) {
+            return null;
+          }
         }
-        if (status.attachment.sessionId !== selected.sessionId) {
-          return null;
+        const attached =
+          status.attachment !== null && !status.closed ? status.environment : undefined;
+        if (attached?.desktop) {
+          return attached;
         }
-        return status.closed ? "gateway" : status.environment;
+        if (status.sandboxBrowser) {
+          return status.sandboxBrowser.sessionId === selected.sessionId
+            ? status.sandboxBrowser.environment
+            : null;
+        }
+        return attached ?? "gateway";
       },
       isCurrent,
     };
