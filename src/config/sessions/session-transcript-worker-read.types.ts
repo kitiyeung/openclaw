@@ -127,6 +127,7 @@ export type SessionModelContextWorkerInput = {
   admission?: UserTurnTranscriptAdmissionReceipt;
   through?: TranscriptEntryAnchor;
   limits?: SessionModelContextLimits;
+  forkRead?: "retained";
   expectedIdentity?: DatabaseFileIdentity;
 };
 
