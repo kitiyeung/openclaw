@@ -650,6 +650,7 @@ export class SessionManager extends SessionManagerBranching {
       signal?: AbortSignal;
       through?: TranscriptEntryAnchor;
       limits?: SessionModelContextLimits;
+      forkRead?: "retained";
     } = {},
   ): Promise<SessionManager> {
     return readSessionManagerModelContextAsync(target, options, (context) => {
@@ -659,6 +660,7 @@ export class SessionManager extends SessionManagerBranching {
         context.version,
       );
       registerTurnObject("session_manager", manager);
+      manager.persistedBoundaryCount = context.boundaryCount;
       return manager;
     });
   }
