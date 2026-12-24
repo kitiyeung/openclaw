@@ -124,7 +124,7 @@ export async function resolveSandboxDesktopTarget(params: {
 }
 
 export const SANDBOX_BROWSER_UNREACHABLE =
-  "The Gateway cannot reach this sandbox browser's viewer. Docker publishes it only on the Docker host's loopback, which a Gateway in a bridge-networked container cannot dial. Run the Gateway on the Docker host or with host networking to watch it.";
+  "The Gateway cannot reach this sandbox browser's viewer. Docker publishes it only on the Docker host's loopback, which a Gateway in a bridge-networked container cannot dial. Run it on the Docker host or with host networking.";
 
 export function sandboxDesktopEnvironment(
   { sessionKey, agentId }: Pick<WorkerEnvironmentSessionIdentity, "sessionKey" | "agentId">,
