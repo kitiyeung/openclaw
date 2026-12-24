@@ -637,7 +637,7 @@ async function runSessionForkInner(params: SessionForkRunParams, abortSignal: Ab
       SessionManager.openModelContextAsync(scoped, {
         cwd: workspaceDir,
         through: params.currentContext ? undefined : source,
-        ...(limits ? { limits } : {}),
+        ...(limits ? { limits } : { forkRead: "retained" as const }),
         signal: abortSignal,
       });
     const full = await open();
