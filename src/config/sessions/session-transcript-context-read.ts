@@ -114,6 +114,7 @@ export function readSessionTranscriptModelContextAsync<T>(
   through?: TranscriptEntryAnchor,
   limits?: SessionModelContextLimits,
   consumeSynchronously = false,
+  forkRead?: "retained",
 ): Promise<T> {
   const capturedTarget = { ...target };
   const capturedAdmission = admission ? snapshotTranscriptTurnAdmission(admission) : undefined;
@@ -257,6 +258,7 @@ export function readSessionTranscriptModelContextAsync<T>(
         capturedThrough,
         capturedLimits,
         expectedIdentity,
+        forkRead,
       );
       assertCurrent();
       return accept(
