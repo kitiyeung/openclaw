@@ -398,6 +398,29 @@ describe("A2A HTTP agent discovery", () => {
   });
 });
 
+describe("A2A config hot reload", () => {
+  it("uses the published config for the next message and agent card", async () => {
+    const harness = await startHttpHarness({ config: { agents: { entries: { main: {} } } } });
+    const published: OpenClawConfig = {
+      agents: { entries: { main: {}, helper: {} } },
+      bindings: [
+        {
+          agentId: "helper",
+          match: { channel: "a2a", peer: { kind: "direct", id: "alpha:ctx-reload" } },
+        },
+      ],
+    };
+    harness.runtime.config.current = () => published;
+
+    await harness.post(sendRequest({ messageId: "m-reload", contextId: "ctx-reload" }));
+    await vi.waitFor(() => expect(harness.onDispatch).toHaveBeenCalledOnce());
+    expect(harness.onDispatch.mock.calls[0]?.[0].config).toBe(published);
+    await expectReply(harness.get("/.well-known/agent-card.json"), {
+      skills: [{ id: "main" }, { id: "helper" }],
+    });
+  });
+});
+
 describe("A2A HTTP authentication and request limits", () => {
   it("rejects a missing bearer", async () => {
     const { post } = await startHttpHarness();
