@@ -1,0 +1,23 @@
+   0.3s agent turn: open a page
+  12.9s operator open
+  19.0s observer open
+  24.6s pane open {"id":"observer","open":true,"received":156300}
+  27.6s agent turn 1 ok=true {"id":"observer","open":true,"received":242078}
+  30.5s agent turn 2 ok=true {"id":"observer","open":true,"received":308026}
+  33.4s agent turn 3 ok=true {"id":"observer","open":true,"received":409517}
+  36.1s agent turn 4 ok=true {"id":"observer","open":true,"received":464563}
+  36.4s conversation reset (sessions.reset)
+  37.6s observer close code=4006 reason="authority_revoked" received=493281
+  40.7s after reset {"id":"observer","open":false,"received":493281}
+  40.8s agent turn in the new conversation
+  44.1s operator open
+  45.2s observer open
+  56.0s pane open again {"id":"observer","open":true,"received":259317}
+  57.3s paired Control UI devices 3
+  59.3s before access loss {"id":"observer","open":true,"received":306607}
+  59.3s operator's device removed (devices remove)
+  60.7s operator close code=4001 reason="device removed" 
+  60.8s observer close code=4006 reason="authority_revoked" received=329146
+  61.6s operator open
+  62.8s new observer open
+  67.6s after removal {"id":"new observer","open":true,"received":153499}
