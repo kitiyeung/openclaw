@@ -28,7 +28,13 @@ describe("memory manager trigger recall after an idle gap", () => {
     await manager.sync({ reason: "baseline", force: true });
     const lookUp = async () => {
       expect(await manager.listTriggerCandidates()).toHaveLength(1);
-      await manager.search("riverside hall", { lexicalOnly: true, purpose: "trigger-recall" });
+      expect(
+        await manager.search("riverside hall", {
+          lexicalOnly: true,
+          minScore: 0,
+          purpose: "trigger-recall",
+        }),
+      ).toHaveLength(1);
     };
     await lookUp();
     for (const timer of idleTimers.filter(({ ms }) => ms <= 10 * 60_000)) {

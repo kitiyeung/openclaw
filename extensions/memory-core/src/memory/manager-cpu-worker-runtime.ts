@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { toErrorObject } from "openclaw/plugin-sdk/error-runtime";
 import { resolveStateDir } from "openclaw/plugin-sdk/memory-core-host-engine-foundation";
 import { ensureSqliteLibrarySelected } from "openclaw/plugin-sdk/memory-core-host-engine-knn";
@@ -50,27 +49,14 @@ export type MemoryIndexTaskResult =
   | { kind: "prepared"; value: ReturnType<typeof prepareMemoryIndexChunks> }
   | { kind: "transcript-stats"; stats: ReturnType<typeof readTranscriptStatsBatchReadOnlySync> };
 
+const LONGEST_TIMER_MS = 2_147_483_647;
 const retrieval = new WorkerTaskPool<MemorySearchWorkerInput, MemorySearchWorkerOutput>({
   workerUrl: resolveRuntimeWorkerUrl(memoryCpuProcessEntrypoints.search),
   workerClass: "reader",
   sharedCompute: true,
-});
-const LONGEST_TIMER_MS = 2_147_483_647;
-const triggerRecallRetrieval = new WorkerTaskPool<
-  MemorySearchWorkerInput,
-  MemorySearchWorkerOutput
->({
-  workerUrl: resolveRuntimeWorkerUrl(memoryCpuProcessEntrypoints.search),
-  workerClass: "singleton",
-  workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
-  sharedCompute: true,
   idleTimeoutMs: LONGEST_TIMER_MS,
+  burstIdleTimeoutMs: 60_000,
 });
-const triggerRecallScope = new AsyncLocalStorage<true>();
-
-export function runAsTriggerRecall<T>(read: () => Promise<T>): Promise<T> {
-  return triggerRecallScope.run(true, read);
-}
 const indexing = new WorkerTaskPool<MemoryIndexTask, MemoryIndexTaskResult>({
   workerUrl: resolveRuntimeWorkerUrl(memoryCpuProcessEntrypoints.index),
   workerClass: "compute",
@@ -99,8 +85,7 @@ async function runRetrieval<Kind extends MemorySearchWorkerInput["kind"]>(
   description: string,
 ) {
   ensureSqliteLibrarySelected();
-  const pool = triggerRecallScope.getStore() ? triggerRecallRetrieval : retrieval;
-  const result = await pool.run(request, options);
+  const result = await retrieval.run(request, options);
   if (!hasResultKind(result, request.kind)) {
     throw new Error(`Invalid memory ${description} worker result`);
   }
