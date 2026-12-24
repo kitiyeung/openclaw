@@ -228,3 +228,15 @@ or recreate the runtime while its recorded daemon is reachable.
 - noVNC observer access is password-protected by default; OpenClaw emits a short-lived token URL that serves a local bootstrap page and opens noVNC with the password in the URL fragment (not query string or header logs).
 - `agents.defaults.sandbox.browser.allowHostControl` (default `false`) lets sandboxed sessions target the host browser explicitly.
 - Optional allowlists gate `target: "custom"`: `allowedControlUrls`, `allowedControlHosts`, `allowedControlPorts`.
+
+To watch a running browser, open **Desktop** in its session. When the session has no attached
+desktop, the pane shows **Sandbox browser**. It starts view-only. Choose **Take control** to use
+the keyboard and pointer. This needs `operator.admin`, `headless: false`, and `noVncEnabled: true`.
+
+- Opening Desktop does not start a browser. Let the agent open a page first.
+- A tab that the agent opens comes to the front. After the agent closes its tabs, the pane shows an
+  empty tab.
+- Taking control does not pause the agent. Stop its run first if it is still working.
+- A Gateway in a bridge-networked container cannot reach the browser's viewer, so Desktop shows an
+  error instead of the browser. Run the Gateway on the Docker host, or give its container host
+  networking.
