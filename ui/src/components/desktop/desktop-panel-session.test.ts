@@ -126,11 +126,12 @@ describe("session desktop connection", () => {
           : { requestedSource: environment.id, documentMode: true, documentControl: true }),
       });
       await waitForSolid(() => expect(connect).toHaveBeenCalledOnce());
-      expect(request).toHaveBeenCalledWith("environments.session.status", {
-        sessionKey,
-        agentId,
-        includeSandboxBrowser: true,
-      });
+      const statusCalls = rpcCalls(request, "environments.session.status");
+      expect(statusCalls).toEqual(
+        surface === "session"
+          ? [["environments.session.status", { sessionKey, agentId, includeSandboxBrowser: true }]]
+          : [],
+      );
       expect(request).toHaveBeenLastCalledWith("desktop.observe", { source, control: false });
       clickPanelButton(panel, 'button[aria-label="Take control"]');
       await waitForSolid(() =>
@@ -150,12 +151,12 @@ describe("session desktop connection", () => {
   it.each([
     { status: "starting", shown: "Starting your device" },
     { status: "error", shown: "Worker failed to start" },
-  ] as const)("keeps an open $status worker's status without a sandbox browser", async (c) => {
+  ] as const)("keeps an open $status worker's status", async ({ status, shown }) => {
     const worker = {
       ...desktopEnvironment,
-      status: c.status,
+      status,
       desktop: false,
-      ...(c.status === "error"
+      ...(status === "error"
         ? {
             worker: {
               providerId: "test-worker",
@@ -163,7 +164,7 @@ describe("session desktop connection", () => {
               ageMs: 0,
               attachedSessionIds: ["current-session"],
               tunnelStatus: "stopped",
-              error: c.shown,
+              error: shown,
             },
           }
         : {}),
@@ -178,10 +179,54 @@ describe("session desktop connection", () => {
     const { panel, connect } = await mount(request, {
       requestedSource: { sessionKey: "agent:main:preview", sessionId: "current-session" },
     });
-    await waitForSolid(() => expect(panel.textContent).toContain(c.shown));
+    await waitForSolid(() => expect(panel.textContent).toContain(shown));
     expect(rpcCalls(request, "environments.status")).toHaveLength(0);
     expect(connect).not.toHaveBeenCalled();
   });
+
+  it.each(["session", "pop-out"] as const)(
+    "shows why a sandbox browser %s cannot open and reconnects to the same browser",
+    async (surface) => {
+      const sessionKey = "agent:main:preview";
+      const id = `sandbox:${sessionKey}`;
+      let reachable = false;
+      const request = requests({
+        "environments.session.status": () => ({
+          attachment: null,
+          sandboxBrowser: {
+            sessionId: "current-session",
+            environment: { id, type: "local", status: "available", desktop: true },
+          },
+        }),
+        "desktop.observe": () => {
+          if (!reachable) {
+            throw new Error("Viewer unreachable");
+          }
+          return observation;
+        },
+      });
+      const { panel, connect } = await mount(request, {
+        sessionKey,
+        ...(surface === "session"
+          ? { requestedSource: { sessionKey, sessionId: "current-session" } }
+          : { requestedSource: id, documentMode: true }),
+      });
+      await waitForSolid(() => expect(panel.textContent).toContain("Viewer unreachable"));
+      expect(rpcCalls(request, "environments.list")).toHaveLength(0);
+      expect(connect).not.toHaveBeenCalled();
+      reachable = true;
+      const reconnect = [...panel.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Reconnect",
+      );
+      expect(reconnect).toBeDefined();
+      reconnect?.click();
+      await waitForSolid(() => expect(connect).toHaveBeenCalledOnce());
+      expect(request).toHaveBeenLastCalledWith("desktop.observe", {
+        source: { kind: "sandbox", sessionKey },
+        control: false,
+      });
+    },
+  );
 
   it("keeps a stale closed attachment from opening Host Desktop", async () => {
     const request = requests({

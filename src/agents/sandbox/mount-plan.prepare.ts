@@ -71,12 +71,9 @@ export async function prepareSandboxMountPlanFilesystem(
         ? path.join(params.workspaceDir, relativeSkillMount)
         : undefined;
     for (const ancestor of ancestors) {
-      // The managed scaffold below admits its whole ancestor chain once.
       if (managedSkillMount && isPathInside(ancestor.hostPath, managedSkillMount)) {
         continue;
       }
-      // Bind sources must exist before create; engines would otherwise create them
-      // root-owned (Docker) or refuse the bind (Podman). Symlinked ancestors fail closed.
       const owner = await openFsSafeRoot(ancestor.ownerHostPath, {
         mode: 0o755,
         mutationSymlinks: "reject",
@@ -85,9 +82,6 @@ export async function prepareSandboxMountPlanFilesystem(
       await owner.mkdir(ancestor.relativePath);
     }
     if (managedSkillMount) {
-      // Engine-created nested mountpoints can be owned by a different user namespace.
-      // Allocate the empty scaffold as its workspace owner before mounting read-only
-      // instructions, so normal workspace retention can later remove it without chmod.
       try {
         const workspace = await openFsSafeRoot(params.workspaceDir, {
           mode: 0o755,
@@ -96,7 +90,6 @@ export async function prepareSandboxMountPlanFilesystem(
         });
         await workspace.mkdir(relativeSkillMount);
       } catch (error) {
-        // Older fs-safe versions wrap traversal denials as path-alias failures.
         const permissionError = collectNestedErrorCandidates(error).find(
           (candidate) => hasErrnoCode(candidate, "EACCES") || hasErrnoCode(candidate, "EPERM"),
         );

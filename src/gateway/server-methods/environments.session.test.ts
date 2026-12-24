@@ -195,7 +195,6 @@ it("discovers and observes an existing sandbox browser through the session opera
     Env: ["OPENCLAW_BROWSER_NOVNC_PASSWORD=example1"],
     Ports: { [`${cfg.browser.noVncPort}/tcp`]: [{ HostIp: "127.0.0.1", HostPort: viewer.port }] },
   };
-  // The fixture models a Gateway on the Docker host, wherever the test runner itself lives.
   const namespace = vi
     .spyOn(dockerMountSource, "resolveDockerSourceNamespace")
     .mockResolvedValue(undefined);
@@ -257,25 +256,8 @@ it("discovers and observes an existing sandbox browser through the session opera
         },
       },
     ]);
-    // A Gateway in a bridge-networked container cannot dial the Docker host's loopback port.
     const [binding] = inspect.Ports[`${cfg.browser.noVncPort}/tcp`]!;
     binding!.HostPort = closed.port;
-    expect(await status()).toMatchObject([
-      true,
-      {
-        sandboxBrowser: {
-          environment: {
-            id: `sandbox:${identity.sessionKey}`,
-            status: "unavailable",
-            desktop: false,
-            desktopSetup: {
-              state: "unsupported",
-              detail: expect.stringMatching(/bridge-networked/),
-            },
-          },
-        },
-      },
-    ]);
     const [unreachable, , unreachableError] = await invokeEnvironment(
       "desktop.observe",
       { source: { kind: "sandbox", sessionKey: identity.sessionKey } },
@@ -283,13 +265,19 @@ it("discovers and observes an existing sandbox browser through the session opera
       client,
     );
     expect(unreachable).toBe(false);
-    expect(unreachableError.message).toMatch(/cannot reach this sandbox browser's viewer/);
+    expect(unreachableError.message).toMatch(/viewer did not answer/);
     binding!.HostPort = viewer.port;
     environment.desktopAvailable = true;
     execute.mockClear();
     await expectWorkerStatusWithoutSandbox();
     expect(execute).not.toHaveBeenCalled();
     environment.desktopAvailable = false;
+    for (const state of ["provisioning", "failed"] as const) {
+      environment.state = state;
+      await expectWorkerStatusWithoutSandbox();
+      expect(execute).not.toHaveBeenCalled();
+    }
+    environment.state = "attached";
     const nonAdmin = createOperatorClient({
       profileId: owner.profileId,
       scopes: ["operator.read"],
@@ -319,6 +307,11 @@ it("discovers and observes an existing sandbox browser through the session opera
     await expectWorkerStatusWithoutSandbox();
     execute.mockRejectedValueOnce(Object.assign(new Error("docker not found"), { code: "ENOENT" }));
     await expectWorkerStatusWithoutSandbox();
+    execute.mockRejectedValueOnce(new Error("docker inspect timed out"));
+    await expectWorkerStatusWithoutSandbox();
+    expect(context.logGateway.warn).toHaveBeenCalledWith(
+      expect.stringContaining("docker inspect timed out"),
+    );
     execute.mockImplementation(inspectDocker);
     await withEnvAsync(
       { DOCKER_CONTEXT: undefined, DOCKER_HOST: "ssh://docker.example.test" },

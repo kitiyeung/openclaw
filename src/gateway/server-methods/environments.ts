@@ -686,7 +686,8 @@ export const environmentsHandlers: GatewayRequestHandlers = {
       if (!isSandboxDesktopRequest(params)) {
         return respondDesktopObserve({ request: params, respond, context, requester });
       }
-      if (!requester || !canObserveSandboxBrowser(client)) {
+      const connection = resolveDesktopObserveRequester({ client });
+      if (!requester || !connection || !canObserveSandboxBrowser(client)) {
         respondError(
           respond,
           ErrorCodes.INVALID_REQUEST,
@@ -696,13 +697,9 @@ export const environmentsHandlers: GatewayRequestHandlers = {
       }
       await respondUnavailableOnThrow(respond, async () => {
         const caller = await resolveSessionEnvironmentCaller(options, params.source);
-        let observing = false;
         try {
-          const {
-            resolveSandboxDesktopTarget,
-            observeSandboxDesktop,
-            SANDBOX_BROWSER_UNREACHABLE,
-          } = await import("../desktop/sandbox-source.js");
+          const { resolveSandboxDesktopTarget, observeSandboxDesktop } =
+            await import("../desktop/sandbox-source.js");
           const entry = await caller.loadEntry();
           const target = await resolveSandboxDesktopTarget({
             config: context.getRuntimeConfig(),
@@ -717,23 +714,18 @@ export const environmentsHandlers: GatewayRequestHandlers = {
               "No running headed sandbox browser is available for this session. Start it with the browser tool, then reopen Desktop.",
             );
           }
-          if (!target.reachable) {
-            throw new Error(SANDBOX_BROWSER_UNREACHABLE);
-          }
           const observed = await observeSandboxDesktop({
             target,
             registry: context.desktopSessionRegistry,
             control: params.control ?? false,
-            requester,
+            requester: connection,
+            isAdmitted: requester.isCurrent,
             session: caller,
           });
           caller.assertCurrent();
-          observing = true;
           respond(true, observed);
         } finally {
-          if (!observing) {
-            caller.release();
-          }
+          caller.release();
         }
       });
     },

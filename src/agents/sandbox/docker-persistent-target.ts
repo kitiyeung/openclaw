@@ -81,7 +81,6 @@ export async function resolveLocalDockerEndpoint(signal: AbortSignal): Promise<s
   return endpoint.startsWith("unix:///") ? endpoint : undefined;
 }
 
-/** Resolve before allocating the backend; unsupported transports retain ordinary exec only. */
 export async function captureDockerPersistentTarget(): Promise<
   DockerPersistentExecTarget | undefined
 > {

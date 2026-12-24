@@ -28,24 +28,22 @@ async function requestDesktopEnvironments(
   client: Pick<GatewayBrowserClient, "request">,
   sessionTarget: string | null | undefined,
 ): Promise<EnvironmentSummary[]> {
-  // An unavailable session target is not the global picker.
   if (sessionTarget === null) {
     return [];
   }
   if (sessionTarget !== undefined) {
     if (sessionTarget.startsWith("sandbox:")) {
-      const sandbox = sandboxDesktopSource(sessionTarget);
-      if (!sandbox) {
-        return [];
-      }
-      const status = await client.request<{
-        sandboxBrowser?: { environment: EnvironmentSummary };
-      }>("environments.session.status", {
-        sessionKey: sandbox.sessionKey,
-        ...(sandbox.agentId ? { agentId: sandbox.agentId } : {}),
-        includeSandboxBrowser: true,
-      });
-      return status.sandboxBrowser ? [status.sandboxBrowser.environment] : [];
+      return sandboxDesktopSource(sessionTarget)
+        ? [
+            {
+              id: sessionTarget,
+              type: "local",
+              label: t("desktop.sandboxBrowser"),
+              status: "available",
+              desktop: true,
+            },
+          ]
+        : [];
     }
     try {
       return [
@@ -107,18 +105,13 @@ export async function loadDesktopEnvironments(
     selectedEnvironment?.status === "error" ||
     (!options.recoverToPicker && selectedEnvironment && selectedEnvironment.status !== "available")
   ) {
-    throw new Error(
-      selectedEnvironment.worker?.error ??
-        selectedEnvironment.desktopSetup?.detail ??
-        t("desktop.sourceUnavailable"),
-    );
+    throw new Error(selectedEnvironment.worker?.error ?? t("desktop.sourceUnavailable"));
   }
   if (
     options.recoverToPicker &&
     selectedTarget !== undefined &&
     !environments.some((environment) => environment.id === selectedTarget && environment.desktop)
   ) {
-    // Only a proven unavailable target enters the document's existing picker recovery.
     environments = await requestDesktopEnvironments(client, undefined);
     if (!options.isCurrent()) {
       return undefined;
@@ -136,7 +129,6 @@ export async function loadDesktopEnvironments(
     selectedSource === undefined &&
     selectedEnvironment?.status === "available"
   ) {
-    // Host Desktop is off: ask what setup the host needs; a failed check keeps the generic notice.
     const listed = await client
       .request<EnvironmentsListResult>("environments.list", { includeDesktopSetup: true })
       .catch(() => undefined);

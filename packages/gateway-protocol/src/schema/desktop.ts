@@ -9,10 +9,14 @@ const SandboxDesktopSourceSchema = closedObject({
   agentId: Type.Optional(NonEmptyString),
 });
 
-export const DesktopSourceSchema = Type.Union([
+export const QuestionDesktopSourceSchema = Type.Union([
   closedObject({ kind: Type.Literal("host") }),
   closedObject({ kind: Type.Literal("environment"), environmentId: NonEmptyString }),
   closedObject({ kind: Type.Literal("node"), nodeId: NonEmptyString }),
+]);
+
+export const DesktopSourceSchema = Type.Union([
+  ...QuestionDesktopSourceSchema.anyOf,
   SandboxDesktopSourceSchema,
 ]);
 
