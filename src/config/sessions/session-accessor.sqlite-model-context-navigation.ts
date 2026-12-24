@@ -5,7 +5,6 @@ import {
   isPendingBackgroundResultMessage,
   readBackgroundResultPlacement,
 } from "../../../packages/agent-core/src/harness/session/background-result-placement.js";
-import { isTranscriptArtifactProvider } from "../../../packages/agent-core/src/harness/session/transcript-model.js";
 import { jsonPathValue } from "../../infra/database-engine/json-values.js";
 import {
   createSqliteQueryCache,
@@ -23,6 +22,7 @@ import { chunkItems } from "../../utils/chunk-items.js";
 import {
   getActiveTranscriptKysely,
   readCurrentProjectionSnapshot,
+  selectActiveTranscriptEventRows,
   selectActiveTranscriptIdentityRows,
 } from "./session-accessor.sqlite-projection-read.js";
 import type { resolveSqliteTranscriptReadScope } from "./session-accessor.sqlite-read-scope.js";
@@ -33,11 +33,13 @@ import {
   MODEL_CONTEXT_PAGE_SIZE,
   type ModelContextNavigationRow,
 } from "./session-model-context-pages.js";
+import { isModelContextSource } from "./session-model-context-read.js";
 import type { ContextEntry } from "./session-model-context-window.js";
 import { SessionTranscriptColdError } from "./session-transcript-cold-error.js";
 import { sameSessionTranscriptContextVersion } from "./session-transcript-context-version.js";
 import type { SessionTranscriptContextVersion } from "./session-transcript-context-version.types.js";
 import type { resolveSqliteSessionTranscriptReadFence } from "./session-transcript-read-fence.js";
+import { transcriptPredicateSql } from "./transcript-payload.js";
 import { parseSessionTranscriptTreeEntry } from "./transcript-tree.js";
 
 export const MODEL_CONTEXT_PAYLOAD_BATCH_SIZE = 400;
@@ -93,6 +95,53 @@ function readCompactedModelContextPageSequences(
     .where("seq", "is not", null)
     .select((eb) => eb.ref("seq").$notNull().as("seq"));
   return Array.from(iterateSqliteQuerySync(database.db, pages), (row) => row.seq);
+}
+
+function readPrefixModelSource(
+  database: Pick<OpenClawAgentDatabase, "db">,
+  sessionId: string,
+  start: number,
+  lastSeq: number,
+  readRows: (
+    after: number,
+    end: number,
+    sequences?: number[],
+  ) => Iterable<ModelContextNavigationRow>,
+) {
+  const candidates = iterateSqliteQuerySync(
+    database.db,
+    selectActiveTranscriptEventRows(database)
+      .innerJoin("transcript_event_identities as identity", (join) =>
+        join
+          .onRef("identity.session_id", "=", "active.session_id")
+          .onRef("identity.seq", "=", "active.event_seq"),
+      )
+      .select([
+        "active.event_seq",
+        "active.active_position",
+        "identity.event_id",
+        "identity.event_type",
+      ])
+      .where("active.session_id", "=", sessionId)
+      .where("active.active_position", "<", start)
+      .where((eb) =>
+        eb.or([
+          eb("identity.event_type", "=", "model_change"),
+          eb.and([
+            eb("identity.event_type", "=", "message"),
+            eb(transcriptPredicateSql(database.db, "message_role", "event"), "=", "assistant"),
+          ]),
+        ]),
+      )
+      .orderBy("active.active_position", "desc"),
+  );
+  for (const identity of candidates) {
+    const [row] = readRows(-1, lastSeq, [identity.event_seq]);
+    if (row && isModelContextSource(row.entry)) {
+      return { identity, row };
+    }
+  }
+  return undefined;
 }
 
 export function readCompactedModelContextNavigation(
@@ -441,15 +490,25 @@ export function readCompactedModelContextNavigation(
           rows.set(row.entry.seq, row);
         }
       }
-      const hasModel = window.some((identity) => {
+      let hasModel = window.some((identity) => {
         const entry = rows.get(identity.event_seq)?.entry;
-        return (
-          (entry?.type === "model_change" && !isTranscriptArtifactProvider(entry.provider)) ||
-          (entry?.type === "message" &&
-            entry.message.role === "assistant" &&
-            !isTranscriptArtifactProvider(entry.message.provider))
-        );
+        return entry !== undefined && isModelContextSource(entry);
       });
+      if (!hasModel && !forkWindow) {
+        const model = readPrefixModelSource(
+          database,
+          sessionId,
+          start,
+          projection.state.indexedSeq,
+          readRows,
+        );
+        if (model) {
+          rows.set(model.row.entry.seq, model.row);
+          carried.push(model.identity);
+          carried.sort((left, right) => left.active_position - right.active_position);
+          hasModel = true;
+        }
+      }
       if (!hasModel) {
         return undefined;
       }
