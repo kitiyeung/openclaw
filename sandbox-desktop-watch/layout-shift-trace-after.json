@@ -1,0 +1,3810 @@
+[
+ {
+  "surface": "pane",
+  "width": 400,
+  "kind": "load",
+  "reopened": true,
+  "lookupMs": 133,
+  "after": {
+   "controls": [
+    0,
+    542,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    616,
+    400,
+    250
+   ]
+  },
+  "entries": 8,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.39949,
+  "shifts": [
+   {
+    "at": 1136,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       32,
+       480,
+       34,
+       30
+      ],
+      "to": [
+       32,
+       485,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1434,
+    "value": 0.39947,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       125,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       339,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       242,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       456,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4223,
+    "value": 0.00183,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       834,
+       380,
+       44
+      ],
+      "to": [
+       10,
+       812,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       838,
+       400,
+       40
+      ],
+      "to": [
+       0,
+       816,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4279,
+    "value": 0.01352,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       649,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       645,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4365,
+    "value": 0.01123,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       511,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       507,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4404,
+    "value": 0.00747,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       419,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       415,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4515,
+    "value": 0.00216,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       415,
+       380,
+       39
+      ],
+      "to": [
+       10,
+       388,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       419,
+       400,
+       35
+      ],
+      "to": [
+       0,
+       392,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4552,
+    "value": 0.00158,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       388,
+       380,
+       47
+      ],
+      "to": [
+       10,
+       369,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       392,
+       400,
+       43
+      ],
+      "to": [
+       0,
+       373,
+       400,
+       62
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.01945
+ },
+ {
+  "surface": "pane",
+  "width": 400,
+  "kind": "navigation",
+  "reopened": true,
+  "lookupMs": 146,
+  "after": {
+   "controls": [
+    0,
+    542,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    616,
+    400,
+    250
+   ]
+  },
+  "entries": 9,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.0012,
+  "shifts": [
+   {
+    "at": 980,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       32,
+       711,
+       34,
+       30
+      ],
+      "to": [
+       32,
+       716,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1298,
+    "value": 0.00118,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       89,
+       375,
+       262,
+       40
+      ],
+      "to": [
+       89,
+       375,
+       262,
+       40
+      ]
+     },
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       89,
+       589,
+       262,
+       40
+      ],
+      "to": [
+       89,
+       589,
+       262,
+       40
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4055,
+    "value": 0.00182,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       834,
+       380,
+       44
+      ],
+      "to": [
+       10,
+       812,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       838,
+       400,
+       40
+      ],
+      "to": [
+       0,
+       816,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4104,
+    "value": 0.00881,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       707,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       703,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4150,
+    "value": 0.0128,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       550,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       546,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4193,
+    "value": 0.00769,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       455,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       451,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4320,
+    "value": 0.00293,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       451,
+       380,
+       30
+      ],
+      "to": [
+       10,
+       415,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       455,
+       400,
+       26
+      ],
+      "to": [
+       0,
+       419,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4362,
+    "value": 0.00335,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       415,
+       380,
+       25
+      ],
+      "to": [
+       10,
+       374,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       419,
+       400,
+       21
+      ],
+      "to": [
+       0,
+       378,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4434,
+    "value": 0.00044,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       374,
+       380,
+       61
+      ],
+      "to": [
+       10,
+       368,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       378,
+       400,
+       57
+      ],
+      "to": [
+       0,
+       372,
+       400,
+       62
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.01945
+ },
+ {
+  "surface": "pane",
+  "width": 400,
+  "kind": "late lookup",
+  "reopened": true,
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    542,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    616,
+    400,
+    250
+   ]
+  },
+  "entriesBeforeAnswer": 8,
+  "lookupMs": 2614,
+  "after": {
+   "controls": [
+    0,
+    542,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    616,
+    400,
+    250
+   ]
+  },
+  "answeredAfterHostMs": 2030,
+  "entries": 8,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.39949,
+  "shifts": [
+   {
+    "at": 1236,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       32,
+       480,
+       34,
+       30
+      ],
+      "to": [
+       32,
+       485,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1441,
+    "value": 0.39947,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       125,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       339,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       242,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       456,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4237,
+    "value": 0.00183,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       834,
+       380,
+       44
+      ],
+      "to": [
+       10,
+       812,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       838,
+       400,
+       40
+      ],
+      "to": [
+       0,
+       816,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4285,
+    "value": 0.00882,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       707,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       703,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4333,
+    "value": 0.01277,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       550,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       546,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4404,
+    "value": 0.0077,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       455,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       451,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4527,
+    "value": 0.00465,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       451,
+       380,
+       9
+      ],
+      "to": [
+       10,
+       394,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       455,
+       400,
+       5
+      ],
+      "to": [
+       0,
+       398,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "span.agent-chat__composer-placeholder",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       59,
+       412,
+       238,
+       24
+      ]
+     },
+     {
+      "node": "div.agent-chat__composer-actions",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       299,
+       406,
+       76,
+       36
+      ]
+     },
+     {
+      "node": "button.oc-menu-trigger.agent-chat__input-btn",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       25,
+       406,
+       32,
+       36
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4555,
+    "value": 0.00199,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       394,
+       380,
+       41
+      ],
+      "to": [
+       10,
+       369,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       398,
+       400,
+       37
+      ],
+      "to": [
+       0,
+       373,
+       400,
+       62
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0,
+  "detectorCheck": 0.01945
+ },
+ {
+  "surface": "pop-out",
+  "width": 400,
+  "kind": "load",
+  "lookupMs": 78,
+  "after": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    123,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    298,
+    400,
+    250
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pop-out",
+  "width": 400,
+  "kind": "navigation",
+  "lookupMs": 96,
+  "after": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    123,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    298,
+    400,
+    250
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pop-out",
+  "width": 400,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    123,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    298,
+    400,
+    250
+   ]
+  },
+  "entriesBeforeAnswer": 0,
+  "lookupMs": 2604,
+  "after": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    123,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    298,
+    400,
+    250
+   ]
+  },
+  "answeredAfterHostMs": 2527,
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "afterAnswer": 0,
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "chat only",
+  "width": 400,
+  "kind": "load",
+  "entries": 2,
+  "desktopShift": 0,
+  "pageShift": 0.39949,
+  "shifts": [
+   {
+    "at": 1507,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       32,
+       480,
+       34,
+       30
+      ],
+      "to": [
+       32,
+       485,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1660,
+    "value": 0.39947,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       125,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       339,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       242,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       456,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "surface": "chat only",
+  "width": 400,
+  "kind": "navigation",
+  "entries": 2,
+  "desktopShift": 0,
+  "pageShift": 0.0012,
+  "shifts": [
+   {
+    "at": 1040,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       32,
+       711,
+       34,
+       30
+      ],
+      "to": [
+       32,
+       716,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1327,
+    "value": 0.00118,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       89,
+       375,
+       262,
+       40
+      ],
+      "to": [
+       89,
+       375,
+       262,
+       40
+      ]
+     },
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       89,
+       589,
+       262,
+       40
+      ],
+      "to": [
+       89,
+       589,
+       262,
+       40
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "surface": "pane",
+  "width": 820,
+  "kind": "load",
+  "reopened": true,
+  "lookupMs": 115,
+  "after": {
+   "controls": [
+    0,
+    542,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    156,
+    582,
+    509,
+    318
+   ]
+  },
+  "entries": 9,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.40271,
+  "shifts": [
+   {
+    "at": 1177,
+    "value": 0.00001,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       455,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       460,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1355,
+    "value": 0.4027,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       223,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       427,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       125,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       328,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4288,
+    "value": 0.00283,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       802,
+       820,
+       76
+      ],
+      "to": [
+       0,
+       780,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       798,
+       780,
+       80
+      ],
+      "to": [
+       20,
+       776,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4331,
+    "value": 0.02093,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       613,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       609,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4376,
+    "value": 0.01251,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       514,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       609,
+       780,
+       3
+      ],
+      "to": [
+       20,
+       510,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4445,
+    "value": 0.01189,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       514,
+       820,
+       3
+      ],
+      "to": [
+       0,
+       419,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       510,
+       780,
+       7
+      ],
+      "to": [
+       20,
+       415,
+       780,
+       100
+      ]
+     },
+     {
+      "node": "span.agent-chat__composer-placeholder",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       27,
+       426,
+       766,
+       33
+      ]
+     },
+     {
+      "node": "div.agent-chat__composer-controls",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       606,
+       468,
+       111,
+       32
+      ]
+     },
+     {
+      "node": "button.oc-menu-trigger.agent-chat__input-btn",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       33,
+       468,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4474,
+    "value": 0.00587,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       419,
+       820,
+       51
+      ],
+      "to": [
+       0,
+       372,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       415,
+       780,
+       55
+      ],
+      "to": [
+       20,
+       368,
+       780,
+       100
+      ]
+     },
+     {
+      "node": "div.context-usage",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       574,
+       425,
+       24,
+       24
+      ]
+     },
+     {
+      "node": "svg",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       38,
+       426,
+       22,
+       22
+      ]
+     },
+     {
+      "node": "svg",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       762,
+       428,
+       18,
+       18
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4582,
+    "value": 0.00201,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       372,
+       820,
+       82
+      ],
+      "to": [
+       0,
+       356,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       368,
+       780,
+       86
+      ],
+      "to": [
+       20,
+       352,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4611,
+    "value": 0.00238,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       356,
+       820,
+       79
+      ],
+      "to": [
+       0,
+       337,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       352,
+       780,
+       83
+      ],
+      "to": [
+       20,
+       333,
+       780,
+       100
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.02682
+ },
+ {
+  "surface": "pane",
+  "width": 820,
+  "kind": "navigation",
+  "reopened": true,
+  "lookupMs": 118,
+  "after": {
+   "controls": [
+    0,
+    542,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    156,
+    582,
+    509,
+    318
+   ]
+  },
+  "entries": 10,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.00213,
+  "shifts": [
+   {
+    "at": 614,
+    "value": 0.00001,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       671,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       676,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 904,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       399,
+       341,
+       327,
+       56
+      ],
+      "to": [
+       381,
+       341,
+       345,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       399,
+       544,
+       327,
+       56
+      ],
+      "to": [
+       381,
+       544,
+       345,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1304,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       341,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       341,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       544,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       544,
+       327,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4061,
+    "value": 0.00282,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       802,
+       820,
+       76
+      ],
+      "to": [
+       0,
+       780,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       798,
+       780,
+       80
+      ],
+      "to": [
+       20,
+       776,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4109,
+    "value": 0.02095,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       613,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       609,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4226,
+    "value": 0.01739,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       475,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       471,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4261,
+    "value": 0.01417,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       362,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       358,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4321,
+    "value": 0.00199,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       362,
+       820,
+       82
+      ],
+      "to": [
+       0,
+       346,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       358,
+       780,
+       86
+      ],
+      "to": [
+       20,
+       342,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4379,
+    "value": 0.00083,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       346,
+       820,
+       91
+      ],
+      "to": [
+       0,
+       339,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       342,
+       780,
+       95
+      ],
+      "to": [
+       20,
+       335,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4438,
+    "value": 0.00046,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       339,
+       820,
+       94
+      ],
+      "to": [
+       0,
+       336,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       335,
+       780,
+       98
+      ],
+      "to": [
+       20,
+       332,
+       780,
+       100
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.02682
+ },
+ {
+  "surface": "pane",
+  "width": 820,
+  "kind": "late lookup",
+  "reopened": true,
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    542,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    156,
+    582,
+    509,
+    318
+   ]
+  },
+  "entriesBeforeAnswer": 8,
+  "lookupMs": 2686,
+  "after": {
+   "controls": [
+    0,
+    542,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    156,
+    582,
+    509,
+    318
+   ]
+  },
+  "answeredAfterHostMs": 2363,
+  "entries": 8,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.40377,
+  "shifts": [
+   {
+    "at": 1036,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       125,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       125,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       328,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       328,
+       327,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1096,
+    "value": 0.00001,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       455,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       460,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1283,
+    "value": 0.4027,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       223,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       427,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       125,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       328,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4321,
+    "value": 0.03044,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       560,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       556,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4400,
+    "value": 0.02018,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       399,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       395,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4508,
+    "value": 0.00471,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       399,
+       820,
+       61
+      ],
+      "to": [
+       0,
+       362,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       395,
+       780,
+       65
+      ],
+      "to": [
+       20,
+       358,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4542,
+    "value": 0.00254,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       362,
+       820,
+       78
+      ],
+      "to": [
+       0,
+       342,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       358,
+       780,
+       82
+      ],
+      "to": [
+       20,
+       338,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4588,
+    "value": 0.00061,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       342,
+       820,
+       93
+      ],
+      "to": [
+       0,
+       337,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       338,
+       780,
+       97
+      ],
+      "to": [
+       20,
+       333,
+       780,
+       100
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0,
+  "detectorCheck": 0.02682
+ },
+ {
+  "surface": "pop-out",
+  "width": 820,
+  "kind": "load",
+  "lookupMs": 90,
+  "after": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    309,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    166,
+    820,
+    513
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pop-out",
+  "width": 820,
+  "kind": "navigation",
+  "lookupMs": 89,
+  "after": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    309,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    166,
+    820,
+    513
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pop-out",
+  "width": 820,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    309,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    166,
+    820,
+    513
+   ]
+  },
+  "entriesBeforeAnswer": 0,
+  "lookupMs": 2639,
+  "after": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    309,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    166,
+    820,
+    513
+   ]
+  },
+  "answeredAfterHostMs": 2555,
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "afterAnswer": 0,
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "chat only",
+  "width": 820,
+  "kind": "load",
+  "entries": 3,
+  "desktopShift": 0,
+  "pageShift": 0.40377,
+  "shifts": [
+   {
+    "at": 1547,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       125,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       125,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       328,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       328,
+       327,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1674,
+    "value": 0.00001,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       455,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       460,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1810,
+    "value": 0.4027,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       223,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       427,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       125,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       328,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "surface": "chat only",
+  "width": 820,
+  "kind": "navigation",
+  "entries": 3,
+  "desktopShift": 0,
+  "pageShift": 0.00213,
+  "shifts": [
+   {
+    "at": 747,
+    "value": 0.00001,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       671,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       676,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1088,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       399,
+       341,
+       327,
+       56
+      ],
+      "to": [
+       381,
+       341,
+       345,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       399,
+       544,
+       327,
+       56
+      ],
+      "to": [
+       381,
+       544,
+       345,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1510,
+    "value": 0.00106,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       341,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       341,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       544,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       544,
+       327,
+       56
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "surface": "pane",
+  "width": 1280,
+  "kind": "load",
+  "lookupMs": 92,
+  "after": {
+   "controls": [
+    800,
+    44,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    51,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    356,
+    480,
+    300
+   ]
+  },
+  "entries": 2,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.15268,
+  "shifts": [
+   {
+    "at": 1201,
+    "value": 0,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       404,
+       489,
+       34,
+       30
+      ],
+      "to": [
+       404,
+       494,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1433,
+    "value": 0.15268,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       115,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       341,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       236,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       461,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.01226
+ },
+ {
+  "surface": "pane",
+  "width": 1280,
+  "kind": "navigation",
+  "lookupMs": 163,
+  "after": {
+   "controls": [
+    800,
+    44,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    51,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    356,
+    480,
+    300
+   ]
+  },
+  "entries": 2,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.00022,
+  "shifts": [
+   {
+    "at": 672,
+    "value": 0,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       404,
+       715,
+       34,
+       30
+      ],
+      "to": [
+       404,
+       720,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1512,
+    "value": 0.00022,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       451,
+       359,
+       226,
+       40
+      ],
+      "to": [
+       451,
+       359,
+       226,
+       40
+      ]
+     },
+     {
+      "node": "a.markdown-bare-url",
+      "from": [
+       451,
+       585,
+       226,
+       40
+      ],
+      "to": [
+       451,
+       585,
+       226,
+       40
+      ]
+     }
+    ]
+   }
+  ],
+  "detectorCheck": 0.01226
+ },
+ {
+  "surface": "pane",
+  "width": 1280,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    800,
+    44,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    51,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    356,
+    480,
+    300
+   ]
+  },
+  "entriesBeforeAnswer": 3,
+  "lookupMs": 2688,
+  "after": {
+   "controls": [
+    800,
+    44,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    51,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    356,
+    480,
+    300
+   ]
+  },
+  "answeredAfterHostMs": 2464,
+  "entries": 3,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0.15272,
+  "shifts": [
+   {
+    "at": 809,
+    "value": 0.00004,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__composer-controls",
+      "from": [
+       594,
+       847,
+       101,
+       32
+      ],
+      "to": [
+       614,
+       847,
+       81,
+       32
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1239,
+    "value": 0,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       404,
+       489,
+       34,
+       30
+      ],
+      "to": [
+       404,
+       494,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1413,
+    "value": 0.15268,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       115,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       341,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       236,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       461,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0,
+  "detectorCheck": 0.01226
+ },
+ {
+  "surface": "pop-out",
+  "width": 1280,
+  "kind": "load",
+  "lookupMs": 83,
+  "after": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    539,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    23,
+    1280,
+    800
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.03227
+ },
+ {
+  "surface": "pop-out",
+  "width": 1280,
+  "kind": "navigation",
+  "lookupMs": 93,
+  "after": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    539,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    23,
+    1280,
+    800
+   ]
+  },
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "detectorCheck": 0.03227
+ },
+ {
+  "surface": "pop-out",
+  "width": 1280,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    539,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    23,
+    1280,
+    800
+   ]
+  },
+  "entriesBeforeAnswer": 0,
+  "lookupMs": 2647,
+  "after": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    539,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    23,
+    1280,
+    800
+   ]
+  },
+  "answeredAfterHostMs": 2560,
+  "entries": 0,
+  "desktopAll": 0,
+  "desktopShift": 0,
+  "pageShift": 0,
+  "shifts": [],
+  "afterAnswer": 0,
+  "detectorCheck": 0.03227
+ },
+ {
+  "surface": "chat only",
+  "width": 1280,
+  "kind": "load",
+  "entries": 2,
+  "desktopShift": 0,
+  "pageShift": 0.27116,
+  "shifts": [
+   {
+    "at": 1801,
+    "value": 0.00049,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       784,
+       115,
+       345,
+       56
+      ],
+      "to": [
+       802,
+       115,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       784,
+       318,
+       345,
+       56
+      ],
+      "to": [
+       802,
+       318,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       461,
+       445,
+       34,
+       30
+      ],
+      "to": [
+       461,
+       450,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 2016,
+    "value": 0.27067,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       411,
+       213,
+       768,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       411,
+       417,
+       768,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       411,
+       115,
+       768,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       411,
+       318,
+       768,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "surface": "chat only",
+  "width": 1280,
+  "kind": "navigation",
+  "entries": 3,
+  "desktopShift": 0,
+  "pageShift": 0.00096,
+  "shifts": [
+   {
+    "at": 1121,
+    "value": 0.00048,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       802,
+       386,
+       327,
+       56
+      ],
+      "to": [
+       784,
+       386,
+       345,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       802,
+       589,
+       327,
+       56
+      ],
+      "to": [
+       784,
+       589,
+       345,
+       56
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1431,
+    "value": 0,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       461,
+       716,
+       34,
+       30
+      ],
+      "to": [
+       461,
+       721,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1707,
+    "value": 0.00048,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       784,
+       386,
+       345,
+       56
+      ],
+      "to": [
+       802,
+       386,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       784,
+       589,
+       345,
+       56
+      ],
+      "to": [
+       802,
+       589,
+       327,
+       56
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

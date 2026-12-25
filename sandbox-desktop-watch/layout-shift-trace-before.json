@@ -1,0 +1,1544 @@
+[
+ {
+  "surface": "pane",
+  "width": 400,
+  "kind": "late lookup",
+  "reopened": true,
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    542,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    616,
+    400,
+    250
+   ]
+  },
+  "entriesBeforeAnswer": 7,
+  "lookupMs": 2633,
+  "after": {
+   "controls": [
+    0,
+    582,
+    400,
+    40
+   ],
+   "take control": [
+    243,
+    586,
+    76,
+    32
+   ],
+   "viewer": [
+    0,
+    636,
+    400,
+    250
+   ]
+  },
+  "answeredAfterHostMs": 2418,
+  "entries": 8,
+  "desktopAll": 0.01795,
+  "desktopShift": 0.01795,
+  "pageShift": 0.41781,
+  "shifts": [
+   {
+    "at": 1389,
+    "value": 0.39947,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       125,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       339,
+       336,
+       117
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       242,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       32,
+       456,
+       336,
+       97
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4411,
+    "value": 0.02659,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       511,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       507,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4489,
+    "value": 0.00747,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       419,
+       400,
+       62
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       10,
+       415,
+       380,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4534,
+    "value": 0.00216,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       415,
+       380,
+       39
+      ],
+      "to": [
+       10,
+       388,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       419,
+       400,
+       35
+      ],
+      "to": [
+       0,
+       392,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4619,
+    "value": 0.00118,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       388,
+       380,
+       51
+      ],
+      "to": [
+       10,
+       374,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       392,
+       400,
+       47
+      ],
+      "to": [
+       0,
+       378,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4642,
+    "value": 0.00027,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-rail__identity",
+      "from": [
+       8,
+       560,
+       229,
+       18
+      ],
+      "to": [
+       8,
+       550,
+       229,
+       38
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4655,
+    "value": 0.00039,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       10,
+       374,
+       380,
+       61
+      ],
+      "to": [
+       10,
+       369,
+       380,
+       64
+      ]
+     },
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       378,
+       400,
+       57
+      ],
+      "to": [
+       0,
+       373,
+       400,
+       62
+      ]
+     }
+    ]
+   },
+   {
+    "at": 7279,
+    "value": 0.01768,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       0,
+       582,
+       400,
+       318
+      ],
+      "to": [
+       0,
+       622,
+       400,
+       278
+      ]
+     },
+     {
+      "node": "div.desktop-connection-rail.desktop-connection-rail--mobile",
+      "from": [
+       0,
+       542,
+       400,
+       40
+      ],
+      "to": [
+       0,
+       582,
+       400,
+       40
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.01768,
+  "detectorCheck": 0.02315
+ },
+ {
+  "surface": "pop-out",
+  "width": 400,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    100,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    298,
+    400,
+    250
+   ]
+  },
+  "entriesBeforeAnswer": 1,
+  "lookupMs": 2598,
+  "after": {
+   "controls": [
+    0,
+    845,
+    400,
+    55
+   ],
+   "take control": [
+    100,
+    851,
+    64,
+    44
+   ],
+   "viewer": [
+    0,
+    321,
+    400,
+    250
+   ]
+  },
+  "answeredAfterHostMs": 2492,
+  "entries": 2,
+  "desktopAll": 0.05049,
+  "desktopShift": 0.05049,
+  "pageShift": 0.05049,
+  "shifts": [
+   {
+    "at": 1101,
+    "value": 0.00084,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "select.settings-select.desktop-sizing",
+      "from": [
+       189,
+       851,
+       88,
+       44
+      ],
+      "to": [
+       212,
+       851,
+       88,
+       44
+      ]
+     },
+     {
+      "node": "button.desktop-touch-action.desktop-touch-action--control",
+      "from": [
+       77,
+       851,
+       64,
+       44
+      ],
+      "to": [
+       100,
+       851,
+       64,
+       44
+      ]
+     },
+     {
+      "node": "button.desktop-touch-action",
+      "from": [
+       143,
+       851,
+       44,
+       44
+      ],
+      "to": [
+       166,
+       851,
+       44,
+       44
+      ]
+     },
+     {
+      "node": "button.desktop-touch-action",
+      "from": [
+       279,
+       851,
+       44,
+       44
+      ],
+      "to": [
+       302,
+       851,
+       44,
+       44
+      ]
+     }
+    ]
+   },
+   {
+    "at": 3553,
+    "value": 0.04965,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       0,
+       0,
+       400,
+       845
+      ],
+      "to": [
+       0,
+       48,
+       400,
+       797
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.04965,
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pane",
+  "width": 820,
+  "kind": "late lookup",
+  "reopened": true,
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    542,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    546,
+    76,
+    32
+   ],
+   "viewer": [
+    156,
+    582,
+    509,
+    318
+   ]
+  },
+  "entriesBeforeAnswer": 10,
+  "lookupMs": 2673,
+  "after": {
+   "controls": [
+    0,
+    582,
+    820,
+    40
+   ],
+   "take control": [
+    663,
+    586,
+    76,
+    32
+   ],
+   "viewer": [
+    188,
+    622,
+    445,
+    278
+   ]
+  },
+  "answeredAfterHostMs": 2087,
+  "entries": 12,
+  "desktopAll": 0.02485,
+  "desktopShift": 0.02448,
+  "pageShift": 0.42827,
+  "shifts": [
+   {
+    "at": 1250,
+    "value": 0.00109,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       125,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       125,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       381,
+       328,
+       345,
+       56
+      ],
+      "to": [
+       399,
+       328,
+       327,
+       56
+      ]
+     },
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       94,
+       455,
+       34,
+       30
+      ],
+      "to": [
+       94,
+       460,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1490,
+    "value": 0.4027,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       223,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       427,
+       732,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       125,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       44,
+       328,
+       732,
+       98
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4219,
+    "value": 0.00282,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       802,
+       820,
+       76
+      ],
+      "to": [
+       0,
+       780,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       798,
+       780,
+       80
+      ],
+      "to": [
+       20,
+       776,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4261,
+    "value": 0.01364,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       671,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       667,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4306,
+    "value": 0.0198,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       0,
+       514,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       20,
+       510,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4353,
+    "value": 0.00885,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       514,
+       820,
+       28
+      ],
+      "to": [
+       0,
+       443,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       510,
+       780,
+       32
+      ],
+      "to": [
+       20,
+       439,
+       780,
+       100
+      ]
+     },
+     {
+      "node": "div.agent-chat__composer-controls",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       606,
+       492,
+       111,
+       32
+      ]
+     },
+     {
+      "node": "button.oc-menu-trigger.agent-chat__input-btn",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       33,
+       492,
+       32,
+       32
+      ]
+     },
+     {
+      "node": "div.context-usage",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       574,
+       496,
+       24,
+       24
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4410,
+    "value": 0.00759,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       443,
+       820,
+       38
+      ],
+      "to": [
+       0,
+       383,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       439,
+       780,
+       42
+      ],
+      "to": [
+       20,
+       379,
+       780,
+       100
+      ]
+     },
+     {
+      "node": "div.agent-chat__composer-controls",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       606,
+       432,
+       111,
+       32
+      ]
+     },
+     {
+      "node": "button.oc-menu-trigger.agent-chat__input-btn",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       33,
+       432,
+       32,
+       32
+      ]
+     },
+     {
+      "node": "div.context-usage",
+      "from": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "to": [
+       574,
+       436,
+       24,
+       24
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4502,
+    "value": 0.00333,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       383,
+       820,
+       71
+      ],
+      "to": [
+       0,
+       356,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       379,
+       780,
+       75
+      ],
+      "to": [
+       20,
+       352,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4525,
+    "value": 0.00211,
+    "recentInput": true,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-footer",
+      "from": [
+       0,
+       356,
+       820,
+       81
+      ],
+      "to": [
+       0,
+       339,
+       820,
+       98
+      ]
+     },
+     {
+      "node": "div.agent-chat__input.agent-chat__input--chat",
+      "from": [
+       20,
+       352,
+       780,
+       85
+      ],
+      "to": [
+       20,
+       335,
+       780,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4544,
+    "value": 0.00037,
+    "recentInput": true,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-rail__identity",
+      "from": [
+       8,
+       558,
+       649,
+       18
+      ],
+      "to": [
+       8,
+       548,
+       649,
+       38
+      ]
+     }
+    ]
+   },
+   {
+    "at": 7233,
+    "value": 0.01768,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       0,
+       582,
+       820,
+       318
+      ],
+      "to": [
+       0,
+       622,
+       820,
+       278
+      ]
+     },
+     {
+      "node": "div.desktop-connection-rail.desktop-connection-rail--mobile",
+      "from": [
+       0,
+       542,
+       820,
+       40
+      ],
+      "to": [
+       0,
+       582,
+       820,
+       40
+      ]
+     }
+    ]
+   },
+   {
+    "at": 7247,
+    "value": 0.0068,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "canvas",
+      "from": [
+       156,
+       622,
+       509,
+       278
+      ],
+      "to": [
+       188,
+       622,
+       445,
+       278
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.02448,
+  "detectorCheck": 0.02495
+ },
+ {
+  "surface": "pop-out",
+  "width": 820,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    283,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    166,
+    820,
+    513
+   ]
+  },
+  "entriesBeforeAnswer": 0,
+  "lookupMs": 2630,
+  "after": {
+   "controls": [
+    0,
+    845,
+    820,
+    55
+   ],
+   "take control": [
+    283,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    190,
+    820,
+    513
+   ]
+  },
+  "answeredAfterHostMs": 2540,
+  "entries": 1,
+  "desktopAll": 0.04965,
+  "desktopShift": 0.04965,
+  "pageShift": 0.04965,
+  "shifts": [
+   {
+    "at": 3076,
+    "value": 0.04965,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       0,
+       0,
+       820,
+       845
+      ],
+      "to": [
+       0,
+       48,
+       820,
+       797
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.04965,
+  "detectorCheck": 0.0459
+ },
+ {
+  "surface": "pane",
+  "width": 1280,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    800,
+    44,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    51,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    356,
+    480,
+    300
+   ]
+  },
+  "entriesBeforeAnswer": 4,
+  "lookupMs": 2704,
+  "after": {
+   "controls": [
+    800,
+    92,
+    480,
+    40
+   ],
+   "take control": [
+    1034,
+    99,
+    100,
+    24
+   ],
+   "viewer": [
+    800,
+    380,
+    480,
+    300
+   ]
+  },
+  "answeredAfterHostMs": 2501,
+  "entries": 5,
+  "desktopAll": 0.01328,
+  "desktopShift": 0.01328,
+  "pageShift": 0.166,
+  "shifts": [
+   {
+    "at": 889,
+    "value": 0.00004,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.agent-chat__composer-controls",
+      "from": [
+       594,
+       847,
+       101,
+       32
+      ],
+      "to": [
+       614,
+       847,
+       81,
+       32
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1492,
+    "value": 0,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-bubble.chat-bubble--first",
+      "from": [
+       404,
+       489,
+       34,
+       30
+      ],
+      "to": [
+       404,
+       494,
+       34,
+       30
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1714,
+    "value": 0.15268,
+    "recentInput": false,
+    "desktop": false,
+    "sources": [
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       115,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       341,
+       390,
+       121
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       236,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "node": "div.chat-virtual-row",
+      "from": [
+       354,
+       461,
+       390,
+       105
+      ],
+      "to": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1818,
+    "value": 0.00002,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-rail__identity",
+      "from": [
+       808,
+       60,
+       216,
+       6
+      ],
+      "to": [
+       808,
+       54,
+       216,
+       18
+      ]
+     }
+    ]
+   },
+   {
+    "at": 4531,
+    "value": 0.01326,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       800,
+       84,
+       480,
+       816
+      ],
+      "to": [
+       800,
+       132,
+       480,
+       768
+      ]
+     },
+     {
+      "node": "div.desktop-connection-rail.session-panel-rail",
+      "from": [
+       800,
+       44,
+       480,
+       40
+      ],
+      "to": [
+       800,
+       92,
+       480,
+       40
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.01326,
+  "detectorCheck": 0.01226
+ },
+ {
+  "surface": "pop-out",
+  "width": 1280,
+  "kind": "late lookup",
+  "hostShownBeforeAnswer": true,
+  "choiceShownBefore": 0,
+  "before": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    513,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    0,
+    23,
+    1280,
+    800
+   ]
+  },
+  "entriesBeforeAnswer": 0,
+  "lookupMs": 2660,
+  "after": {
+   "controls": [
+    0,
+    845,
+    1280,
+    55
+   ],
+   "take control": [
+    513,
+    851,
+    103,
+    44
+   ],
+   "viewer": [
+    2,
+    48,
+    1276,
+    797
+   ]
+  },
+  "answeredAfterHostMs": 2599,
+  "entries": 1,
+  "desktopAll": 0.03491,
+  "desktopShift": 0.03491,
+  "pageShift": 0.03491,
+  "shifts": [
+   {
+    "at": 3202,
+    "value": 0.03491,
+    "recentInput": false,
+    "desktop": true,
+    "sources": [
+     {
+      "node": "div.desktop-stage",
+      "from": [
+       0,
+       0,
+       1280,
+       845
+      ],
+      "to": [
+       0,
+       48,
+       1280,
+       797
+      ]
+     }
+    ]
+   }
+  ],
+  "afterAnswer": 0.03491,
+  "detectorCheck": 0.05521
+ }
+]

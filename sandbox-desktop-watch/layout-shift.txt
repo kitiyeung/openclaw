@@ -1,0 +1,33 @@
+Before: 5f5f49241e. Each row is one page; "Desktop" is the sum of the layout-shift entries of the Desktop pane or pop-out.
+pane      400 late lookup  Desktop 0.01795 (0.01795 with input)  page 0.41781  entries 8  lookup 2633 ms  after the answer 0.01768  controls 243,546,76,32 -> 243,586,76,32  viewer 0,616,400,250 -> 0,636,400,250  detector check 0.02315 (pane opened by shortcut)
+pop-out   400 late lookup  Desktop 0.05049 (0.05049 with input)  page 0.05049  entries 2  lookup 2598 ms  after the answer 0.04965  controls 100,851,64,44 -> 100,851,64,44  viewer 0,298,400,250 -> 0,321,400,250  detector check 0.0459
+pane      820 late lookup  Desktop 0.02448 (0.02485 with input)  page 0.42827  entries 12  lookup 2673 ms  after the answer 0.02448  controls 663,546,76,32 -> 663,586,76,32  viewer 156,582,509,318 -> 188,622,445,278  detector check 0.02495 (pane opened by shor
+pop-out   820 late lookup  Desktop 0.04965 (0.04965 with input)  page 0.04965  entries 1  lookup 2630 ms  after the answer 0.04965  controls 283,851,103,44 -> 283,851,103,44  viewer 0,166,820,513 -> 0,190,820,513  detector check 0.0459
+pane     1280 late lookup  Desktop 0.01328 (0.01328 with input)  page 0.166  entries 5  lookup 2704 ms  after the answer 0.01326  controls 1034,51,100,24 -> 1034,99,100,24  viewer 800,356,480,300 -> 800,380,480,300  detector check 0.01226
+pop-out  1280 late lookup  Desktop 0.03491 (0.03491 with input)  page 0.03491  entries 1  lookup 2660 ms  after the answer 0.03491  controls 513,851,103,44 -> 513,851,103,44  viewer 0,23,1280,800 -> 2,48,1276,797  detector check 0.05521
+
+After: b4e7ff37041
+pane      400 load         Desktop 0  page 0.39949  entries 8  lookup 133 ms  detector check 0.01945 (pane opened by shortcut)
+pane      400 navigation   Desktop 0  page 0.0012  entries 9  lookup 146 ms  detector check 0.01945 (pane opened by shortcut)
+pane      400 late lookup  Desktop 0  page 0.39949  entries 8  lookup 2614 ms  after the answer 0  controls 243,546,76,32 -> 243,546,76,32  viewer 0,616,400,250 -> 0,616,400,250  detector check 0.01945 (pane opened by shortcut)
+pop-out   400 load         Desktop 0  page 0  entries 0  lookup 78 ms  detector check 0.0459
+pop-out   400 navigation   Desktop 0  page 0  entries 0  lookup 96 ms  detector check 0.0459
+pop-out   400 late lookup  Desktop 0  page 0  entries 0  lookup 2604 ms  after the answer 0  controls 123,851,64,44 -> 123,851,64,44  viewer 0,298,400,250 -> 0,298,400,250  detector check 0.0459
+chat only  400 load         Desktop 0  page 0.39949  entries 2
+chat only  400 navigation   Desktop 0  page 0.0012  entries 2
+pane      820 load         Desktop 0  page 0.40271  entries 9  lookup 115 ms  detector check 0.02682 (pane opened by shortcut)
+pane      820 navigation   Desktop 0  page 0.00213  entries 10  lookup 118 ms  detector check 0.02682 (pane opened by shortcut)
+pane      820 late lookup  Desktop 0  page 0.40377  entries 8  lookup 2686 ms  after the answer 0  controls 663,546,76,32 -> 663,546,76,32  viewer 156,582,509,318 -> 156,582,509,318  detector check 0.02682 (pane opened by shortcut)
+pop-out   820 load         Desktop 0  page 0  entries 0  lookup 90 ms  detector check 0.0459
+pop-out   820 navigation   Desktop 0  page 0  entries 0  lookup 89 ms  detector check 0.0459
+pop-out   820 late lookup  Desktop 0  page 0  entries 0  lookup 2639 ms  after the answer 0  controls 309,851,103,44 -> 309,851,103,44  viewer 0,166,820,513 -> 0,166,820,513  detector check 0.0459
+chat only  820 load         Desktop 0  page 0.40377  entries 3
+chat only  820 navigation   Desktop 0  page 0.00213  entries 3
+pane     1280 load         Desktop 0  page 0.15268  entries 2  lookup 92 ms  detector check 0.01226
+pane     1280 navigation   Desktop 0  page 0.00022  entries 2  lookup 163 ms  detector check 0.01226
+pane     1280 late lookup  Desktop 0  page 0.15272  entries 3  lookup 2688 ms  after the answer 0  controls 1034,51,100,24 -> 1034,51,100,24  viewer 800,356,480,300 -> 800,356,480,300  detector check 0.01226
+pop-out  1280 load         Desktop 0  page 0  entries 0  lookup 83 ms  detector check 0.03227
+pop-out  1280 navigation   Desktop 0  page 0  entries 0  lookup 93 ms  detector check 0.03227
+pop-out  1280 late lookup  Desktop 0  page 0  entries 0  lookup 2647 ms  after the answer 0  controls 539,851,103,44 -> 539,851,103,44  viewer 0,23,1280,800 -> 0,23,1280,800  detector check 0.03227
+chat only 1280 load         Desktop 0  page 0.27116  entries 2
+chat only 1280 navigation   Desktop 0  page 0.00096  entries 3
