@@ -224,6 +224,8 @@ noVNC access is password-protected and opens through a one-time authenticated UR
 
 If an older config has `browser.network: "none"`, `openclaw doctor --fix` disables the affected browser and restores the default network.
 
+An `operator.admin` can watch a running browser from the session's **Desktop** pane, or choose **Take control**. This needs `headless: false` and `noVncEnabled: true`. See [Sandboxed browser](/gateway/sandboxing/docker-backend#sandboxed-browser).
+
 Chromium always runs with `--no-sandbox --disable-setuid-sandbox` in this container. These environment variables change its other launch flags:
 
 | Variable                                  | Default | Effect                                               |
