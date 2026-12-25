@@ -2,16 +2,20 @@ import { describe, expect, it } from "vitest";
 import { normalizeActiveSummary } from "./prompt.js";
 
 describe("normalizeActiveSummary", () => {
-  it.each(["The notes do not help.\r\n\r\n[[NONE]]", "The notes do not help.\n**[[NONE]]**."])(
-    "respects an explained decline: %s",
-    (reply) => {
-      expect(normalizeActiveSummary(reply)).toBeNull();
-    },
-  );
+  it.each([
+    "The notes do not help.\r\n\r\n[[NONE]]",
+    "The notes do not help.\n**[[NONE]]**.",
+    "The notes do not help.\r\n\r\nNONE",
+    "The notes do not help.\n**NONE**.",
+    "NONE\n\nThe notes are about another topic.",
+  ])("respects an explained decline: %s", (reply) => {
+    expect(normalizeActiveSummary(reply)).toBeNull();
+  });
 
   it.each([
     "The user is allergic to peanuts.\n\n## Medication allergies.\n\nNONE",
     "The user is allergic to peanuts.\n\nKnown medication allergies:\nNONE",
+    "**Medication allergies**\nNONE",
     "User prefers window seats. Dietary restrictions? NONE.",
     "User's saved placeholder is [[NONE]]",
   ])("preserves a recalled value of NONE: %s", (reply) => {

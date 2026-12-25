@@ -262,12 +262,26 @@ const ASSISTANT_CHITCHAT_PATTERNS = [
   /^(?:当前模型|当前日期|当前时间|今天).{0,100}(?:帮助|请|如果)/u,
 ];
 
+function isExplainedDecline(rawReply: string): boolean {
+  const lines = rawReply
+    .trim()
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const bare = (line = "") => line.replace(/^[*_`]+|[*_`.]+$/g, "");
+  const last = bare(lines.at(-1));
+  // Under a heading or a label, a last-line NONE is the recalled value, not a decline.
+  const isValue = /^#|^\*\*.*\*\*$|[:：][*_`]*$/.test(lines.at(-2) ?? "");
+  return (
+    last === EXPLAINED_DECLINE_MARKER || bare(lines[0]) === "NONE" || (last === "NONE" && !isValue)
+  );
+}
+
 export function normalizeActiveSummary(rawReply: string): string | null {
   const singleLine = rawReply.replace(/\s+/g, " ").trim();
-  const lastLine = rawReply.trimEnd().split("\n").at(-1)?.trim();
   if (
     NO_RECALL_VALUES.has(singleLine.toLowerCase()) ||
-    lastLine?.replace(/^[*_`]+|[*_`.]+$/g, "") === EXPLAINED_DECLINE_MARKER ||
+    isExplainedDecline(rawReply) ||
     TIMEOUT_BOILERPLATE_PATTERNS.some((pattern) => pattern.test(singleLine)) ||
     ASSISTANT_CHITCHAT_PATTERNS.some((pattern) => pattern.test(singleLine))
   ) {
