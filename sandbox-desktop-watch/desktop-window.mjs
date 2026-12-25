@@ -28,6 +28,9 @@ try {
   const q=await win(SANDBOX,"window"); await q.waitForTimeout(4000); log("window text:",await reason(q)); await q.screenshot({path:S+"window-reason.png"}); await btn(q).click(); await state(q,"window after the choice");
   const p=await ctx.newPage(); watch(p,"pane"); await p.goto(`${B}/chat?session=agent%3Aproof%3Amain${T}`); await p.waitForTimeout(3500); if(!(await p.locator(".desktop-stage, openclaw-desktop-panel").count()))await p.keyboard.press("Control+Alt+Shift+D"); await state(p,"pane");
   if(CASE!=="remote"){await sh("docker unpause "+n); log("browser container resumed"); await btn(q).click(); await state(q,"window, sandbox again");} }
+ if(CASE==="policy"){ await sh("touch /tmp/oc-up/deny"); log("Docker's authorization plugin denies container inspection:",await sh("docker inspect $(docker ps -q --filter name=sbx-browser) 2>&1 | tail -1"));
+  const q=await win(SANDBOX,"window"); await q.waitForTimeout(3000); log("window text:",await reason(q)); await q.screenshot({path:S+"window-reason.png"}); await btn(q).click(); await state(q,"window after the choice");
+  await sh("rm -f /tmp/oc-up/deny"); log("policy removed"); await btn(q).click(); await state(q,"window, sandbox again"); }
  if(CASE==="paused"){ await sh("kill -STOP $(pgrep -x dockerd)"); log("Docker daemon paused"); const q=await win(SANDBOX,"window"); await q.waitForTimeout(9000); log("window text:",await reason(q)); await sh("kill -CONT $(pgrep -x dockerd)"); await q.getByRole("button",{name:"Reconnect"}).first().click(); await state(q,"window reconnected"); }
 } catch(e){log("FAIL",e.message.split("\n").slice(0,3).join(" "));for(const q of ctx.pages())await q.screenshot({path:S+"fail.png"});}
 await sh("chmod 660 /var/run/docker.sock; kill -CONT $(pgrep -x dockerd)"); await b.close();

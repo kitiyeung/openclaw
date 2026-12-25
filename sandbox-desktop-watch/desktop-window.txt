@@ -209,3 +209,100 @@ Real Gateway at 8ad53b7d96, Linux x86_64 Docker host, sandbox mode all, Host Des
   28.4s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
   28.4s window << desktop.observe {"ticket":"issued","control":false}
   31.7s window, sandbox again | choice: offered, sandbox shown=true
+
+== At 9343e19246 (openclaw --version: 2026.12.18 (9343e19)): Docker's authorization plugin (docker-authz-plugin.py) denies container inspection; then Docker access refused; then the window case
+
+   1.1s Docker's authorization plugin denies container inspection: Error response from daemon: authorization denied by plugin example-policy: container inspection is not allowed
+   2.5s window >> environments.session.status {"sessionKey":"agent:proof:main"}
+   2.5s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   2.7s window << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   2.7s window >> environments.status {"environmentId":"gateway"}
+   2.8s window << environments.status {"id":"gateway","desktop":true}
+   2.9s window << desktop.observe ERROR The Gateway could not check the sandbox browser. The cause is in the Gateway log, after `sandbox browser lookup failed`. Correct it, then reopen Desktop.
+   4.8s window text: Back Sandbox browser Desktop disconnected: The Gateway could not check the sandbox browser. The cause is in the Gateway log, after `sandbox browser lookup failed`. Correct it, then reopen Desktop. Reconnect
+   5.0s window >> desktop.observe {"source":{"kind":"host"},"control":false}
+   5.0s window << desktop.observe {"ticket":"issued","control":false}
+   7.7s window after the choice | choice: offered, sandbox shown=false
+   7.9s policy removed
+   7.9s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   8.0s window << desktop.observe {"ticket":"issued","control":false}
+  11.3s window, sandbox again | choice: offered, sandbox shown=true
+
+   0.1s Gateway's access to the Docker socket removed; browser container: Up 16 seconds
+   0.6s window >> environments.session.status {"sessionKey":"agent:proof:main"}
+   0.6s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   0.6s window << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   0.6s window >> environments.status {"environmentId":"gateway"}
+   0.6s window << environments.status {"id":"gateway","desktop":true}
+   0.7s window << desktop.observe ERROR Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop.
+   4.2s window text: Back Sandbox browser Desktop disconnected: Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop. Reconnect
+  18.7s window, access refused | choice: offered, sandbox shown=true
+  18.9s window >> desktop.observe {"source":{"kind":"host"},"control":false}
+  18.9s window << desktop.observe {"ticket":"issued","control":false}
+  21.5s window after the choice | choice: offered, sandbox shown=false
+  25.8s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  25.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  25.8s pane >> environments.status {"environmentId":"gateway"}
+  25.8s pane << environments.status {"id":"gateway","desktop":true}
+  25.8s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  25.8s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  25.8s pane << desktop.observe {"ticket":"issued","control":false}
+  25.9s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  28.8s pane, access refused | choice: none
+  29.0s access restored
+  29.0s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  29.1s window << desktop.observe {"ticket":"issued","control":false}
+  32.4s window, sandbox again | choice: offered, sandbox shown=true
+
+   4.7s pane on Host Desktop, new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+   7.5s pane, sandbox chosen | choice: offered, sandbox shown=true
+   7.7s new-window link: /focus/desktop/source/sandbox%3Aagent%3Aproof%3Amain
+   8.0s window 1280 >> environments.session.status {"sessionKey":"agent:proof:main"}
+   8.0s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   8.1s window 1280 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   8.1s window 1280 >> environments.status {"environmentId":"gateway"}
+   8.1s window 1280 << environments.status {"id":"gateway","desktop":true}
+   8.1s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  11.2s window 1280 opened | choice: offered, sandbox shown=true
+  11.3s window 1280 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  11.3s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  13.9s window 1280 after the choice | choice: offered, sandbox shown=false
+  14.1s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  14.2s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  16.9s window 1280 after the choice again | choice: offered, sandbox shown=true
+  17.3s window 400 >> environments.session.status {"sessionKey":"agent:proof:main"}
+  17.3s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  17.3s window 400 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  17.3s window 400 >> environments.status {"environmentId":"gateway"}
+  17.3s window 400 << environments.status {"id":"gateway","desktop":true}
+  17.4s window 400 << desktop.observe {"ticket":"issued","control":false}
+  20.5s window 400 opened | choice: offered, sandbox shown=true
+  20.6s window 400 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  20.6s window 400 << desktop.observe {"ticket":"issued","control":false}
+  23.2s window 400 after the choice | choice: offered, sandbox shown=false
+  23.3s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  23.4s window 400 << desktop.observe {"ticket":"issued","control":false}
+  26.1s window 400 after the choice again | choice: offered, sandbox shown=true
+  28.8s pane, back on Host Desktop | choice: offered, sandbox shown=false
+  28.9s new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+  29.2s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  29.3s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  29.3s window from host >> environments.status {"environmentId":"gateway"}
+  29.3s window from host << environments.status {"id":"gateway","desktop":true}
+  29.3s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  29.3s window from host >> desktop.observe {"source":{"kind":"host"},"control":false}
+  29.3s window from host << desktop.observe {"ticket":"issued","control":false}
+  29.4s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+  31.9s window from host opened | choice: offered, sandbox shown=false
+  32.0s window from host >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  32.1s window from host << desktop.observe {"ticket":"issued","control":false}
+  35.3s window from host after the choice | choice: offered, sandbox shown=true
+
+Gateway log:
+2026-12-25T06:58:39.742+00:00 [gateway] sandbox browser lookup failed: Error: Unable to inspect Docker sandbox openclaw-sbx-browser-workspace-2085868b9a81156e307c310dd7df4459: Error response from daemon: authorization denied by plugin example-policy: container inspection is not allowed
+2026-12-25T06:58:49.080+00:00 [gateway] sandbox browser lookup failed: Error: Unable to inspect Docker sandbox openclaw-sbx-browser-workspace-2085868b9a81156e307c310dd7df4459: permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+2026-12-25T06:59:14.345+00:00 [gateway] sandbox browser lookup failed: Error: Unable to inspect Docker sandbox openclaw-sbx-browser-workspace-2085868b9a81156e307c310dd7df4459: permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+
+== Blocking reads of the workspace on the Gateway thread in one environments.session.status lookup (every node:fs *Sync call counted, in the environments.session test)
+2e6a670cf3: 2 (lstatSync of the skills folders)
+9343e19246: 0
