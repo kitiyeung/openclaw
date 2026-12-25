@@ -24,6 +24,7 @@ import { resolveCronAuthRecovery } from "../../cron/run-auth-recovery.js";
 import { resolveCronRunToolsAllow } from "../../cron/tools-allow.js";
 import { hasInternalHookListeners } from "../../hooks/internal-hooks.js";
 import { sha256Base64Url } from "../../infra/crypto-digest.js";
+import { formatErrorMessage } from "../../infra/errors.js";
 import { setExecRequestOwnersUnansweredUserReply } from "../../infra/exec-request-context.js";
 import { isOperatorAuthorityUnavailable } from "../../infra/operator-authority-error.js";
 import type { SourceDeliveryOutcome } from "../../infra/outbound/source-delivery-plan.types.js";
@@ -54,6 +55,10 @@ import { projectToolGrant } from "../../shared/tool-grant.js";
 import { readAgentDeletionJournalStatusInWorker } from "../../state/agent-deletion-journal.read.js";
 import type { DeliveryContext } from "../../utils/delivery-context.types.js";
 import { normalizeMessageChannel } from "../../utils/message-channel.js";
+import type {
+  QueuedFollowupReplyBatch,
+  QueuedFollowupReplyDelivery,
+} from "../get-reply-options.types.js";
 import { normalizeEffectiveReplyTarget } from "./effective-reply-route.js";
 import type { NormalizeReplySkipReason } from "./normalize-reply-skip-reason.js";
 import {
@@ -75,6 +80,7 @@ import type {
   SessionEventOutcome,
   SessionEventReceipt,
   SessionEventTarget,
+  YieldedSourceReply,
 } from "./session-event-contract.js";
 import { createSessionEventReplyDelivery } from "./session-event-delivery.js";
 import { narrowSessionEventSettings } from "./session-event-policy-inheritance.js";
@@ -518,6 +524,9 @@ export function enqueueSessionEventForHost(
         return;
       }
       const { status } = terminal;
+      if (status === "completed") {
+        await delivery.confirmSources();
+      }
       if (
         options.scheduledAutomation &&
         status === "failed" &&
@@ -579,8 +588,12 @@ export function enqueueSessionEventForHost(
       finish();
     }
   };
+  // A wake that yielded again keeps its requests, so its own interim reply stays withheld.
+  let handedOver: YieldedSourceReply[] = [];
+  const sources = () =>
+    handedOver.length ? handedOver : [...(options.readYieldedSourceReplies?.() ?? [])];
   const delivery = createSessionEventReplyDelivery({
-    options,
+    options: { ...options, readYieldedSourceReplies: () => new Set(sources()) },
     agentId,
     sessionKey,
     signal,
@@ -593,6 +606,38 @@ export function enqueueSessionEventForHost(
     onDelivered: () => setExecRequestOwnersUnansweredUserReply(input.execRequestOwners, false),
   });
   const deliver = delivery.deliver;
+  const answerSourcesOr = (fallback: QueuedFollowupReplyDelivery): QueuedFollowupReplyDelivery =>
+    Object.assign(
+      async (batch: QueuedFollowupReplyBatch) => {
+        if (!handedOver.length) {
+          return fallback(batch);
+        }
+        const results = await Promise.allSettled(
+          handedOver.map(async (reply) => reply.deliver(batch)),
+        );
+        const visibleReplySent = results.some(
+          (result) => result.status === "fulfilled" && result.value.visibleReplySent,
+        );
+        for (const result of results) {
+          if (result.status === "fulfilled") {
+            continue;
+          }
+          if (!visibleReplySent) {
+            throw result.reason;
+          }
+          log.warn(`One waiting request refused the answer: ${formatErrorMessage(result.reason)}`);
+        }
+        return { visibleReplySent };
+      },
+      {
+        ownsCompletion: (channel: string | undefined) =>
+          sources().some((reply) => reply.deliver.ownsCompletion?.(channel)),
+        onYielded: (runId: string) => {
+          handedOver = sources();
+          handedOver.forEach((reply) => reply.deliver.onYielded?.(runId));
+        },
+      },
+    );
   signal.addEventListener("abort", onAbort, { once: true });
   const execute = async () => {
     await readAgentDeletionJournalStatusInWorker(agentId, { env }, signal);
@@ -818,6 +863,7 @@ export function enqueueSessionEventForHost(
         admittedSessionSettings: settings,
         senderPermissionMode: readSessionEventTargetPermissionCeiling(target),
         ...projectToolGrant(toolsAllow),
+        ...(sources().length > 0 && { disableBlockStreaming: true }),
         onDeliberateSilentTerminalReply: () => {
           deliverySuppressionReason = "silent";
         },
@@ -1005,7 +1051,7 @@ export function enqueueSessionEventForHost(
             }
           },
         },
-        onQueuedFollowupReplyBatch: async (batch) => {
+        onQueuedFollowupReplyBatch: answerSourcesOr(async (batch) => {
           if (batch.completion.kind === "failed") {
             failure ??= batch.completion.error;
           } else if (batch.completion.kind === "aborted") {
@@ -1019,7 +1065,7 @@ export function enqueueSessionEventForHost(
             failure ??= error instanceof Error ? error : String(error);
             throw error;
           }
-        },
+        }),
         turnAdoptionLifecycle: {
           admission: "exclusive",
           abortSignal: signal,
