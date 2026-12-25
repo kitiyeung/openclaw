@@ -49,6 +49,7 @@ import {
   listYieldAwaitableExecs,
   markExitNoticeAdopted,
   markProcessAwaitedByYield,
+  runAnswersRequest,
   processSessionInstanceId,
   recordNotifyOnExitRemoval,
   settleNotifyOnExit,
@@ -97,6 +98,8 @@ export function prepareExecExitNotification(
     async (target) => {
       if (oneShot && sessionsYieldAvailable) {
         session.exitWakeAfterYield = true;
+      } else if (sessionsYieldAvailable && runAnswersRequest(session.startedByRunId)) {
+        session.requestAwaitsReply = true;
       } else if (sessionsYieldAvailable && session.sessionKey) {
         const childSessionKey = session.sessionKey;
         const { getLatestLiveSubagentRunByChildSessionKey } =
