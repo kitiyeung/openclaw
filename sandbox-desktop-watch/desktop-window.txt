@@ -1,0 +1,92 @@
+Real Gateway at 8ad53b7d96, Linux x86_64 Docker host, sandbox mode all, Host Desktop on, headed sandbox browser running.
+"choice" is the Sandbox browser button in the controls. Tickets are left out.
+
+== Pane on the sandbox browser, its new-window link opened at 1280 and 400 px; then the pane goes back to Host Desktop and its link is opened
+   5.9s pane on Host Desktop, new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+   9.3s pane, sandbox chosen | choice: offered, sandbox shown=true
+   9.5s new-window link: /focus/desktop/source/sandbox%3Aagent%3Aproof%3Amain
+  10.0s window 1280 >> environments.session.status {"sessionKey":"agent:proof:main"}
+  10.0s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  10.1s window 1280 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  10.1s window 1280 >> environments.status {"environmentId":"gateway"}
+  10.1s window 1280 << environments.status {"id":"gateway","desktop":true}
+  10.1s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  13.2s window 1280 opened | choice: offered, sandbox shown=true
+  13.3s window 1280 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  13.3s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  15.9s window 1280 after the choice | choice: offered, sandbox shown=false
+  16.0s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  16.1s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  18.8s window 1280 after the choice again | choice: offered, sandbox shown=true
+  19.2s window 400 >> environments.session.status {"sessionKey":"agent:proof:main"}
+  19.2s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  19.2s window 400 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  19.2s window 400 >> environments.status {"environmentId":"gateway"}
+  19.2s window 400 << environments.status {"id":"gateway","desktop":true}
+  19.3s window 400 << desktop.observe {"ticket":"issued","control":false}
+  22.4s window 400 opened | choice: offered, sandbox shown=true
+  22.6s window 400 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  22.6s window 400 << desktop.observe {"ticket":"issued","control":false}
+  25.1s window 400 after the choice | choice: offered, sandbox shown=false
+  25.2s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  25.3s window 400 << desktop.observe {"ticket":"issued","control":false}
+  28.0s window 400 after the choice again | choice: offered, sandbox shown=true
+  30.7s pane, back on Host Desktop | choice: offered, sandbox shown=false
+  30.9s new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+  31.2s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  31.2s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  31.2s window from host >> environments.status {"environmentId":"gateway"}
+  31.2s window from host << environments.status {"id":"gateway","desktop":true}
+  31.2s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  31.2s window from host >> desktop.observe {"source":{"kind":"host"},"control":false}
+  31.2s window from host << desktop.observe {"ticket":"issued","control":false}
+  31.3s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+  33.8s window from host opened | choice: offered, sandbox shown=false
+  33.9s window from host >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  34.0s window from host << desktop.observe {"ticket":"issued","control":false}
+  37.2s window from host after the choice | choice: offered, sandbox shown=true
+
+== The Gateway loses access to the Docker socket while the browser runs (socket mode 000, Gateway without CAP_DAC_OVERRIDE), then gets it back
+   0.1s Gateway's access to the Docker socket removed; browser container: Up 2 minutes
+   0.6s window >> environments.session.status {"sessionKey":"agent:proof:main"}
+   0.6s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   0.6s window << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   0.6s window >> environments.status {"environmentId":"gateway"}
+   0.6s window << environments.status {"id":"gateway","desktop":true}
+   0.7s window << desktop.observe ERROR Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop.
+   4.2s window text: Back Sandbox browser Desktop disconnected: Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop. Reconnect
+  18.8s window, access refused | choice: offered, sandbox shown=true
+  18.9s window >> desktop.observe {"source":{"kind":"host"},"control":false}
+  18.9s window << desktop.observe {"ticket":"issued","control":false}
+  21.5s window after the choice | choice: offered, sandbox shown=false
+  25.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  25.7s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  25.7s pane >> environments.status {"environmentId":"gateway"}
+  25.7s pane << environments.status {"id":"gateway","desktop":true}
+  25.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  25.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  25.7s pane << desktop.observe {"ticket":"issued","control":false}
+  25.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  28.3s pane, access refused | choice: none
+  28.5s access restored
+  28.6s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  28.6s window << desktop.observe {"ticket":"issued","control":false}
+  31.3s window, sandbox again | choice: offered, sandbox shown=true
+
+== Docker daemon paused (SIGSTOP), window opened on the sandbox browser
+   0.1s Docker daemon paused
+   0.5s window >> environments.session.status {"sessionKey":"agent:proof:main"}
+   0.5s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   0.5s window << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   0.5s window >> environments.status {"environmentId":"gateway"}
+   0.5s window << environments.status {"id":"gateway","desktop":true}
+   5.5s window << desktop.observe ERROR Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+   9.2s window text: Back Sandbox browser Desktop disconnected: Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry. Reconnect
+   9.4s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   9.4s window << desktop.observe {"ticket":"issued","control":false}
+  12.7s window reconnected | choice: offered, sandbox shown=true
+
+== Gateway log for these runs (container names shortened by the log itself)
+2026-12-25T03:50:09.468+00:00 [gateway] sandbox browser lookup failed: Error: Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop. <- Error: Unable to inspect Docker sandbox openclaw-sbx-browser-workspace-2085868b9a81156e307c31...
+2026-12-25T03:50:34.632+00:00 [gateway] sandbox browser lookup failed: Error: Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop. <- Error: Unable to inspect Docker sandbox openclaw-sbx-browser-workspace-2085868b9a81156e307c31...
+2026-12-25T03:50:45.977+00:00 [gateway] sandbox browser lookup failed: Error: Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry. <- AbortError: Aborted
