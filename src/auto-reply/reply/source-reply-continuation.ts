@@ -2,7 +2,7 @@ import {
   buildAgentRunTerminalOutcomeFromWaitResult,
   classifyAgentRunTerminalOutcome,
 } from "../../agents/agent-run-terminal-outcome.js";
-import { waitForExecYieldWake } from "../../agents/bash-process-registry.js";
+import { markRunAnswersRequest, waitForExecYieldWake } from "../../agents/bash-process-registry.js";
 import { selectSourceDeliverablePayloads } from "../../agents/command/delivery-result.js";
 import { SessionFollowupCompletion } from "../../agents/subagents/completion/session-followup-completion.js";
 import { acquireTranscriptLease } from "../../config/sessions/transcript-lease.js";
@@ -183,6 +183,7 @@ export function prepareSourceReplyContinuation(
     };
   };
   completion.markAccepted(runId);
+  const unmarkRun = markRunAnswersRequest(runId);
   return {
     async settle(result: AgentTurnExecutionResult) {
       if (
@@ -212,6 +213,7 @@ export function prepareSourceReplyContinuation(
       );
     },
     close() {
+      unmarkRun();
       if (followupRun.queuedFollowupReplyDisposition === source) {
         completion.close();
       }
