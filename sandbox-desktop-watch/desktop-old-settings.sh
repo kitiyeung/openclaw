@@ -22,3 +22,14 @@ B=agents.defaults.sandbox.browser
 set_ $B.noVncEnabled false; say "agent idle for 5 min 20 s"; sleep 320; turn
 set_ $B.noVncEnabled true; turn; look 5-viewer-turned-on-later
 say "agent idle for 5 min 20 s"; sleep 320; turn; look 6-after-idle
+## case 4: agents.defaults.sandbox.scope is shared and agents.entries.other.sandbox.scope is agent; turn-other.sh is turn.sh for the agent other
+boxes(){ docker ps --format '    {{.Names}}  {{.Status}}' --filter name=sbx-browser; }
+B=agents.defaults.sandbox.browser
+up; turn
+bash $R/turn-other.sh "OPEN-PAGE http://172.17.0.1:19803/order.html?$RANDOM" > $R/turn.out 2>&1; say "a second agent, with its own sandbox, opened a page (exit $?)"
+say "browsers that run:"; boxes
+set_ $B.autoStartTimeoutMs 15000; look 7-shared-old-settings | tee $R/look.out
+cmd=$(grep -o '`openclaw sandbox recreate[^`]*`' $R/look.out | tr -d '`')
+down; say "run the command from the message: $cmd"; node openclaw.mjs ${cmd#openclaw } --force 2>&1 | grep -v '^$' | sed 's/^/  /'
+say "browsers that still run:"; boxes
+up; turn; look 8-shared-new-browser

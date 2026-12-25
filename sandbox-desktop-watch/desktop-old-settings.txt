@@ -46,3 +46,31 @@ Linux x86_64 Docker host, sandbox mode all, scope agent, a stub model that calls
 10:10:24 agent turn opened a page (exit 0); browser container: 260592e59854 Up 2 seconds
 10:10:24 open Desktop on the sandbox browser
   Desktop window: the sandbox browser is shown
+
+== 4. Sandbox scope shared, while a second agent has a browser of its own; Gateway built from commit 22d1509d870b7fa6715474ca9f5449260cb54922
+11:31:57 Gateway is up: OpenClaw 2026.12.18 (22d1509)
+11:32:24 agent turn opened a page (exit 0); browser container: 550f879697c5 Up 6 seconds
+11:32:42 a second agent, with its own sandbox, opened a page (exit 0)
+11:32:42 browsers that run:
+openclaw-sbx-browser-workspace-953a285e0e9c243566b4d111d8a3796a  Up 14 seconds
+openclaw-sbx-browser-shared  Up 25 seconds
+11:33:05 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 15000 (exit 0)
+11:33:09 open Desktop on the sandbox browser
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --session shared`, and start the Gateway again. Then let the agent open a page and reopen Desktop.
+11:33:42 Gateway stopped
+11:33:42 run the command from the message: openclaw sandbox recreate --browser --session shared
+  Sandbox runtimes to be recreated:
+  🌐 Browser Containers:
+    - openclaw-sbx-browser-shared (running)
+  Total: 1 runtime(s)
+  Removing sandbox runtimes...
+  ✓ Removed openclaw-sbx-browser-shared
+  Done: 1 removed, 0 failed
+  Runtimes will be automatically recreated when the agent is next used.
+11:33:50 browsers that still run:
+openclaw-sbx-browser-workspace-953a285e0e9c243566b4d111d8a3796a  Up About a minute
+11:34:12 Gateway is up: OpenClaw 2026.12.18 (22d1509)
+11:34:41 agent turn opened a page (exit 0); browser container: 789d56ba80eb Up 6 seconds
+f19eb69daadc Up 2 minutes
+11:34:41 open Desktop on the sandbox browser
+  Desktop window: the sandbox browser is shown
