@@ -1,5 +1,6 @@
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { enqueueBatchedSessionEventForHost as enqueueSessionEvent } from "../auto-reply/reply/session-event-batch.js";
+import type { YieldedSourceReply } from "../auto-reply/reply/session-event-contract.js";
 import type {
   SessionEventOptions,
   SessionEventOutcome,
@@ -689,10 +690,15 @@ async function notifyOnExit(
             admitted?.release ??
             (stored ? readSessionEventTargetOperatorAuthority(target)?.retain?.() : undefined);
           beginNotifyOnExit(session);
+          const sourceReplies = new Set<YieldedSourceReply>();
           void wakeOwedExec(
             owed,
             {
               ...eventOptions,
+              readYieldedSourceReplies: () => {
+                session.yieldedSourceReplies?.forEach((reply) => sourceReplies.add(reply));
+                return sourceReplies;
+              },
               expectedTarget: admitted?.target ?? target,
             },
             (cancel) => recordNotifyOnExitRemoval(session, cancel),

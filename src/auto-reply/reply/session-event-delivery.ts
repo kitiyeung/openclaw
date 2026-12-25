@@ -107,6 +107,17 @@ export function createSessionEventReplyDelivery(params: {
         (!isHostNoticePayload(payload) || metadata?.commandReply === true) &&
         !metadata?.runFailureReply &&
         !metadata?.terminalProviderError;
+      const sourceReplies = params.options.readYieldedSourceReplies?.();
+      if (sourceReplies?.size) {
+        if (kind === "final") {
+          sourceReplies.forEach((reply) => reply.finals.push(payload));
+          state.delivered = true;
+          if (terminalAnswer) {
+            params.onDelivered?.();
+          }
+        }
+        return;
+      }
       if (!route) {
         if (
           terminalAnswer &&
