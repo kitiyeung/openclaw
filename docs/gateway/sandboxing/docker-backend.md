@@ -158,3 +158,27 @@ are under `agents.defaults.sandbox.browser`:
 
 You can watch the browser through noVNC. It is protected by a password, and OpenClaw gives you
 a short-lived link.
+
+To watch a running browser, open **Desktop** in its session. If [Host Desktop](/gateway/config-browser-ui-desktop)
+is on, it opens first, and a **Sandbox browser** button in the controls switches between the two.
+Otherwise the pane opens the sandbox browser. While a worker is attached to the session, Desktop
+shows that worker instead.
+The browser opens view-only. Choose **Take control** to use the keyboard and pointer. This needs
+`operator.admin`, `headless: false`, and `noVncEnabled: true`.
+
+- Opening Desktop does not start a browser. Let the agent open a page first, then open or reopen
+  Desktop.
+- A tab that the agent opens comes to the front. After the agent closes its tabs, the pane shows an
+  empty tab.
+- Taking control does not pause the agent. Stop its run first if it is still working.
+- After a change to the sandbox settings, a browser in recent use keeps running with the old ones, and
+  Desktop shows the reason instead of the browser. To replace it, stop the Gateway and run the
+  [`openclaw sandbox recreate --browser --session <key>`](/cli/sandbox#openclaw-sandbox-recreate)
+  command from that message, which replaces only this browser. Otherwise the browser is replaced at
+  the next agent turn that follows more than five minutes without one.
+- Desktop reaches the browser only when the Gateway uses Docker through a local Unix socket. With a
+  remote `DOCKER_HOST` or Docker context, or when Docker does not answer, Desktop shows the reason
+  instead of the browser.
+- A Gateway in a bridge-networked container cannot reach the browser's viewer, so Desktop shows an
+  error instead of the browser. Run the Gateway on the Docker host, or give its container host
+  networking.
