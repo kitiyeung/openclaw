@@ -59,7 +59,8 @@ type ExitWakeFacts = {
   exitWakeAfterYield?: true;
   resumesYieldedRun?: boolean;
   requiredSubagentHandoff?: true;
-  processActivity?: { deadlineAtMs?: number };
+  processActivity?: { deadlineAtMs?: number   requestAwaitsReply?: true;
+};
 };
 
 export function hasExitWake(session: ExitWakeFacts): boolean {
@@ -78,6 +79,9 @@ export function hasExitWake(session: ExitWakeFacts): boolean {
 export function describeExitWake(session: ExitWakeFacts): string | undefined {
   if (!hasExitWake(session)) {
     return undefined;
+  }
+  if (session.requestAwaitsReply) {
+    return "Its exit wakes this conversation with the result, silent success included. The waiting request receives this turn's reply as its final result, so if only waiting remains, call sessions_yield";
   }
   return session.exitWakeAfterYield
     ? "This run resumes with its result when it exits, silent success included, if you call sessions_yield. If only waiting remains, call sessions_yield"
