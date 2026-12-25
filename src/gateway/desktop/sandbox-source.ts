@@ -29,6 +29,11 @@ import { mintDesktopObserverToken } from "./observe-bridge.js";
 import type { DesktopObserveRequester } from "./observe-requester.js";
 import type { DesktopSessionRegistry } from "./session-registry.js";
 
+export {
+  SandboxBrowserLookupError,
+  SandboxBrowserOutdatedError,
+} from "../../agents/sandbox/browser-observer.js";
+
 export async function resolveSandboxDesktopTarget(params: {
   config: OpenClawConfig;
   agentId: string;
@@ -159,7 +164,7 @@ export async function observeSandboxDesktop(params: {
     )) !== "busy"
   ) {
     throw new Error(
-      "The sandbox browser's viewer did not answer. Docker publishes it only on the host's loopback, which a Gateway in a bridge-networked container cannot reach. Use host networking, or run the Gateway on the host.",
+      "The sandbox browser's viewer did not answer. Reopen Desktop to retry. If the Gateway itself runs in a bridge-networked container, it cannot reach the viewer: give that container host networking, or run the Gateway on the Docker host.",
     );
   }
   const sourceKey = `sandbox:${target.containerId}:${target.noVncHost}:${target.noVncPort}`;

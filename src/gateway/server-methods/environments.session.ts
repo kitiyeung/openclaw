@@ -39,6 +39,15 @@ export function canObserveSandboxBrowser(client: GatewayRequestHandlerOptions["c
   );
 }
 
+export function warnSandboxBrowserLookupFailed(
+  context: Pick<GatewayRequestHandlerOptions["context"], "logGateway">,
+  error: unknown,
+) {
+  // A log line is short, so it holds the cause and not the text that the operator already sees.
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  context.logGateway.warn(`sandbox browser lookup failed: ${formatForLog(cause)}`);
+}
+
 export function readSessionEnvironmentToolCaller(client: GatewayRequestHandlerOptions["client"]) {
   const ambient = client?.internal?.syntheticClient ? getGatewayToolCallerIdentity() : undefined;
   return (
@@ -284,16 +293,18 @@ export const environmentsSessionHandlers: GatewayRequestHandlers = {
           throw new Error("Conversation environment target changed");
         }
         const environment = result && summarizeWorkerEnvironment(result.environment);
-        const attached = result?.attachment.closedAtMs === null ? environment : undefined;
         let sandboxBrowser;
         if (
           params.includeSandboxBrowser &&
           canObserveSandboxBrowser(options.client) &&
-          (!attached || (attached.status === "available" && !attached.desktop))
+          result?.attachment.closedAtMs !== null
         ) {
           try {
-            const { resolveSandboxDesktopTarget, sandboxDesktopEnvironment } =
-              await import("../desktop/sandbox-source.js");
+            const {
+              SandboxBrowserOutdatedError,
+              resolveSandboxDesktopTarget,
+              sandboxDesktopEnvironment,
+            } = await import("../desktop/sandbox-source.js");
             const entry = await caller.loadEntry();
             const target = await resolveSandboxDesktopTarget({
               config: context.getRuntimeConfig(),
@@ -301,6 +312,12 @@ export const environmentsSessionHandlers: GatewayRequestHandlers = {
               entry,
               placementService: context.workerSessionPlacementService,
               assertCurrent: caller.assertCurrent,
+            }).catch((error: unknown) => {
+              // It runs, so it stays on offer; opening it gives the operator the reason.
+              if (error instanceof SandboxBrowserOutdatedError) {
+                return true;
+              }
+              throw error;
             });
             if (target) {
               sandboxBrowser = {
@@ -309,7 +326,7 @@ export const environmentsSessionHandlers: GatewayRequestHandlers = {
               };
             }
           } catch (error) {
-            context.logGateway.warn(`sandbox browser lookup failed: ${formatForLog(error)}`);
+            warnSandboxBrowserLookupFailed(context, error);
           }
         }
         caller.assertCurrent();

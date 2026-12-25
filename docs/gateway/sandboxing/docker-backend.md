@@ -229,14 +229,25 @@ or recreate the runtime while its recorded daemon is reachable.
 - `agents.defaults.sandbox.browser.allowHostControl` (default `false`) lets sandboxed sessions target the host browser explicitly.
 - Optional allowlists gate `target: "custom"`: `allowedControlUrls`, `allowedControlHosts`, `allowedControlPorts`.
 
-To watch a running browser, open **Desktop** in its session. When the session has no attached
-desktop, the pane shows **Sandbox browser**. It starts view-only. Choose **Take control** to use
-the keyboard and pointer. This needs `operator.admin`, `headless: false`, and `noVncEnabled: true`.
+To watch a running browser, open **Desktop** in its session. If [Host Desktop](/gateway/config-browser-ui-desktop)
+is on, it opens first, and a **Sandbox browser** button in the controls switches between the two.
+Otherwise the pane opens the sandbox browser. While a worker is attached to the session, Desktop
+shows that worker instead.
+The browser opens view-only. Choose **Take control** to use the keyboard and pointer. This needs
+`operator.admin`, `headless: false`, and `noVncEnabled: true`.
 
-- Opening Desktop does not start a browser. Let the agent open a page first.
+- Opening Desktop does not start a browser. Let the agent open a page first, then open or reopen
+  Desktop.
 - A tab that the agent opens comes to the front. After the agent closes its tabs, the pane shows an
   empty tab.
 - Taking control does not pause the agent. Stop its run first if it is still working.
+- After a change to the sandbox settings, a browser in recent use keeps running with the old ones, and
+  Desktop shows the reason instead of the browser. To replace it, stop the Gateway and run
+  [`openclaw sandbox recreate --browser`](/cli/sandbox#openclaw-sandbox-recreate). Otherwise the
+  browser is replaced at the next agent turn that follows more than five minutes without one.
+- Desktop reaches the browser only when the Gateway uses Docker through a local Unix socket. With a
+  remote `DOCKER_HOST` or Docker context, Desktop does not offer the browser, and opening it directly
+  shows the reason.
 - A Gateway in a bridge-networked container cannot reach the browser's viewer, so Desktop shows an
   error instead of the browser. Run the Gateway on the Docker host, or give its container host
   networking.

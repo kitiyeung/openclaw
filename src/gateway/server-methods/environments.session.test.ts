@@ -215,19 +215,24 @@ it("discovers and observes an existing sandbox browser through the session opera
     });
   const desktopSessionRegistry = createDesktopSessionRegistry();
   const environment = workerRecord({ state: "attached" });
+  let attached = true;
+  let closedAtMs: number | null = 2;
   const service = workerService({
-    getSessionAttachmentStatus: () => ({
-      attachment: {
-        ...identity,
-        environmentId: environment.environmentId,
-        ownerEpoch: 1,
-        generation: 1,
-        createdAtMs: 1,
-        lastUsedAtMs: 1,
-        closedAtMs: null,
-      },
-      environment,
-    }),
+    getSessionAttachmentStatus: () =>
+      attached
+        ? {
+            attachment: {
+              ...identity,
+              environmentId: environment.environmentId,
+              ownerEpoch: 1,
+              generation: 1,
+              createdAtMs: 1,
+              lastUsedAtMs: 1,
+              closedAtMs,
+            },
+            environment,
+          }
+        : undefined,
   });
   const context = createDirectChatContext({
     getRuntimeConfig: () => config,
@@ -242,14 +247,14 @@ it("discovers and observes an existing sandbox browser through the session opera
   const expectWorkerStatusWithoutSandbox = async (operator = client) => {
     const [ok, body] = await status(operator);
     expect(ok).toBe(true);
-    expect(body).toMatchObject({ closed: false });
+    expect(body).toMatchObject({ closed: closedAtMs !== null });
     expect(body).not.toHaveProperty("sandboxBrowser");
   };
   try {
     expect(await status()).toMatchObject([
       true,
       {
-        closed: false,
+        closed: true,
         sandboxBrowser: {
           sessionId: identity.sessionId,
           environment: { id: `sandbox:${identity.sessionKey}`, desktop: true },
@@ -267,17 +272,22 @@ it("discovers and observes an existing sandbox browser through the session opera
     expect(unreachable).toBe(false);
     expect(unreachableError.message).toMatch(/viewer did not answer/);
     binding!.HostPort = viewer.port;
-    environment.desktopAvailable = true;
+    // The browser tool caches the Gateway's own mounts under this engine.
+    expect(namespace).toHaveBeenLastCalledWith(containerEngine.DOCKER_SANDBOX_ENGINE);
+    closedAtMs = null;
     execute.mockClear();
-    await expectWorkerStatusWithoutSandbox();
-    expect(execute).not.toHaveBeenCalled();
-    environment.desktopAvailable = false;
-    for (const state of ["provisioning", "failed"] as const) {
-      environment.state = state;
+    for (const [state, desktopAvailable] of [
+      ["attached", true],
+      ["attached", false],
+      ["provisioning", false],
+      ["failed", false],
+    ] as const) {
+      Object.assign(environment, { state, desktopAvailable });
       await expectWorkerStatusWithoutSandbox();
       expect(execute).not.toHaveBeenCalled();
     }
-    environment.state = "attached";
+    Object.assign(environment, { state: "attached" });
+    closedAtMs = 2;
     const nonAdmin = createOperatorClient({
       profileId: owner.profileId,
       scopes: ["operator.read"],
@@ -285,26 +295,63 @@ it("discovers and observes an existing sandbox browser through the session opera
     await expectWorkerStatusWithoutSandbox(nonAdmin);
     expect(execute).not.toHaveBeenCalled();
 
+    const expectObserveRefused = async (reason: string) => {
+      const [observed, , refused] = await invokeEnvironment(
+        "desktop.observe",
+        { source: { kind: "sandbox", sessionKey: identity.sessionKey } },
+        context,
+        client,
+      );
+      expect(observed).toBe(false);
+      expect(refused.message).toContain(reason);
+      expect(refused.message).not.toContain("example");
+    };
+    const expectOutdated = async () => {
+      expect(await status()).toMatchObject([
+        true,
+        { sandboxBrowser: { environment: { id: `sandbox:${identity.sessionKey}` } } },
+      ]);
+      expect(context.logGateway.warn).not.toHaveBeenCalled();
+      await expectObserveRefused("`openclaw sandbox recreate --browser --agent main`");
+      vi.mocked(context.logGateway.warn).mockClear();
+    };
     const bindings = inspect.Ports[`${cfg.browser.noVncPort}/tcp`]!;
     bindings.push({ HostIp: "0.0.0.0", HostPort: viewer.port });
-    await expectWorkerStatusWithoutSandbox();
+    await expectOutdated();
     bindings.pop();
+    // A browser started before noVNC was turned on publishes no viewer port.
+    inspect.Ports = {};
+    await expectOutdated();
+    inspect.Ports = { [`${cfg.browser.noVncPort}/tcp`]: bindings };
     inspect.Labels["openclaw.configHash"] = "stale";
-    await expectWorkerStatusWithoutSandbox();
+    await expectOutdated();
     inspect.Labels["openclaw.configHash"] = configHash;
     const [mount] = inspect.Mounts.splice(0);
-    await expectWorkerStatusWithoutSandbox();
+    await expectOutdated();
     if (mount) {
       inspect.Mounts.push(mount);
     }
 
     const inspectDocker = execute.getMockImplementation()!;
+    let dockerFailure = "";
     execute.mockImplementation(async (engine, args, options) =>
       args[0] === "inspect"
-        ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" }
+        ? { code: 1, stdout: "", stderr: dockerFailure }
         : inspectDocker(engine, args, options),
     );
-    await expectWorkerStatusWithoutSandbox();
+    for (const [failure, reason] of [
+      ["Cannot connect to the Docker daemon at unix:///example.sock", "not running"],
+      [
+        "permission denied while trying to connect to the Docker daemon socket at unix:///example.sock",
+        "Docker refused access",
+      ],
+      ["authorization denied by plugin example-policy", "The cause is in the Gateway log"],
+    ] as const) {
+      dockerFailure = failure;
+      await expectWorkerStatusWithoutSandbox();
+      await expectObserveRefused(reason);
+      expect(context.logGateway.warn).toHaveBeenLastCalledWith(expect.stringContaining(failure));
+    }
     execute.mockRejectedValueOnce(Object.assign(new Error("docker not found"), { code: "ENOENT" }));
     await expectWorkerStatusWithoutSandbox();
     execute.mockRejectedValueOnce(new Error("docker inspect timed out"));
@@ -312,15 +359,24 @@ it("discovers and observes an existing sandbox browser through the session opera
     expect(context.logGateway.warn).toHaveBeenCalledWith(
       expect.stringContaining("docker inspect timed out"),
     );
+    attached = false;
+    execute.mockRejectedValueOnce(new Error("docker inspect timed out"));
+    expect(await status()).toEqual([true, { attachment: null }]);
+    attached = true;
     execute.mockImplementation(inspectDocker);
     await withEnvAsync(
       { DOCKER_CONTEXT: undefined, DOCKER_HOST: "ssh://docker.example.test" },
       async () => {
         execute.mockClear();
         await expectWorkerStatusWithoutSandbox();
+        await expectObserveRefused("local Unix socket");
         expect(execute).not.toHaveBeenCalled();
       },
     );
+    inspect.State.Paused = true;
+    await expectWorkerStatusWithoutSandbox();
+    await expectObserveRefused("is paused");
+    inspect.State.Paused = false;
     let current = true;
     execute.mockImplementation(async (engine, args, options) => {
       if (args[0] === "inspect") {

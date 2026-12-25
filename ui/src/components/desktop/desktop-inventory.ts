@@ -24,7 +24,13 @@ export function sandboxDesktopSource(
     : undefined;
 }
 
-async function requestDesktopEnvironments(
+export type DesktopTargetResolution = {
+  target: EnvironmentSummary | string | null | undefined;
+  /** Finds the source to offer beside the target. Docker can be slow, so the target never waits. */
+  findOtherSource?: () => Promise<EnvironmentSummary | undefined>;
+};
+
+export async function requestDesktopEnvironments(
   client: Pick<GatewayBrowserClient, "request">,
   sessionTarget: string | null | undefined,
 ): Promise<EnvironmentSummary[]> {
@@ -68,7 +74,7 @@ async function requestDesktopEnvironments(
 export async function loadDesktopEnvironments(
   client: Pick<GatewayBrowserClient, "request">,
   options: {
-    target: Promise<EnvironmentSummary | string | null | undefined>;
+    resolution: Promise<DesktopTargetResolution>;
     isCurrent: () => boolean;
     recoverToPicker: boolean;
   },
@@ -78,10 +84,11 @@ export async function loadDesktopEnvironments(
       selectedSource: string | undefined;
       pendingSource?: string;
       hostSetup?: EnvironmentSummary;
+      findOtherSource?: DesktopTargetResolution["findOtherSource"];
     }
   | undefined
 > {
-  const source = await options.target;
+  const { target: source, findOtherSource } = await options.resolution;
   if (!options.isCurrent()) {
     return undefined;
   }
@@ -143,6 +150,7 @@ export async function loadDesktopEnvironments(
     selectedSource,
     environments: environments.filter((environment) => environment.desktop === true),
     ...(hostSetup ? { hostSetup } : {}),
+    ...(findOtherSource ? { findOtherSource } : {}),
   };
 }
 

@@ -121,7 +121,7 @@ export function createDesktopPanel(
 
   const audioTarget = () => ({
     connected: phase === "connected",
-    reconnect: () => void connectEnvironment(currentId, controlling),
+    reconnect,
   });
 
   function detach(): void {
@@ -332,9 +332,19 @@ export function createDesktopPanel(
       if (inventory && inventoryRequest.isCurrent()) {
         requestedSource = inventory.selectedSource;
         hostSetup.set(usesAutomaticSource() ? (inventory.hostSetup ?? null) : null);
-        environments = inventory.environments;
+        const listed = inventory.environments;
+        environments = listed;
         notify();
         refreshed = true;
+        void inventory.findOtherSource?.().then(
+          (other) => {
+            if (other && environments === listed) {
+              environments = [...listed, other];
+              notify();
+            }
+          },
+          () => undefined,
+        );
       }
     } catch (error) {
       if (inventoryRequest.isCurrent()) {
@@ -393,6 +403,11 @@ export function createDesktopPanel(
       return;
     }
     void connectEnvironment(environmentId, false);
+  }
+
+  function reconnect(): void {
+    // The sandbox viewer can belong to a new browser, so control is asked for again.
+    void connectEnvironment(currentId, controlling && currentSource?.kind !== "sandbox");
   }
 
   async function connectEnvironment(
@@ -618,6 +633,11 @@ export function createDesktopPanel(
     }
     connectionFailure = clean ? "closed" : "lost";
     phase = "disconnected";
+    if (code === 4006 && currentSource?.kind === "sandbox") {
+      disconnectedReason = t("desktop.sandboxViewEnded");
+      notify();
+      return;
+    }
     disconnectedReason =
       formatUiExternalText(reason, code ? t("desktop.closeCode", { code: String(code) }) : "") ||
       (!clean ? t("desktop.errors.connectionFailed") : null);
@@ -676,6 +696,12 @@ export function createDesktopPanel(
             notify();
             void connectEnvironment(environmentId, false);
           },
+          onSandboxToggle: (environmentId) => {
+            // The other source is the chat's own default, so the view follows the chat again.
+            selection = sandboxDesktopSource(environmentId) ? "explicit" : "resolved";
+            notify();
+            void connectEnvironment(environmentId, false);
+          },
           onCredentialsSubmit: handleCredentialsSubmit,
           onBack: selection === "explicit" ? () => returnToPicker() : undefined,
           onRetry: () => {
@@ -690,7 +716,7 @@ export function createDesktopPanel(
               void connectRequestedEnvironment(currentId);
               return;
             }
-            void connectEnvironment(currentId, controlling);
+            reconnect();
           },
           onSizingChange: (mode) => {
             sizingMode = mode;

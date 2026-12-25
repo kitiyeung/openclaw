@@ -57,6 +57,7 @@ import {
   canObserveSandboxBrowser,
   environmentsSessionHandlers,
   resolveSessionEnvironmentCaller,
+  warnSandboxBrowserLookupFailed,
 } from "./environments.session.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
@@ -696,10 +697,10 @@ export const environmentsHandlers: GatewayRequestHandlers = {
         return;
       }
       await respondUnavailableOnThrow(respond, async () => {
+        const { SandboxBrowserLookupError, resolveSandboxDesktopTarget, observeSandboxDesktop } =
+          await import("../desktop/sandbox-source.js");
         const caller = await resolveSessionEnvironmentCaller(options, params.source);
         try {
-          const { resolveSandboxDesktopTarget, observeSandboxDesktop } =
-            await import("../desktop/sandbox-source.js");
           const entry = await caller.loadEntry();
           const target = await resolveSandboxDesktopTarget({
             config: context.getRuntimeConfig(),
@@ -711,7 +712,7 @@ export const environmentsHandlers: GatewayRequestHandlers = {
           caller.assertCurrent();
           if (!target || !context.desktopSessionRegistry) {
             throw new Error(
-              "No running headed sandbox browser is available for this session. Start it with the browser tool, then reopen Desktop.",
+              "No running headed sandbox browser is available for this session. It needs `headless: false` and `noVncEnabled: true`. Let the agent open a page with the browser tool, then reopen Desktop.",
             );
           }
           const observed = await observeSandboxDesktop({
@@ -724,6 +725,12 @@ export const environmentsHandlers: GatewayRequestHandlers = {
           });
           caller.assertCurrent();
           respond(true, observed);
+        } catch (error) {
+          if (!(error instanceof SandboxBrowserLookupError)) {
+            throw error;
+          }
+          warnSandboxBrowserLookupFailed(context, error);
+          respondError(respond, ErrorCodes.UNAVAILABLE, error.message);
         } finally {
           caller.release();
         }
