@@ -1,22 +1,24 @@
-A running sandbox browser with old settings, on a throwaway Gateway built from the tree of 24d259263f319c11ed3e7616a6e9d6005b08fd5a.
-The build ran before the commit was made, so the version line names its parent; the source files are the same.
+A running sandbox browser with old settings, on a throwaway Gateway built from commit bf2a7148b49bd692eeccc25d7d29dab71ecb321e.
 Linux x86_64 Docker host, sandbox mode all, scope agent, a stub model that calls the real browser tool. Script: desktop-old-settings.sh
 
 == 1. A setting changes while the browser is in use
-08:29:52 Gateway is up: OpenClaw 2026.12.18 (9343e19)
-08:30:18 agent turn opened a page (exit 0); browser container: 3edceeb83039 Up 6 seconds
-08:30:18 open Desktop on the sandbox browser
+09:57:00 Gateway is up: OpenClaw 2026.12.18 (bf2a714)
+09:57:24 agent turn opened a page (exit 0); browser container: d6692c8c904c Up 5 seconds
+09:57:24 open Desktop on the sandbox browser
   Desktop window: the sandbox browser is shown
-08:30:31 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 15000 (exit 0)
-08:30:40 agent turn opened a page (exit 0); browser container: 3edceeb83039 Up 28 seconds
-08:30:40 open Desktop on the sandbox browser
-  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Let the agent rest for more than five minutes, then have it open a page and reopen Desktop. To replace the browser sooner, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again.
-08:30:45 log: 2026-12-25T08:30:38.766+00:00 Sandbox config changed for openclaw-sbx-browser-workspace-2581786fd2a4e92b49461f79b6935777 (recently used). Recreate to apply: openclaw sandbox recreate --browser --agent proof
-2026-12-25T08:30:41.705+00:00 [gateway] sandbox browser lookup failed: Error: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Let the agent rest for more than five minutes, then have it open a page and reopen Desktop. To replace the browser sooner, stop the G...
+09:57:36 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 15000 (exit 0)
+09:57:45 agent turn opened a page (exit 0); browser container: d6692c8c904c Up 26 seconds
+09:57:45 open Desktop on the sandbox browser
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again. Then let the agent open a page and reopen Desktop.
+09:57:50 open the Desktop pane in the chat
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again. Then let the agent open a page and reopen Desktop.
+09:57:59 Gateway log: 2026-12-25T09:57:43.825+00:00 Sandbox config changed for openclaw-sbx-browser-workspace-2581786fd2a4e92b49461f79b6935777 (recently used). Recreate to apply: openclaw sandbox recreate --browser --agent proof
+2026-12-25T09:57:46.787+00:00 [gateway] sandbox browser lookup failed: Error: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again. Then let the a...
+2026-12-25T09:57:56.274+00:00 [gateway] sandbox browser lookup failed: Error: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again. Then let the a...
 
 == 2. The recreate command
-08:30:53 the documented command with the Gateway still running: Cannot admit sandbox.recreate for proof in state root $STATE: This operation requires exclusive offline state ownership. No local mutation was attempted. Inspect openclaw gateway status. This command is offline-only. To run 
-08:30:57 Gateway stopped
+09:58:03 the documented command with the Gateway still running: Cannot admit sandbox.recreate for proof in state root $STATE: This operation requires exclusive offline state ownership. No local mutation was attempted. Inspect openclaw gateway status. This command is offline-only. To run 
+09:58:07 Gateway stopped
   Sandbox runtimes to be recreated:
   🌐 Browser Containers:
     - openclaw-sbx-browser-workspace-2581786fd2a4e92b49461f79b6935777 (running)
@@ -25,22 +27,22 @@ Linux x86_64 Docker host, sandbox mode all, scope agent, a stub model that calls
   ✓ Removed openclaw-sbx-browser-workspace-2581786fd2a4e92b49461f79b6935777
   Done: 1 removed, 0 failed
   Runtimes will be automatically recreated when the agent is next used.
-08:31:19 Gateway is up: OpenClaw 2026.12.18 (9343e19)
-08:31:19 open Desktop on the sandbox browser
+09:58:29 Gateway is up: OpenClaw 2026.12.18 (bf2a714)
+09:58:29 open Desktop on the sandbox browser
   Desktop window: No running headed sandbox browser is available for this session. It needs `headless: false` and `noVncEnabled: true`. Let the agent open a page with the browser tool, then reopen Desktop.
-08:31:44 agent turn opened a page (exit 0); browser container: bf6396088e7b Up 6 seconds
-08:31:44 open Desktop on the sandbox browser
+09:58:56 agent turn opened a page (exit 0); browser container: d9024e62d4e6 Up 6 seconds
+09:58:56 open Desktop on the sandbox browser
   Desktop window: the sandbox browser is shown
 
 == 3. The viewer is turned on after the browser started, and the idle route
-08:31:54 config set agents.defaults.sandbox.browser.noVncEnabled false (exit 0)
-08:31:58 agent idle for 5 min 20 s
-08:37:28 agent turn opened a page (exit 0); browser container: 90c4cde4e394 Up 4 seconds
-08:37:34 config set agents.defaults.sandbox.browser.noVncEnabled true (exit 0)
-08:37:47 agent turn opened a page (exit 0); browser container: 90c4cde4e394 Up 22 seconds
-08:37:47 open Desktop on the sandbox browser
-  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Let the agent rest for more than five minutes, then have it open a page and reopen Desktop. To replace the browser sooner, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again.
-08:37:51 agent idle for 5 min 20 s
-08:43:20 agent turn opened a page (exit 0); browser container: de54f5886a58 Up 3 seconds
-08:43:20 open Desktop on the sandbox browser
+09:59:07 config set agents.defaults.sandbox.browser.noVncEnabled false (exit 0)
+09:59:11 agent idle for 5 min 20 s
+10:04:39 agent turn opened a page (exit 0); browser container: 076bd6f3dbe1 Up 3 seconds
+10:04:43 config set agents.defaults.sandbox.browser.noVncEnabled true (exit 0)
+10:04:52 agent turn opened a page (exit 0); browser container: 076bd6f3dbe1 Up 16 seconds
+10:04:52 open Desktop on the sandbox browser
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run `openclaw sandbox recreate --browser --agent proof`, and start the Gateway again. Then let the agent open a page and reopen Desktop.
+10:04:56 agent idle for 5 min 20 s
+10:10:24 agent turn opened a page (exit 0); browser container: 260592e59854 Up 2 seconds
+10:10:24 open Desktop on the sandbox browser
   Desktop window: the sandbox browser is shown
