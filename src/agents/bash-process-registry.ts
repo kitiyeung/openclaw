@@ -102,6 +102,7 @@ export interface ProcessSession {
   operatorSource?: QueuedOperatorRecoverySource;
   exitWakeAfterYield?: true;
   parentAwaitsReply?: () => boolean;
+  requestAwaitsReply?: true;
   resumesYieldedRun?: boolean;
   yieldWaiterRunId?: string;
   yieldWakeListeners?: Set<(adopted: boolean) => void>;
@@ -354,6 +355,18 @@ function queueProcessChange(session: ProcessSession) {
       }
     }, 5_000).unref(),
   );
+}
+
+// Runs whose turn reply is the final answer of a request that stays open only while they yield.
+const runsAnsweringRequest = new Set<string>();
+
+export function markRunAnswersRequest(runId: string): () => void {
+  runsAnsweringRequest.add(runId);
+  return () => void runsAnsweringRequest.delete(runId);
+}
+
+export function runAnswersRequest(runId: string | undefined): boolean {
+  return runId !== undefined && runsAnsweringRequest.has(runId);
 }
 
 export function waitForExecYieldWake(
