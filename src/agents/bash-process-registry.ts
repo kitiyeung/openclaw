@@ -103,6 +103,7 @@ export interface ProcessSession {
   operatorSource?: QueuedOperatorRecoverySource;
   exitWakeAfterYield?: true;
   parentAwaitsReply?: () => boolean;
+  requesterAwaitsReply?: () => boolean;
   resumesYieldedRun?: boolean;
   yieldWaiterRunId?: string;
   yieldWakeListeners?: Set<(adopted: boolean) => void>;
