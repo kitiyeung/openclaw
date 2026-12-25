@@ -138,3 +138,74 @@ Real Gateway at 8ad53b7d96, Linux x86_64 Docker host, sandbox mode all, Host Des
   14.2s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
   14.3s window << desktop.observe {"ticket":"issued","control":false}
   17.6s window, sandbox again | choice: offered, sandbox shown=true
+
+== Repeated at 2e6a670cf3 (openclaw --version: 2026.12.18 (2e6a670)): the window case, then Docker access refused
+   4.8s pane on Host Desktop, new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+   7.7s pane, sandbox chosen | choice: offered, sandbox shown=true
+   7.9s new-window link: /focus/desktop/source/sandbox%3Aagent%3Aproof%3Amain
+   8.3s window 1280 >> environments.session.status {"sessionKey":"agent:proof:main"}
+   8.3s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   8.4s window 1280 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   8.4s window 1280 >> environments.status {"environmentId":"gateway"}
+   8.4s window 1280 << environments.status {"id":"gateway","desktop":true}
+   8.4s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  11.4s window 1280 opened | choice: offered, sandbox shown=true
+  11.6s window 1280 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  11.6s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  14.1s window 1280 after the choice | choice: offered, sandbox shown=false
+  14.2s window 1280 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  14.3s window 1280 << desktop.observe {"ticket":"issued","control":false}
+  16.9s window 1280 after the choice again | choice: offered, sandbox shown=true
+  17.3s window 400 >> environments.session.status {"sessionKey":"agent:proof:main"}
+  17.3s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  17.3s window 400 << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  17.3s window 400 >> environments.status {"environmentId":"gateway"}
+  17.3s window 400 << environments.status {"id":"gateway","desktop":true}
+  17.3s window 400 << desktop.observe {"ticket":"issued","control":false}
+  20.5s window 400 opened | choice: offered, sandbox shown=true
+  20.6s window 400 >> desktop.observe {"source":{"kind":"host"},"control":false}
+  20.6s window 400 << desktop.observe {"ticket":"issued","control":false}
+  23.1s window 400 after the choice | choice: offered, sandbox shown=false
+  23.2s window 400 >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  23.3s window 400 << desktop.observe {"ticket":"issued","control":false}
+  26.0s window 400 after the choice again | choice: offered, sandbox shown=true
+  28.6s pane, back on Host Desktop | choice: offered, sandbox shown=false
+  28.8s new-window link: /focus/desktop/session/agent%3Aproof%3Amain
+  29.1s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  29.1s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  29.1s window from host >> environments.status {"environmentId":"gateway"}
+  29.1s window from host << environments.status {"id":"gateway","desktop":true}
+  29.1s window from host >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  29.1s window from host >> desktop.observe {"source":{"kind":"host"},"control":false}
+  29.1s window from host << desktop.observe {"ticket":"issued","control":false}
+  29.2s window from host << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+  31.7s window from host opened | choice: offered, sandbox shown=false
+  31.8s window from host >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  31.9s window from host << desktop.observe {"ticket":"issued","control":false}
+  34.6s window from host after the choice | choice: offered, sandbox shown=true
+
+   0.1s Gateway's access to the Docker socket removed; browser container: Up 54 seconds
+   0.5s window >> environments.session.status {"sessionKey":"agent:proof:main"}
+   0.5s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   0.6s window << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   0.6s window >> environments.status {"environmentId":"gateway"}
+   0.6s window << environments.status {"id":"gateway","desktop":true}
+   0.7s window << desktop.observe ERROR Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop.
+   4.2s window text: Back Sandbox browser Desktop disconnected: Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop. Reconnect
+  18.7s window, access refused | choice: offered, sandbox shown=true
+  18.8s window >> desktop.observe {"source":{"kind":"host"},"control":false}
+  18.8s window << desktop.observe {"ticket":"issued","control":false}
+  21.4s window after the choice | choice: offered, sandbox shown=false
+  25.5s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  25.5s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  25.5s pane >> environments.status {"environmentId":"gateway"}
+  25.6s pane << environments.status {"id":"gateway","desktop":true}
+  25.6s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  25.6s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  25.6s pane << desktop.observe {"ticket":"issued","control":false}
+  25.6s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  28.2s pane, access refused | choice: none
+  28.3s access restored
+  28.4s window >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  28.4s window << desktop.observe {"ticket":"issued","control":false}
+  31.7s window, sandbox again | choice: offered, sandbox shown=true
