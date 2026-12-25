@@ -1,110 +1,146 @@
-Gateway build: 2026.12.18 (b3cb3f0). Tickets are left out. Times are seconds from the start of each case.
+Gateway build: 2026.12.18 (5f5f492). Tickets are left out. Times are seconds from the start of each case. "sandboxBrowser":"none" means that the answer has no such field.
 
 == Pane, Host Desktop on, sandbox browser running: host first, choose the browser, take control and type, back to the host
-   7.1s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   8.2s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-   8.2s pane >> environments.status {"environmentId":"gateway"}
-   8.3s pane << environments.status {"id":"gateway","desktop":true}
-   8.3s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   5.2s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   5.3s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   5.3s pane >> environments.status {"environmentId":"gateway"}
+   5.3s pane << environments.status {"id":"gateway","desktop":true}
+   5.3s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   5.3s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   5.4s pane << desktop.observe {"ticket":"issued","control":false}
+   5.4s pane observer open
+   5.5s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+   8.7s shot host-first
+   8.8s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   8.8s pane observer closed
    8.8s pane << desktop.observe {"ticket":"issued","control":false}
-   9.8s pane observer open
-  12.9s shot host-first
-  13.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
-  13.0s pane observer closed
-  15.6s pane << desktop.observe {"ticket":"issued","control":false}
-  15.6s pane observer open
-  18.6s shot sandbox-chosen
-  18.7s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":true}
-  19.6s pane << desktop.observe {"ticket":"issued","control":true}
-  19.6s pane observer open
-  21.7s pane observer closed
-  26.5s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-  26.5s pane observer closed
-  26.5s pane << desktop.observe {"ticket":"issued","control":false}
-  26.5s pane observer open
-  29.4s shot back-to-host
+   8.8s pane observer open
+  12.2s shot sandbox-chosen
+  12.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":true}
+  12.4s pane << desktop.observe {"ticket":"issued","control":true}
+  12.4s pane observer open
+  12.6s pane observer closed
+  19.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  19.7s pane observer closed
+  19.7s pane << desktop.observe {"ticket":"issued","control":false}
+  19.7s pane observer open
+  22.4s shot back-to-host
 
 == Pop-out, Host Desktop on, sandbox browser running
+   0.6s pop-out >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   0.6s pop-out << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   0.6s pop-out >> environments.status {"environmentId":"gateway"}
+   0.6s pop-out << environments.status {"id":"gateway","desktop":true}
    0.6s pop-out >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   0.8s pop-out >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   0.8s pop-out << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-   0.8s pop-out >> environments.status {"environmentId":"gateway"}
-   0.8s pop-out << environments.status {"id":"gateway","desktop":true}
-   0.9s pop-out << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-   0.9s pop-out >> environments.status {"environmentId":"gateway"}
-   0.9s pop-out << environments.status {"id":"gateway","desktop":true}
-   0.9s pop-out >> desktop.observe {"source":{"kind":"host"},"control":false}
-   0.9s pop-out << desktop.observe {"ticket":"issued","control":false}
-   0.9s pop-out observer open
+   0.6s pop-out >> desktop.observe {"source":{"kind":"host"},"control":false}
+   0.6s pop-out << desktop.observe {"ticket":"issued","control":false}
+   0.7s pop-out observer open
+   0.7s pop-out << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
    3.8s shot popout
-   3.9s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
-   3.9s pop-out observer closed
-   4.0s pop-out << desktop.observe {"ticket":"issued","control":false}
-   4.0s pop-out observer open
+   3.8s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   3.8s pop-out observer closed
+   3.9s pop-out << desktop.observe {"ticket":"issued","control":false}
+   3.9s pop-out observer open
    6.8s shot popout-sandbox
 
 == Pane, Host Desktop on, Docker daemon paused (SIGSTOP)
    0.1s Docker daemon paused
-   4.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   9.7s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
-   9.7s pane >> environments.status {"environmentId":"gateway"}
-   9.8s pane << environments.status {"id":"gateway","desktop":true}
-   9.8s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-   9.8s pane << desktop.observe {"ticket":"issued","control":false}
-   9.8s pane observer open
-  13.2s shot pane
+   4.6s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   4.6s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   4.6s pane >> environments.status {"environmentId":"gateway"}
+   4.6s pane << environments.status {"id":"gateway","desktop":true}
+   4.6s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   4.6s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   4.6s pane << desktop.observe {"ticket":"issued","control":false}
+   4.7s pane observer open
+   9.6s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  13.1s shot pane
 gateway log: sandbox browser lookup failed: AbortError: Aborted
 
 == Pane, Host Desktop on, browser container stopped, then started; Desktop closed and opened again
-   1.2s browser container stopped
-   6.4s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   6.6s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
-   6.6s pane >> environments.status {"environmentId":"gateway"}
-   6.6s pane << environments.status {"id":"gateway","desktop":true}
-   6.6s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-   6.7s pane << desktop.observe {"ticket":"issued","control":false}
-   6.7s pane observer open
-  10.9s shot stopped
-  10.9s sources: 0
-  11.0s browser container started
-  15.3s pane observer closed
-  16.2s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-  17.4s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-  17.4s pane >> environments.status {"environmentId":"gateway"}
-  17.4s pane << environments.status {"id":"gateway","desktop":true}
-  17.4s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-  17.4s pane << desktop.observe {"ticket":"issued","control":false}
-  17.4s pane observer open
-  20.4s shot reopened
-  20.4s sources: 1
-
-== Pane, Host Desktop off, then sessions.reset
-   4.8s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   5.0s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-   5.0s pane >> environments.status {"environmentId":"gateway"}
-   5.1s pane << environments.status {"id":"gateway","desktop":false}
-   5.1s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   0.6s browser container stopped
+   5.1s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   5.1s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   5.1s pane >> environments.status {"environmentId":"gateway"}
+   5.1s pane << environments.status {"id":"gateway","desktop":true}
+   5.1s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   5.1s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
    5.1s pane << desktop.observe {"ticket":"issued","control":false}
+   5.2s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
    5.2s pane observer open
-   8.4s shot pane
-   8.4s sessions.reset
-  10.1s pane observer closed
-  13.2s pane: ser SESSION RESET The earlier conversation was cleared. Chat composer Message Assistant Default stub Off Desktop Sandbox browser Reconnect Desktop disconnected The conversation was reset, or your access changed. Reconnect to open its current browser. Connected
+   8.0s shot stopped
+   8.0s sources: 0
+   8.2s browser container started
+  12.3s pane observer closed
+  13.2s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+  13.2s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+  13.2s pane >> environments.status {"environmentId":"gateway"}
+  13.3s pane << environments.status {"id":"gateway","desktop":true}
+  13.3s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+  13.3s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  13.3s pane << desktop.observe {"ticket":"issued","control":false}
+  13.3s pane observer open
+  13.4s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+  16.1s shot reopened
+  16.1s sources: 1
 
 == Pane, Host Desktop on, published noVNC port closed on the Docker host (Gateway not in a container)
-   0.3s published noVNC port closed on the Docker host; browser container: running
-   5.5s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
-   5.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
-   5.8s pane >> environments.status {"environmentId":"gateway"}
-   5.9s pane << environments.status {"id":"gateway","desktop":true}
-   5.9s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-   5.9s pane << desktop.observe {"ticket":"issued","control":false}
-   6.2s pane observer open
-   8.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
-   8.3s pane observer closed
-   8.7s pane << desktop.observe ERROR Error: The sandbox browser's viewer did not answer. Reopen Desktop to retry. If the Gateway itself runs in a bridge-networked container, it cannot reach the viewer: give that container host networking, or run the Gateway on the Docker host.
-  11.3s pane: e desktop Error: The sandbox browser's viewer did not answer. Reopen Desktop to retry. If the Gateway itself runs in a bridge-networked container, it cannot reach the viewer: give that container host networking, or run the Gateway on the Docker host. Connected
-  11.5s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
-  11.5s pane << desktop.observe {"ticket":"issued","control":false}
-  11.5s pane observer open
-  14.3s shot host
+   0.2s published noVNC port closed on the Docker host; browser container: running
+   4.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   4.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   4.8s pane >> environments.status {"environmentId":"gateway"}
+   4.8s pane << environments.status {"id":"gateway","desktop":true}
+   4.8s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   4.8s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   4.8s pane << desktop.observe {"ticket":"issued","control":false}
+   4.9s pane observer open
+   4.9s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+   7.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   7.0s pane observer closed
+   7.0s pane << desktop.observe ERROR Error: The sandbox browser's viewer did not answer. Reopen Desktop to retry. If the Gateway itself runs in a bridge-networked container, it cannot reach the viewer: give that container host networking, or run the Gateway on the Docker host.
+  10.0s pane: e desktop Error: The sandbox browser's viewer did not answer. Reopen Desktop to retry. If the Gateway itself runs in a bridge-networked container, it cannot reach the viewer: give that container host networking, or run the Gateway on the Docker host. Connected
+  10.2s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  10.2s pane << desktop.observe {"ticket":"issued","control":false}
+  10.2s pane observer open
+  12.9s shot host
+
+== Pane, operator has control of the sandbox browser, its container restarts, then Reconnect
+   4.6s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   4.7s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   4.7s pane >> environments.status {"environmentId":"gateway"}
+   4.7s pane << environments.status {"id":"gateway","desktop":true}
+   4.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   4.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   4.7s pane << desktop.observe {"ticket":"issued","control":false}
+   4.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+   4.8s pane observer open
+   5.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   5.0s pane observer closed
+   5.0s pane << desktop.observe {"ticket":"issued","control":false}
+   5.1s pane observer open
+   7.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":true}
+   7.6s pane << desktop.observe {"ticket":"issued","control":true}
+   7.6s pane observer open
+   7.8s pane observer closed
+  10.7s pane observer closed
+  11.5s browser container restarted while the operator had control
+  14.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+  14.6s pane << desktop.observe {"ticket":"issued","control":false}
+  14.6s pane observer open
+  17.5s shot reconnected
+  17.5s Take control offered: 2
+
+== Pane, Host Desktop off, then sessions.reset
+   4.6s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof"}
+   4.6s pane << environments.session.status {"attachment":null,"sandboxBrowser":"none"}
+   4.6s pane >> environments.status {"environmentId":"gateway"}
+   4.7s pane << environments.status {"id":"gateway","desktop":false}
+   4.7s pane >> environments.session.status {"sessionKey":"agent:proof:main","agentId":"proof","includeSandboxBrowser":true}
+   4.8s pane << environments.session.status {"attachment":null,"sandboxBrowser":"sandbox:agent:proof:main"}
+   4.8s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:proof:main"},"control":false}
+   4.9s pane << desktop.observe {"ticket":"issued","control":false}
+   4.9s pane observer open
+   8.0s shot pane
+   8.0s sessions.reset
+   9.6s pane observer closed
+  12.6s pane: ser SESSION RESET The earlier conversation was cleared. Chat composer Message Assistant Default stub Off Desktop Sandbox browser Reconnect Desktop disconnected The conversation was reset, or your access changed. Reconnect to open its current browser. Connected
