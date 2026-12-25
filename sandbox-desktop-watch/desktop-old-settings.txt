@@ -74,3 +74,15 @@ openclaw-sbx-browser-workspace-953a285e0e9c243566b4d111d8a3796a  Up About a minu
 f19eb69daadc Up 2 minutes
 11:34:41 open Desktop on the sandbox browser
   Desktop window: the sandbox browser is shown
+
+== 5. Host Desktop off and Docker silent; Gateway built from commit 80f69f5d87da6f9ffa9e319f3043a41afccf970d
+13:04:29 Gateway is up: OpenClaw 2026.12.18 (80f69f5)
+13:04:50 agent turn opened a page (exit 0); browser container: 9d2aec5244cf Up 6 seconds
+13:04:50 the Docker daemon stops answering; Host Desktop is off
+13:04:50 open the Desktop pane in the chat
+  Desktop window: Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+13:05:13 the Docker daemon answers again
+13:05:13 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+13:05:23 Gateway log: 2026-12-25T13:05:10.503+00:00 [gateway] sandbox browser lookup failed: AbortError: Aborted
+13:05:27 Gateway stopped

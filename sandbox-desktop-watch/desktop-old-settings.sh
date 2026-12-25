@@ -33,3 +33,11 @@ cmd=$(grep -o '`openclaw sandbox recreate[^`]*`' $R/look.out | tr -d '`')
 down; say "run the command from the message: $cmd"; node openclaw.mjs ${cmd#openclaw } --force 2>&1 | grep -v '^$' | sed 's/^/  /'
 say "browsers that still run:"; boxes
 up; turn; look 8-shared-new-browser
+
+# part 5
+D=$(pgrep -x dockerd)
+up; turn
+kill -STOP $D; say "the Docker daemon stops answering; Host Desktop is off"; pane 9-docker-silent
+kill -CONT $D; say "the Docker daemon answers again"; pane 10-docker-back
+say "Gateway log: $(grep -h 'sandbox browser lookup failed' $R/gw.log | tail -1)"
+down
