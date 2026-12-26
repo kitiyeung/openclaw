@@ -267,7 +267,9 @@ Forwarded notifications require a [harness](/concepts/agent-runtimes) that can e
 | Max Events / Minute         | Per-device rate limit on forwarded notifications. Default 20.                                                                                                                                          |
 | Send Alerts To              | Optional. Choose the thread that receives forwarded notifications. **Use Main Thread** sends them to the system agent's main thread again. Saved per Gateway.                                          |
 
-An ongoing notification, such as navigation or a download, starts a turn on its first post only. Its later updates and its removal wait for the next turn, until ten minutes pass without one.
+An ongoing notification, such as navigation or a download, starts a turn on its first post only. Its later updates and its removal wait for the next turn, until ten minutes pass without one. A later post under the same key that is no longer ongoing, such as a finished download, starts a turn.
+
+WhatsApp, WhatsApp Business, Telegram, Telegram X, Discord, and Signal notifications are always excluded, because native OpenClaw channels handle them.
 
 WhatsApp, WhatsApp Business, Telegram, Telegram X, Discord, and Signal notifications are always excluded, because native OpenClaw channels handle them.
 
