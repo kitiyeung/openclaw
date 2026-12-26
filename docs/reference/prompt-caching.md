@@ -26,7 +26,7 @@ OpenClaw fixes the tool list and definitions at the first request of a session, 
 - An invited participant sees the owner's tool list. Calls outside the participant's limits are refused. Code Mode is the exception: under its default `node` executor, participants see a different list, so switching between people loses the cache.
 - An isolated cron run, and a [phone notification](/platforms/android#notification-forwarding) under Tool Search or Code Mode, starts its own list with only the allowed tools. `/btw` and Side chat reuse the session's list.
 
-Changed tool definitions apply after compaction, `/new`, `/reset`, a model change, or a tool policy change.
+Changed tool definitions apply after compaction, `/new`, `/reset`, a model change, or a tool policy change. A [phone notification](/platforms/android#notification-forwarding) under Tool Search or Code Mode starts its own series with only the allowed tools, and after it the chat continues with its own prompt and tools.
 
 <a id="keep-replayed-tool-results-stable" /><a id="session-prefix-stability" />
 
