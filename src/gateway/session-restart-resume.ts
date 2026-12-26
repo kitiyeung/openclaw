@@ -321,7 +321,6 @@ function getRestartRecovery(context: GatewayRequestContext) {
 
 class DeferredRestartInputs extends Map<string, () => Promise<void>> {
   readonly pending = new Set<Promise<void>>();
-  readonly waiting = new Map<string, Promise<void | { error: unknown }>>();
   incomplete = false;
   checkpoint?: () => Promise<void>;
 
@@ -822,11 +821,17 @@ async function resumeRestartStore(
           );
         } else {
           let failed = false;
+          let hasUnresolvedShellCalls = false;
           let replacement: Promise<unknown> | undefined;
+          let browser = false;
           try {
+            const operatorSource = selectRestartResumeOperatorSource(entry, marker);
+            browser =
+              !childResume &&
+              operatorSource.kind === "gateway" &&
+              operatorSource.snapshot?.sourceIngress === "control-ui";
             const memoryImport = marker.memoryImport;
             const requiredQueuedStartScope = memoryImport ? "operator.write" : undefined;
-            const operatorSource = selectRestartResumeOperatorSource(entry, marker);
             authority = await prepareSessionSystemTurnAuthority({
               context,
               ...target,
@@ -894,6 +899,7 @@ async function resumeRestartStore(
                 },
               }));
             const unresolved = checked?.pendingShellCalls;
+            hasUnresolvedShellCalls = Boolean(unresolved);
             const originalRoute =
               unresolved && resolveInterruptedShellNoticeRoute(unresolved, marker);
             const showProgress =
@@ -925,6 +931,7 @@ async function resumeRestartStore(
                     expectedTarget: captured,
                     abortSignal: signal,
                     ...(unresolved &&
+                      !browser &&
                       !memoryImport &&
                       (originalRoute
                         ? {
@@ -937,7 +944,7 @@ async function resumeRestartStore(
                             },
                           }
                         : { deliver: false })),
-                    ...(memoryImport && {
+                    ...((memoryImport || browser) && {
                       deliver: false as const,
                       deliveryContext: { channel: INTERNAL_MESSAGE_CHANNEL, to: sessionKey },
                     }),
@@ -963,10 +970,15 @@ async function resumeRestartStore(
                   assertRecoveryCurrent();
                   requesterSignal?.throwIfAborted();
                 },
-                transcriptOnly: admissionStage !== "session-event",
+                transcriptOnly: browser || admissionStage !== "session-event",
               });
             }
             failed = true;
+            const shellNoticeSent =
+              pendingShell &&
+              hasUnresolvedShellCalls &&
+              admissionStage === "session-event" &&
+              resolveInterruptedShellNoticeRoute(pendingShell, marker);
             await recordRestartResumeFailure({
               target: { ...target, agentId, sessionKey },
               entry,
@@ -978,6 +990,8 @@ async function resumeRestartStore(
               error,
               signal,
               log,
+              noteContext:
+                childResume || marker.memoryImport || shellNoticeSent ? undefined : context,
             });
             summary.record(agentId, sessionKey, "admission-failed");
           }
@@ -1077,18 +1091,7 @@ async function resumeRestartStore(
               ownsInput: (row) => ownsInput(row, agentId),
               physicalAgentId: target.physicalAgentId,
               acquireAdmission: () => admissions.acquire(signal, isHuman),
-              onPending(pending, savedChat) {
-                deferred.track(pending.then(defer));
-                if (savedChat) {
-                  const ready = Promise.race([savedChat, pending]);
-                  deferred.waiting.set(session.sessionKey, ready);
-                  void ready.then(() => {
-                    if (deferred.waiting.get(session.sessionKey) === ready) {
-                      deferred.waiting.delete(session.sessionKey);
-                    }
-                  });
-                }
-              },
+              onPending: (pending) => deferred.track(pending.then(defer)),
             },
           ),
         );

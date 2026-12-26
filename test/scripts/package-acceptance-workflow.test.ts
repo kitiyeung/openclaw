@@ -8270,8 +8270,21 @@ NODE
       "uses: ./.release-harness/.github/actions/setup-pnpm-store-cache",
       "package-manager-file: .release-harness/package.json",
       "working-directory: .release-harness",
-      "pnpm install --frozen-lockfile --prefer-offline --ignore-scripts",
     ]);
+    const harness = parse(setupReleaseHarnessAction) as { runs: { steps: WorkflowStep[] } };
+    const install = workflowStep(harness.runs, "Install trusted release harness dependencies");
+    const script = `pnpm() { echo "$@"; }\n${install.run}`;
+    const firstHop = "update-first-hop-compat-2026.11.7";
+    for (const lanes of [firstHop, `${firstHop} release-update-survivor`, ""]) {
+      const args = execFileSync("bash", ["-eu", "-c", script], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, DOCKER_E2E_LANES: lanes },
+      });
+      expect(args.trim()).toBe(
+        "install --frozen-lockfile --prefer-offline --ignore-scripts" +
+          (lanes === firstHop ? " --filter openclaw..." : ""),
+      );
+    }
 
     const setupNodeAction = readFileSync(".github/actions/setup-node-env/action.yml", "utf8");
     expect(setupNodeAction).toContain("Normalize container toolcache");
@@ -9685,7 +9698,7 @@ test "$package_manager" = "pnpm@12.1.0"
       "release_execution_plan",
     ];
     expect(decision.uses).toBe(
-      "openclaw/openclaw/.github/workflows/full-release-state-watcher.yml@ec3f0296a7df35dd69c5dd544dcf1ef93a16fe0b",
+      "openclaw/openclaw/.github/workflows/full-release-state-watcher.yml@7c2b81b8648c4e02ec43948874c645330c112c9e",
     );
     expect(drain.uses).toBe(decision.uses);
     expect(decision.with?.mode).toBe("decision");
@@ -10554,7 +10567,6 @@ describe("package artifact reuse", () => {
       ref: "${{ github.sha }}",
       "persist-credentials": false,
     });
-    expect(stateVerifier.with?.["sparse-checkout"]).toBeUndefined();
     expect(discovery.outputs?.state).toBe("${{ steps.discover.outputs.state }}");
     expect(workflowStep(discovery, "Discover trusted release candidate").run).toContain(
       "full-release-candidate-reuse.mjs discover",
@@ -14230,6 +14242,12 @@ printf '%s\\n' "$DEEPSEEK_API_KEY" "$DEEPINFRA_API_KEY"`,
       "${{ steps.plugin_compatibility.outputs.required }}",
     );
     expect(pluginCompatibilityJob.needs).toEqual(["resolve_target"]);
+    expect(workflowStep(pluginCompatibilityJob, "Checkout target source").with).toEqual({
+      ref: "${{ needs.resolve_target.outputs.sha }}",
+      "fetch-depth": 1,
+      "persist-credentials": false,
+      submodules: false,
+    });
     expect(pluginCompatibilityJob.if).toBe("inputs.rerun_group != 'build-only'");
     expect(enforcePluginCompatibility.if).toBe(
       "needs.resolve_target.outputs.plugin_compatibility_required == 'true'",

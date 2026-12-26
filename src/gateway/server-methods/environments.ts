@@ -57,6 +57,7 @@ import {
   canObserveSandboxBrowser,
   environmentsSessionHandlers,
   resolveSessionEnvironmentCaller,
+  warnSandboxBrowserLookupFailed,
 } from "./environments.session.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
@@ -686,7 +687,8 @@ export const environmentsHandlers: GatewayRequestHandlers = {
       if (!isSandboxDesktopRequest(params)) {
         return respondDesktopObserve({ request: params, respond, context, requester });
       }
-      if (!requester || !canObserveSandboxBrowser(client)) {
+      const connection = resolveDesktopObserveRequester({ client });
+      if (!requester || !connection || !canObserveSandboxBrowser(client)) {
         respondError(
           respond,
           ErrorCodes.INVALID_REQUEST,
@@ -695,14 +697,10 @@ export const environmentsHandlers: GatewayRequestHandlers = {
         return;
       }
       await respondUnavailableOnThrow(respond, async () => {
+        const { SandboxBrowserLookupError, resolveSandboxDesktopTarget, observeSandboxDesktop } =
+          await import("../desktop/sandbox-source.js");
         const caller = await resolveSessionEnvironmentCaller(options, params.source);
-        let observing = false;
         try {
-          const {
-            resolveSandboxDesktopTarget,
-            observeSandboxDesktop,
-            SANDBOX_BROWSER_UNREACHABLE,
-          } = await import("../desktop/sandbox-source.js");
           const entry = await caller.loadEntry();
           const target = await resolveSandboxDesktopTarget({
             config: context.getRuntimeConfig(),
@@ -714,26 +712,27 @@ export const environmentsHandlers: GatewayRequestHandlers = {
           caller.assertCurrent();
           if (!target || !context.desktopSessionRegistry) {
             throw new Error(
-              "No running headed sandbox browser is available for this session. Start it with the browser tool, then reopen Desktop.",
+              "No running headed sandbox browser is available for this session. It needs `headless: false` and `noVncEnabled: true`. Let the agent open a page with the browser tool, then reopen Desktop.",
             );
-          }
-          if (!target.reachable) {
-            throw new Error(SANDBOX_BROWSER_UNREACHABLE);
           }
           const observed = await observeSandboxDesktop({
             target,
             registry: context.desktopSessionRegistry,
             control: params.control ?? false,
-            requester,
+            requester: connection,
+            isAdmitted: requester.isCurrent,
             session: caller,
           });
           caller.assertCurrent();
-          observing = true;
           respond(true, observed);
-        } finally {
-          if (!observing) {
-            caller.release();
+        } catch (error) {
+          if (!(error instanceof SandboxBrowserLookupError)) {
+            throw error;
           }
+          warnSandboxBrowserLookupFailed(context, error);
+          respondError(respond, ErrorCodes.UNAVAILABLE, error.message);
+        } finally {
+          caller.release();
         }
       });
     },

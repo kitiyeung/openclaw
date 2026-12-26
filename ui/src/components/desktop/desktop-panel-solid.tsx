@@ -174,6 +174,7 @@ function PictureInPictureButton(props: {
       aria-label={label()}
       aria-pressed={props.controller.feedback().active ? "true" : "false"}
       aria-busy={props.controller.feedback().pending ? "true" : "false"}
+      data-supported={props.controller.supported() ? "true" : "false"}
       disabled={
         !props.controller.supported() || !props.connected || props.controller.feedback().pending
       }
@@ -302,6 +303,7 @@ function DesktopPresentation(props: {
           {...props.view.content.credentials}
           presentation={platform()}
           machineName={props.view.machine?.name}
+          sandboxChoice={props.view.sandboxChoice}
         />
       );
     },
@@ -479,6 +481,7 @@ function DesktopPresentation(props: {
           surfaceRef={props.view.surfaceRef}
           controlling={props.view.controlling}
           sizing={props.view.sizing}
+          sandboxChoice={props.view.sandboxChoice}
           keyboard={props.view.mobileKeyboard}
           clipboardControl={clipboardControl()}
           pictureInPictureControl={pictureInPictureControl()}

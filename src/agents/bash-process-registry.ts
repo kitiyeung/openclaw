@@ -3,10 +3,17 @@ import { randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
 import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import { sliceUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
-import type { SessionEventTarget } from "../auto-reply/reply/session-event-contract.js";
+import type {
+  SessionEventTarget,
+  YieldedSourceReply,
+} from "../auto-reply/reply/session-event-contract.js";
 import type { QueuedOperatorRecoverySource } from "../gateway/operator-run-recovery-source.codec.js";
 import type { EventSessionRoutingPolicy } from "../infra/event-session-routing.js";
-import type { ExecRequestOwner } from "../infra/exec-request-context.js";
+import {
+  matchesExecRequestTurn,
+  readExecRequestOwners,
+  type ExecRequestOwner,
+} from "../infra/exec-request-context.js";
 import type {
   ManagedRunStdin,
   ProcessRunActivity,
@@ -92,6 +99,7 @@ export interface ProcessSession {
   resumesYieldedRun?: boolean;
   yieldWaiterRunId?: string;
   yieldWakeListeners?: Set<(adopted: boolean) => void>;
+  yieldedSourceReplies?: Set<YieldedSourceReply>;
   runWaitsForExit?: true;
   notifyOnExit?: boolean;
   notifyOnExitEmptySuccess?: boolean;
@@ -109,6 +117,7 @@ export interface ProcessSession {
   maxOutputChars: number;
   pendingMaxOutputChars?: number;
   totalOutputChars: number;
+  hasNonWhitespaceOutput?: boolean;
   pendingOutput: PendingStreams | string;
   pendingStdoutChars: number;
   pendingStderrChars: number;
@@ -294,7 +303,12 @@ function queueProcessChange(session: ProcessSession) {
   );
 }
 
-export function waitForExecYieldWake(runId: string, sessionKey: string, signal: AbortSignal) {
+export function waitForExecYieldWake(
+  runId: string,
+  sessionKey: string,
+  signal: AbortSignal,
+  sourceReply?: YieldedSourceReply,
+) {
   const sessions = yieldWaiters.get(runId);
   if (
     signal.aborted ||
@@ -305,11 +319,22 @@ export function waitForExecYieldWake(runId: string, sessionKey: string, signal: 
   }
   const listenerSets: Set<(adopted: boolean) => void>[] = [];
   const wake = createDeferredCore<boolean>();
-  let pending = sessions.size;
+  // A yield also arms commands that earlier turns left running. A waiting request takes
+  // only its own command's answer, unless its turn started none and joined another's.
+  const own = sourceReply
+    ? Array.from(sessions.keys()).filter((session) =>
+        matchesExecRequestTurn({ runId: session.startedByRunId }, { runId }),
+      )
+    : [];
+  const waiting = own.length ? own : Array.from(sessions.keys());
+  let pending = waiting.length;
   const finish = (adopted: boolean) => {
     abortListener[Symbol.dispose]();
     for (const listeners of listenerSets) {
       listeners.delete(settled);
+    }
+    for (const session of waiting) {
+      session.yieldedSourceReplies?.delete(sourceReply!);
     }
     wake.resolve(adopted);
   };
@@ -319,10 +344,13 @@ export function waitForExecYieldWake(runId: string, sessionKey: string, signal: 
     }
   };
   const abortListener = addAbortListener(signal, () => finish(false));
-  for (const session of sessions.keys()) {
+  for (const session of waiting) {
     const listeners = (session.yieldWakeListeners ??= new Set());
     listeners.add(settled);
     listenerSets.push(listeners);
+    if (sourceReply) {
+      (session.yieldedSourceReplies ??= new Set()).add(sourceReply);
+    }
   }
   return wake.promise;
 }
@@ -512,6 +540,7 @@ export function appendOutput(session: ProcessSession, stream: "stdout" | "stderr
     session.pendingStderrChars = pendingChars;
   }
   session.totalOutputChars += chunk.length;
+  session.hasNonWhitespaceOutput ||= chunk.trimStart().length > 0;
   session.outputFile?.write(chunk);
   session.output.append(ownedChunk, session.maxOutputChars, chunk.length);
   session.truncated ||= session.output.dropped;
@@ -836,6 +865,35 @@ function pruneFinishedSessions(): void {
     }
   }
   scheduleSweeper();
+}
+
+export function hasPendingOrdinaryExecResult(owner: ExecRequestOwner): boolean {
+  if (!owner.identity.runId || owner.signal.aborted) {
+    return false;
+  }
+  return [...runningSessions.values(), ...finishedSessions.values()].some((session) => {
+    const owners = readExecRequestOwners(session);
+    return (
+      owners?.length === 1 &&
+      owners[0] === owner &&
+      matchesExecRequestTurn({ runId: session.startedByRunId }, { runId: owner.identity.runId }) &&
+      session.backgrounded &&
+      !session.independentService &&
+      !session.durable &&
+      session.resumesYieldedRun === undefined &&
+      !session.requiredSubagentHandoff &&
+      !session.cancellationRequested &&
+      !session.requestCancelled &&
+      !session.terminalPollObserved &&
+      !session.cleanupUncertain &&
+      !session.finalizationFailed &&
+      !owner.signal.aborted &&
+      ((!session.exited && hasExitWake(session)) ||
+        (session.exited &&
+          (session.notifyOnExitRemoval !== undefined ||
+            (session.finalizing === true && hasExitWake(session)))))
+    );
+  });
 }
 
 export function listRunningSessions() {

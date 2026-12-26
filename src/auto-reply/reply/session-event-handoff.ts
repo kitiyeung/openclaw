@@ -10,6 +10,7 @@ import { resolveConfiguredAgentId } from "../../agents/agent-scope-config.js";
 import { findErrorProperty, isFailoverError } from "../../agents/failover/error.js";
 import { FAILOVER_REASONS } from "../../agents/failover/signal.js";
 import type { RequesterOrigin } from "../../agents/requester-origin.js";
+import { isAgentRunRestartAbortReason } from "../../agents/run-termination.js";
 import type { SessionEntryCreationOperation } from "../../config/sessions/session-accessor.sqlite-entry-cache.types.js";
 import {
   composeSessionSourceAssertion,
@@ -34,6 +35,10 @@ import {
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { stringifyRouteThreadId } from "../../plugin-sdk/channel-route.js";
 import { hasGlobalHooks } from "../../plugins/hook-runner-global.js";
+import {
+  getGatewayContextResolver,
+  withPluginRuntimeGatewayContextResolver,
+} from "../../plugins/runtime/gateway-request-scope.js";
 import { runWithGatewayDetachedWorkContinuation } from "../../process/gateway-work-admission.js";
 import { isCronSessionKey, normalizeAccountId } from "../../routing/session-key.js";
 import { chatRef } from "../../sessions/chat-ref.js";
@@ -48,6 +53,10 @@ import { projectToolGrant } from "../../shared/tool-grant.js";
 import { readAgentDeletionJournalStatusInWorker } from "../../state/agent-deletion-journal.read.js";
 import type { DeliveryContext } from "../../utils/delivery-context.types.js";
 import { normalizeMessageChannel } from "../../utils/message-channel.js";
+import type {
+  QueuedFollowupReplyBatch,
+  QueuedFollowupReplyDelivery,
+} from "../get-reply-options.types.js";
 import { normalizeEffectiveReplyTarget } from "./effective-reply-route.js";
 import type { NormalizeReplySkipReason } from "./normalize-reply-skip-reason.js";
 import {
@@ -207,6 +216,7 @@ export function enqueueSessionEventForHost(
   let readmittedReceipt: SessionEventReceipt | undefined;
   let operation: ReplyOperation | undefined;
   let inputRecorder: UserTurnTranscriptRecorder | undefined;
+  let queuedInputSignal: AbortSignal | undefined;
   let conversationResultCommitted: true | undefined;
   let previouslyCommitted: true | undefined;
   let deliverySuppressionReason: NormalizeReplySkipReason | undefined;
@@ -432,7 +442,11 @@ export function enqueueSessionEventForHost(
       try {
         await settleUserTurnPendingInput(
           inputRecorder,
-          operation?.abortSignal ?? signal,
+          // A restart cancels waiting input before it has a turn; its saved row must stay queued.
+          operation?.abortSignal ??
+            (queuedInputSignal && isAgentRunRestartAbortReason(queuedInputSignal.reason)
+              ? queuedInputSignal
+              : signal),
           failure,
           isDeletionBlocked?.(),
           "cancelled",
@@ -508,6 +522,9 @@ export function enqueueSessionEventForHost(
         return;
       }
       const { status } = terminal;
+      if (status === "completed") {
+        await delivery.confirmSources();
+      }
       if (
         options.scheduledAutomation &&
         status === "failed" &&
@@ -583,6 +600,25 @@ export function enqueueSessionEventForHost(
     onDelivered: () => setExecRequestOwnersUnansweredUserReply(input.execRequestOwners, false),
   });
   const deliver = delivery.deliver;
+  const sources = () => [...(options.readYieldedSourceReplies?.() ?? [])];
+  let handedOff = false;
+  const answerSourcesOr = (fallback: QueuedFollowupReplyDelivery): QueuedFollowupReplyDelivery =>
+    Object.assign(
+      async (batch: QueuedFollowupReplyBatch) => {
+        if (!handedOff || !sources().length) {
+          return fallback(batch);
+        }
+        await Promise.all(sources().map(async (reply) => reply.deliver(batch)));
+      },
+      {
+        ownsCompletion: (channel: string | undefined) =>
+          sources().some((reply) => reply.deliver.ownsCompletion?.(channel)),
+        onYielded: (runId: string) => {
+          handedOff = true;
+          sources().forEach((reply) => reply.deliver.onYielded?.(runId));
+        },
+      },
+    );
   signal.addEventListener("abort", onAbort, { once: true });
   const execute = async () => {
     await readAgentDeletionJournalStatusInWorker(agentId, { env }, signal);
@@ -732,7 +768,14 @@ export function enqueueSessionEventForHost(
       wakeRouteMatchesOrigin(delivery.channelRoute, wakeOrigin)
         ? wakeOrigin
         : undefined;
-    const result = await dispatchInboundMessageWithRoutedChannelDispatcher({
+    const requesterGateway = operatorAuthority && getGatewayContextResolver(target);
+    const dispatchTurn: typeof dispatchInboundMessageWithRoutedChannelDispatcher = (params) =>
+      requesterGateway
+        ? withPluginRuntimeGatewayContextResolver(requesterGateway, () =>
+            dispatchInboundMessageWithRoutedChannelDispatcher(params),
+          )
+        : dispatchInboundMessageWithRoutedChannelDispatcher(params);
+    const result = await dispatchTurn({
       cfg: { ...cfg, session: { ...cfg.session, store: storePath } },
       ctx,
       dispatcherOptions: {
@@ -776,6 +819,7 @@ export function enqueueSessionEventForHost(
         admittedSessionSettings: settings,
         senderPermissionMode: readSessionEventTargetPermissionCeiling(target),
         ...projectToolGrant(toolsAllow),
+        ...(sources().length > 0 && { disableBlockStreaming: true }),
         onDeliberateSilentTerminalReply: () => {
           deliverySuppressionReason = "silent";
         },
@@ -839,6 +883,7 @@ export function enqueueSessionEventForHost(
               );
               assertInputCurrent();
               inputRecorder = recorder;
+              queuedInputSignal = sourceSignal;
             } catch (error) {
               await settleUserTurnPendingInput(
                 recorder,
@@ -952,12 +997,18 @@ export function enqueueSessionEventForHost(
               });
             }
             delivery.delivered ||= sourceDeliveryOutcome?.satisfiesSourceDelivery === true;
-            if (delivery.delivered) {
+            if (
+              outcome === "completed" &&
+              deliveryEvidence?.meta?.terminalReply?.disposition === "visible" &&
+              !deliveryEvidence.meta.yielded &&
+              !deliveryEvidence.meta.continuationPending &&
+              sourceDeliveryOutcome?.satisfiesSourceDelivery === true
+            ) {
               setExecRequestOwnersUnansweredUserReply(input.execRequestOwners, false);
             }
           },
         },
-        onQueuedFollowupReplyBatch: async (batch) => {
+        onQueuedFollowupReplyBatch: answerSourcesOr(async (batch) => {
           if (batch.completion.kind === "failed") {
             failure ??= batch.completion.error;
           } else if (batch.completion.kind === "aborted") {
@@ -971,7 +1022,7 @@ export function enqueueSessionEventForHost(
             failure ??= error instanceof Error ? error : String(error);
             throw error;
           }
-        },
+        }),
         turnAdoptionLifecycle: {
           admission: "exclusive",
           abortSignal: signal,

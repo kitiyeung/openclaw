@@ -1,8 +1,15 @@
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
+import { formatErrorMessage } from "../../infra/errors.js";
 import type { ReplyPayload } from "../../shared/reply-payload.types.js";
 import type { DeliveryContext } from "../../utils/delivery-context.types.js";
 import { INTERNAL_MESSAGE_CHANNEL } from "../../utils/message-channel.js";
-import { copyReplyPayloadMetadata, setReplyPayloadMetadata } from "../reply-payload.js";
+import {
+  copyReplyPayloadMetadata,
+  getReplyPayloadMetadata,
+  isHostNoticePayload,
+  isReplyPayloadTerminalContent,
+  setReplyPayloadMetadata,
+} from "../reply-payload.js";
 import type { SessionEventOptions, SessionEventTarget } from "./session-event-contract.js";
 import { getSessionEventRuntimeConfig } from "./session-event-target.js";
 
@@ -65,6 +72,7 @@ export function createSessionEventReplyDelivery(params: {
   const job = params.options.scheduledAutomation?.job;
   const runStartedAt = job?.state.runningAtMs ?? Date.now();
   let labeled = false;
+  let sourceAnswered = false;
   const state: {
     delivered: boolean;
     deliveryAttempted: boolean;
@@ -73,6 +81,7 @@ export function createSessionEventReplyDelivery(params: {
     summary?: string;
     readonly channelRoute: DeliveryContext | undefined;
     deliver: (payload: ReplyPayload, kind: "tool" | "block" | "final") => Promise<void>;
+    confirmSources: () => Promise<void>;
   } = {
     delivered: false,
     deliveryAttempted: false,
@@ -87,14 +96,56 @@ export function createSessionEventReplyDelivery(params: {
         ? undefined
         : route;
     },
+    // A buffered answer counts only once the waiting task has stored it.
+    async confirmSources() {
+      const replies = [...(params.options.readYieldedSourceReplies?.() ?? [])];
+      const results = await Promise.allSettled(
+        replies.filter((reply) => reply.finals.length).map((reply) => reply.send()),
+      );
+      const failed = results.find((result) => result.status === "rejected");
+      state.delivered ||= results.some((result) => result.status === "fulfilled" && result.value);
+      if (failed) {
+        state.deliveryError = formatErrorMessage(failed.reason);
+      } else if (sourceAnswered && state.delivered) {
+        params.onDelivered?.();
+      }
+    },
     async deliver(payload, kind) {
       await params.prepareCurrent();
       if (kind === "final" && payload.text) {
         state.summary ??= truncateUtf16Safe(payload.text, 2000);
       }
       const route = state.channelRoute;
+      const metadata = getReplyPayloadMetadata(payload);
+      const terminalAnswer =
+        kind === "final" &&
+        isReplyPayloadTerminalContent(payload) &&
+        payload.isError !== true &&
+        (!isHostNoticePayload(payload) || metadata?.commandReply === true) &&
+        !metadata?.runFailureReply &&
+        !metadata?.terminalProviderError;
+      const sourceReplies = params.options.readYieldedSourceReplies?.();
+      if (sourceReplies?.size) {
+        if (kind === "final") {
+          sourceReplies.forEach((reply) => reply.finals.push(payload));
+          sourceAnswered ||= terminalAnswer;
+        }
+        return;
+      }
+      if (!route) {
+        if (
+          terminalAnswer &&
+          params.options.deliver !== false &&
+          params.target()?.deliver !== false &&
+          metadata?.localTranscriptDeliveryConfirmed === true &&
+          !metadata.pendingFinalDeliveryCompletion
+        ) {
+          params.assertEffectCurrent();
+          params.onDelivered?.();
+        }
+        return;
+      }
       if (
-        !route ||
         (params.options.source === "cron_failure_repair" && payload.isCompactionNotice === true) ||
         (params.options.suppressErrorDelivery && payload.isError === true) ||
         (kind === "final" && params.sourceReplyDelivered())
@@ -109,7 +160,6 @@ export function createSessionEventReplyDelivery(params: {
         const stale = resolveStaleCronDeliveryError({
           job,
           runStartedAt,
-          cfgWithAgentDefaults: getSessionEventRuntimeConfig(),
         });
         if (stale) {
           state.deliveryError = stale;
@@ -153,7 +203,7 @@ export function createSessionEventReplyDelivery(params: {
         assertCurrent: assertDeliveryCurrent,
       });
       state.delivered ||= result.delivered;
-      if (result.delivered) {
+      if (terminalAnswer && result.ok && result.delivered && !result.ambiguous) {
         params.onDelivered?.();
       }
       state.deliveryAmbiguous ||= result.ambiguous === true;

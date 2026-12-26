@@ -195,7 +195,9 @@ reload fails after draining managers, recovery restarts their previous services
 and schedules their index activation before reporting the previous runtime restored.
 When the service stops, it waits for pending activation, then starts closing
 all agents' managers together. A slow embedding provider can delay shutdown,
-but other agents stop accepting new index work while it drains.
+but other agents stop accepting new index work while it drains. An index build
+that a search or another caller waits for gets 5 seconds to finish, then stops.
+The next sync continues it and reuses entries that are already indexed or cached.
 
 When Memory Core runs only as another memory plugin's consolidation sidecar,
 it does not start these indexes automatically or register `memory_search` or

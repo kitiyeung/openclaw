@@ -23,6 +23,7 @@ import { resolveSessionStoreIdentity } from "../session-store-key.js";
 import { loadGatewaySessionEntryReadOnlyAsync } from "../session-utils-store.js";
 import { summarizeWorkerEnvironment } from "../worker-environments/environment-summary.js";
 import type { WorkerEnvironmentSessionIdentity } from "../worker-environments/session-attachment.js";
+import { formatForLog } from "../ws-log.js";
 import { captureSessionEnvironmentToolPolicy } from "./environments.session-tool-policy.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers } from "./types.js";
 import { dispatchUiCommandToRequester } from "./ui-command.js";
@@ -36,6 +37,15 @@ export function canObserveSandboxBrowser(client: GatewayRequestHandlerOptions["c
     !client.internal?.agentRuntimeIdentity &&
     hasGatewayAdminScope(client)
   );
+}
+
+export function warnSandboxBrowserLookupFailed(
+  context: Pick<GatewayRequestHandlerOptions["context"], "logGateway">,
+  error: unknown,
+) {
+  // A log line is short, so it holds the cause and not the text that the operator already sees.
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  context.logGateway.warn(`sandbox browser lookup failed: ${formatForLog(cause)}`);
 }
 
 export function readSessionEnvironmentToolCaller(client: GatewayRequestHandlerOptions["client"]) {
@@ -55,7 +65,6 @@ export async function resolveSessionEnvironmentCaller(
   chat: ChatRef;
   databaseIdentity: string;
   loadEntry: () => Promise<InternalSessionEntry>;
-  assertSessionCurrent: () => void;
   assertCurrent: () => void;
   signal?: AbortSignal;
   release: () => void;
@@ -189,9 +198,6 @@ export async function resolveSessionEnvironmentCaller(
         }
         return entry;
       },
-      assertSessionCurrent: () => {
-        read.readCurrent(context.getRuntimeConfig());
-      },
       assertCurrent,
       signal,
       release: read.release,
@@ -291,23 +297,36 @@ export const environmentsSessionHandlers: GatewayRequestHandlers = {
         if (
           params.includeSandboxBrowser &&
           canObserveSandboxBrowser(options.client) &&
-          (!result || result.attachment.closedAtMs !== null || !environment?.desktop)
+          result?.attachment.closedAtMs !== null
         ) {
-          const { resolveSandboxDesktopTarget, sandboxDesktopEnvironment } =
-            await import("../desktop/sandbox-source.js");
-          const entry = await caller.loadEntry();
-          const target = await resolveSandboxDesktopTarget({
-            config: context.getRuntimeConfig(),
-            ...caller.identity,
-            entry,
-            placementService: context.workerSessionPlacementService,
-            assertCurrent: caller.assertCurrent,
-          });
-          if (target) {
-            sandboxBrowser = {
-              sessionId: caller.identity.sessionId,
-              environment: sandboxDesktopEnvironment(caller.identity, target),
-            };
+          try {
+            const {
+              SandboxBrowserOutdatedError,
+              resolveSandboxDesktopTarget,
+              sandboxDesktopEnvironment,
+            } = await import("../desktop/sandbox-source.js");
+            const entry = await caller.loadEntry();
+            const target = await resolveSandboxDesktopTarget({
+              config: context.getRuntimeConfig(),
+              ...caller.identity,
+              entry,
+              placementService: context.workerSessionPlacementService,
+              assertCurrent: caller.assertCurrent,
+            }).catch((error: unknown) => {
+              // It runs, so it stays on offer; opening it gives the operator the reason.
+              if (error instanceof SandboxBrowserOutdatedError) {
+                return true;
+              }
+              throw error;
+            });
+            if (target) {
+              sandboxBrowser = {
+                sessionId: caller.identity.sessionId,
+                environment: sandboxDesktopEnvironment(caller.identity),
+              };
+            }
+          } catch (error) {
+            warnSandboxBrowserLookupFailed(context, error);
           }
         }
         caller.assertCurrent();

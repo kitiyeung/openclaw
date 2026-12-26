@@ -1,20 +1,55 @@
 import { collectNestedErrorCandidates } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import { isAbortError } from "../../infra/abort-signal.js";
 import { hasErrnoCode } from "../../infra/errno.js";
-import { probeTcpListener } from "../../infra/ports-probe.js";
 import { computeSandboxBrowserRuntimeHash } from "./browser-config-hash.js";
 import { resolveSandboxBrowserDockerCreateConfig } from "./config.js";
-import { SandboxContainerEngineNotFoundError } from "./container-engine.js";
+import { DOCKER_SANDBOX_ENGINE, SandboxContainerEngineNotFoundError } from "./container-engine.js";
 import { isDockerDaemonUnavailable } from "./container-image.js";
 import { containerState } from "./container-inspect.js";
-import { resolveDockerSourceNamespace } from "./docker-mount-source.js";
+import { formatSandboxRecreateHint } from "./current-config.js";
 import { bindDockerEndpoint, resolveLocalDockerEndpoint } from "./docker-persistent-target.js";
 import { resolveSandboxDockerUser } from "./docker-user.js";
-import { compareSandboxMountPlan } from "./mount-plan.js";
-import { prepareSandboxMountPlanFilesystem } from "./mount-plan.prepare.js";
+import { compareSandboxMountPlan, prepareSandboxMountPlan } from "./mount-plan.js";
 import { isNoVncEnabled, NOVNC_PASSWORD_ENV_KEY } from "./novnc-auth.js";
 import { buildSandboxContainerName, slugifySessionKey } from "./shared.js";
 import type { SandboxConfig } from "./types.js";
+
+/** The browser cannot be checked or shown now. The message is safe to show; Docker's own text stays in the cause. */
+export class SandboxBrowserLookupError extends Error {}
+
+function describeDockerFailure(causes: unknown[]): string | undefined {
+  const messages = causes.flatMap((cause) => (cause instanceof Error ? [cause.message] : []));
+  if (
+    messages.some((text) => /permission denied while trying to connect to the docker/iu.test(text))
+  ) {
+    return "Docker refused access, so the Gateway cannot check for a sandbox browser. Give the Gateway's user access to Docker, then reopen Desktop.";
+  }
+  if (
+    messages.some(isDockerDaemonUnavailable) ||
+    causes.some((cause) => cause instanceof SandboxContainerEngineNotFoundError)
+  ) {
+    return "Docker is not installed or not running, so the Gateway cannot check for a sandbox browser. Start Docker, then reopen Desktop.";
+  }
+  return causes.some(isAbortError)
+    ? "Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry."
+    : undefined;
+}
+
+/** A browser runs, but the browser tool made it for settings that differ from the current ones. */
+export class SandboxBrowserOutdatedError extends SandboxBrowserLookupError {}
+
+function outdatedBrowserError(scopeKey: string) {
+  // The registry keeps each browser under its scope key, so this selects only this browser.
+  const recreate = formatSandboxRecreateHint({
+    browser: true,
+    scope: "session",
+    sessionKey: scopeKey,
+  });
+  return new SandboxBrowserOutdatedError(
+    `The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. To replace it, stop the Gateway, run \`${recreate}\`, and start the Gateway again. Then let the agent open a page and reopen Desktop.`,
+  );
+}
 
 export async function readSandboxBrowserObserverTarget(params: {
   cfg: SandboxConfig;
@@ -32,7 +67,9 @@ export async function readSandboxBrowserObserverTarget(params: {
     const signal = AbortSignal.timeout(5_000);
     const endpoint = await resolveLocalDockerEndpoint(signal);
     if (!endpoint) {
-      return undefined;
+      throw new SandboxBrowserLookupError(
+        "Desktop can show the sandbox browser only when the Gateway reaches Docker through a local Unix socket. The Gateway's Docker host or context names another kind of endpoint. Run the Gateway on the Docker host with a local Docker socket, then reopen Desktop.",
+      );
     }
     const engine = bindDockerEndpoint(endpoint);
     const name = buildSandboxContainerName(
@@ -45,19 +82,23 @@ export async function readSandboxBrowserObserverTarget(params: {
       includeObserverDetails: true,
       signal,
     });
+    if (state.exists && state.paused) {
+      throw new SandboxBrowserLookupError(
+        "The sandbox browser is paused. Reopen Desktop when it runs again.",
+      );
+    }
     if (
       !state.exists ||
       !state.running ||
-      state.paused ||
       state.labels?.["openclaw.sessionKey"] !== scopeKey ||
-      state.labels["openclaw.sandboxBrowser"] !== "1" ||
-      !state.configHash
+      state.labels["openclaw.sandboxBrowser"] !== "1"
     ) {
       return undefined;
     }
+    const outdated = () => outdatedBrowserError(scopeKey);
     const bindings = state.ports?.[`${cfg.browser.noVncPort}/tcp`];
     if (!Array.isArray(bindings) || bindings.length === 0) {
-      return undefined;
+      throw outdated();
     }
     const published = [];
     for (const binding of bindings) {
@@ -67,11 +108,11 @@ export async function readSandboxBrowserObserverTarget(params: {
         typeof binding.HostPort !== "string" ||
         !/^\d{1,5}$/u.test(binding.HostPort)
       ) {
-        return undefined;
+        throw outdated();
       }
       const port = Number(binding.HostPort);
       if (port < 1 || port > 65535) {
-        return undefined;
+        throw outdated();
       }
       published.push({ host: binding.HostIp, port } as const);
     }
@@ -81,7 +122,7 @@ export async function readSandboxBrowserObserverTarget(params: {
       ?.find((value) => value.startsWith(passwordPrefix))
       ?.slice(passwordPrefix.length);
     if (!address || !password) {
-      return undefined;
+      throw outdated();
     }
     const docker = resolveSandboxBrowserDockerCreateConfig({
       docker: await resolveSandboxDockerUser({
@@ -91,21 +132,19 @@ export async function readSandboxBrowserObserverTarget(params: {
       }),
       browser: cfg.browser,
     });
-    const mountPlan = await prepareSandboxMountPlanFilesystem(
-      {
-        namespace: await resolveDockerSourceNamespace(engine),
-        workspaceDir: params.workspaceDir,
-        agentWorkspaceDir: params.agentWorkspaceDir,
-        skillsWorkspaceDir: params.skillsWorkspaceDir,
-        workspaceSource: params.workspaceSource,
-        workspaceAccess: cfg.workspaceAccess,
-        workdir: cfg.docker.workdir,
-        binds: docker.binds,
-        tmpfs: docker.tmpfs,
-      },
-      undefined,
-      false,
-    );
+    const mountPlan = await prepareSandboxMountPlan({
+      // The browser tool plans with this engine, so both share its cached Gateway mounts.
+      engine: DOCKER_SANDBOX_ENGINE,
+      inspectOnly: true,
+      workspaceDir: params.workspaceDir,
+      agentWorkspaceDir: params.agentWorkspaceDir,
+      skillsWorkspaceDir: params.skillsWorkspaceDir,
+      workspaceSource: params.workspaceSource,
+      workspaceAccess: cfg.workspaceAccess,
+      workdir: cfg.docker.workdir,
+      binds: docker.binds,
+      tmpfs: docker.tmpfs,
+    });
     const expectedHash = computeSandboxBrowserRuntimeHash({
       ...params,
       docker,
@@ -120,31 +159,24 @@ export async function readSandboxBrowserObserverTarget(params: {
         plan: mountPlan,
       })) !== "match"
     ) {
-      return undefined;
+      throw outdated();
     }
-    // Docker publishes noVNC on the Docker host's loopback. A Gateway in a bridge-networked
-    // container shares the engine but not that loopback, so prove the relay can dial it.
-    const reachable =
-      (await probeTcpListener(address.port, address.host, signal, Date.now() + 1_000)) === "busy";
-    return {
-      containerId: state.id,
-      noVncHost: address.host,
-      noVncPort: address.port,
-      password,
-      reachable,
-    };
+    return { containerId: state.id, noVncHost: address.host, noVncPort: address.port, password };
   } catch (error) {
-    if (
-      collectNestedErrorCandidates(error).some(
-        (cause) =>
-          cause instanceof SandboxContainerEngineNotFoundError ||
-          hasErrnoCode(cause, "ENOENT") ||
-          (cause instanceof Error && isDockerDaemonUnavailable(cause.message)),
-      )
-    ) {
+    if (error instanceof SandboxBrowserLookupError) {
+      throw error;
+    }
+    const causes = collectNestedErrorCandidates(error);
+    const reason = describeDockerFailure(causes);
+    // A workspace that is gone has no matching browser.
+    if (!reason && causes.some((cause) => hasErrnoCode(cause, "ENOENT"))) {
       return undefined;
     }
-    throw error;
+    throw new SandboxBrowserLookupError(
+      reason ??
+        "The Gateway could not check the sandbox browser. The cause is in the Gateway log, after `sandbox browser lookup failed`. Correct it, then reopen Desktop.",
+      { cause: error },
+    );
   }
 }
 

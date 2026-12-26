@@ -93,28 +93,33 @@ it("authenticates single-use observations on the current noVNC port and closes t
       current: target,
     });
   };
+  let admitted = true;
   const options = {
     target: {
       containerId: "a".repeat(64),
       noVncHost: "127.0.0.1" as const,
-      reachable: true,
       noVncPort,
       password: "password",
     },
     registry,
     requester: { connId: "sandbox-operator", isCurrent: () => true },
+    isAdmitted: () => admitted,
     session: {
       chat,
       databaseIdentity,
       assertCurrent: () => {},
-      assertSessionCurrent: () => {},
-      release: () => {},
     },
   };
   const expired = await observeSandboxDesktop({ ...options, control: false });
   clock.mockReturnValue(61_001);
   await expectUnauthorizedUpgrade(url + expired.wsPath, cleanup);
+  clock.mockReturnValue(1_000);
+  const refused = await observeSandboxDesktop({ ...options, control: false });
+  admitted = false;
+  await expectUnauthorizedUpgrade(url + refused.wsPath, cleanup);
+  clock.mockReturnValue(61_001);
   for (const control of [false, true]) {
+    admitted = true;
     const observed = await observeSandboxDesktop({
       ...options,
       target: { ...options.target, noVncPort: control ? restartedPort : noVncPort },
@@ -127,6 +132,7 @@ it("authenticates single-use observations on the current noVNC port and closes t
     const viewer = await connectRfbObserver(cleanup, url + observed.wsPath);
     expect(connectedBackend).toBe(control ? 1 : 0);
     expect(await viewer.nextFrame()).toEqual(Buffer.alloc(4));
+    admitted = false;
     if (control) {
       reset("unrelated-store");
     }
@@ -148,5 +154,11 @@ it("authenticates single-use observations on the current noVNC port and closes t
       }
       expect((await closed)[0]).toBe(1000);
     }
+    const { containerId, noVncHost } = options.target;
+    const sourceKey = `sandbox:${containerId}:${noVncHost}:${control ? restartedPort : noVncPort}`;
+    expect(registry.isOwnerEpochCurrent(sourceKey, 1)).toBe(true);
+    await registry.stop(sourceKey);
+    // A replaced browser never comes back under this key, so nothing of it may stay.
+    expect(registry.isOwnerEpochCurrent(sourceKey, 1)).toBe(false);
   }
 });
