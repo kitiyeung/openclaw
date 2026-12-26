@@ -196,6 +196,41 @@ function readIndexedLogicalParents(
   );
 }
 
+function hasActiveLabels(projection: CurrentTranscriptProjection): boolean {
+  const labels = selectActiveTranscriptIdentityRows(projection.database)
+    .select("identity.seq")
+    .where("identity.session_id", "=", projection.resolved.sessionId)
+    .where("identity.event_type", "=", "label")
+    .limit(1);
+  return executeSqliteQueryTakeFirstSync(projection.database.db, labels) !== undefined;
+}
+
+export function hasForkRowsStoredBeforeParents(projection: CurrentTranscriptProjection): boolean {
+  const { db } = projection.database;
+  return (
+    executeSqliteQueryTakeFirstSync(
+      db,
+      getActiveTranscriptKysely(projection.database)
+        .selectFrom((eb) =>
+          eb
+            .selectFrom("session_transcript_active_events")
+            .select((row) => [
+              "event_seq",
+              row.fn
+                .agg<number | null>("lag", ["event_seq"])
+                .over((window) => window.orderBy("active_position"))
+                .as("parent_seq"),
+            ])
+            .where("session_id", "=", projection.resolved.sessionId)
+            .as("active"),
+        )
+        .select("active.event_seq")
+        .whereRef("active.event_seq", "<", "active.parent_seq")
+        .limit(1),
+    ) !== undefined
+  );
+}
+
 export type SessionTranscriptActiveContextReadOptions = SessionTranscriptContextSelection & {
   maxMaterializedBytes?: number;
   ignoreReadFence?: boolean;
@@ -375,7 +410,7 @@ export function createSessionTranscriptActiveContextReader(
     const metadata = iterateSqliteQuerySync(
       projection.database.db,
       activeMetadata
-        .select(promptCheckpoint.as("prompt_checkpoint"))
+        .select(["active.message_position", promptCheckpoint.as("prompt_checkpoint")])
         .where("active.session_id", "=", projection.resolved.sessionId)
         .$if(fence !== undefined, (query) =>
           query.where("active.event_seq", "<", fence!.beforeRawSeq),
@@ -401,7 +436,7 @@ export function createSessionTranscriptActiveContextReader(
         .orderBy("active.active_position", "desc")
         .$if(limits !== undefined, (query) => query.limit(limits!.maxEvents + 1)),
     );
-    const selection = selectBoundedContextRows(
+    const bounded = selectBoundedContextRows(
       metadata,
       headerBytes,
       limits,
@@ -410,11 +445,24 @@ export function createSessionTranscriptActiveContextReader(
         matches: (row) => row.event_seq === boundarySeq,
       },
     );
+    const contextStart = window?.firstKeptActivePosition ?? window?.boundaryActivePosition ?? 0;
+    const isReplaced = (row: (typeof bounded.selectedRows)[number]) =>
+      row.message_position !== null && row.active_position < contextStart;
+    const canOmit =
+      options.omitReplacedMessages && bounded.truncated && !projection.hasUnindexedPrefix;
+    const newestReplaced = canOmit ? bounded.selectedRows.find(isReplaced) : undefined;
+    const omitsReplaced =
+      newestReplaced && !hasActiveLabels(projection) && !hasForkRowsStoredBeforeParents(projection);
+    const selection = { ...bounded };
+    if (omitsReplaced) {
+      selection.selectedRows = bounded.selectedRows.filter((row) => !isReplaced(row));
+      selection.omittedRow = newestReplaced;
+    }
     const { selectedRows, skippedRows, boundaryReserved } = selection;
     const timing = currentSqliteOperationTiming();
     if (timing) {
       timing.hydrationActiveEvents = projection.state.activeEventCount;
-      timing.hydrationMetadataRows = selectedRows.length + Number(selection.truncated);
+      timing.hydrationMetadataRows = bounded.selectedRows.length + Number(selection.truncated);
       timing.hydrationMetadataLimit = limits ? limits.maxEvents + 1 : undefined;
       timing.hydrationExhausted = limits ? Number(!selection.truncated) : undefined;
       timing.hydrationDependencyRows = undefined;
@@ -693,6 +741,10 @@ export function createSessionTranscriptActiveContextReader(
         ) {
           opaqueParents.set(entry.parentId, previousId);
         }
+        const activeParent = omitsReplaced && parents.get(String(entry.id));
+        if (activeParent && typeof previousId === "string" && activeParent !== previousId) {
+          opaqueParents.set(activeParent, previousId);
+        }
         previousId = entry.id;
       }
       if (materializeEvents) {
@@ -733,6 +785,53 @@ export function createSessionTranscriptActiveContextReader(
         ? -1
         : selection.omittedRow.active_position - Number(sizes.has(selection.omittedRow.event_seq)),
     );
+    const savedEntryId = "savedEntryId" in options ? options.savedEntryId : undefined;
+    const saved = savedEntryId
+      ? executeSqliteQueryTakeFirstSync(
+          projection.database.db,
+          selectActiveTranscriptIdentityRows(projection.database)
+            .select(["identity.seq", "active.active_position"])
+            .where("identity.session_id", "=", projection.resolved.sessionId)
+            .where("identity.event_id", "=", savedEntryId),
+        )
+      : undefined;
+    if (
+      savedEntryId &&
+      saved &&
+      !parents.has(savedEntryId) &&
+      !opaqueParents.has(savedEntryId) &&
+      saved.active_position > omittedPosition
+    ) {
+      const previous = asOptionalRecord(rows.findLast((row) => row.seq < saved.seq)?.event);
+      opaqueParents.set(savedEntryId, typeof previous?.id === "string" ? previous.id : null);
+    }
+    // A user turn that is outside the model context is not on the selected branch,
+    // so the caller cannot see from the view that another turn started after the save.
+    const newerUserAfterSaved =
+      saved !== undefined &&
+      Array.from(
+        iterateSqliteQuerySync(
+          projection.database.db,
+          selectActiveTranscriptIdentityRows(projection.database)
+            .innerJoin("transcript_events as event", (join) =>
+              join
+                .onRef("event.session_id", "=", "identity.session_id")
+                .onRef("event.seq", "=", "identity.seq"),
+            )
+            .select(
+              transcriptEventModelNavigationSql(projection.database.db, "event").as(
+                "navigation_json",
+              ),
+            )
+            .where("identity.session_id", "=", projection.resolved.sessionId)
+            .where("identity.event_type", "=", "message")
+            .where("active.active_position", ">", saved.active_position),
+        ),
+      ).some(
+        (row) =>
+          asOptionalRecord(asOptionalRecord(JSON.parse(row.navigation_json))?.message)?.role ===
+          "user",
+      );
     const firstKeptRanges = readBoundedRetentionRanges(
       projection,
       rows,
@@ -770,6 +869,8 @@ export function createSessionTranscriptActiveContextReader(
       transcriptMutationAt: version.updatedAt,
       truncated,
       ...(omittedAfterBoundary ? { omittedAfterBoundary: true as const } : {}),
+      ...(omitsReplaced ? { omittedReplacedMessages: true as const } : {}),
+      ...(newerUserAfterSaved ? { newerUserAfterSaved: true as const } : {}),
       ...(!truncated &&
       !fence &&
       !projection.hasUnindexedPrefix &&
