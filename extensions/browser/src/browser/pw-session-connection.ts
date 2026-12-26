@@ -62,6 +62,7 @@ import {
   isHeadlessChromium,
   refuseHeadlessPasskeyDialogs,
 } from "./pw-session-webauthn.js";
+import { detachTabAudio, restoreTabAudio } from "./pw-tab-audio.js";
 
 export { pageTargetInfo } from "./pw-session-page-target.js";
 
@@ -218,6 +219,7 @@ export function retirePlaywrightBrowserConnectionExact(opts: {
   cdpUrl: string;
 }): PlaywrightConnectionRetirement {
   const normalized = normalizeCdpUrl(opts.cdpUrl);
+  detachTabAudio(normalized, "stop");
   clearBlockedTargetsForCdpUrl(normalized);
   clearBlockedPageRefsForCdpUrl(normalized);
   const connections = new Map<ConnectedBrowser, Promise<void>>();
@@ -277,6 +279,7 @@ export function evictStalePlaywrightBrowserConnection(
   }
   const cur = takeCachedPlaywrightBrowserConnection(cdpUrl);
   if (cur) {
+    detachTabAudio(normalizeCdpUrl(cdpUrl), "reconnect");
     void closeTrackedPlaywrightConnection(cur).catch(() => {});
   }
 }
@@ -464,6 +467,7 @@ export async function connectBrowser(
         if (headless) {
           await guardHeadlessContexts(browser.contexts());
         }
+        await restoreTabAudio(browser, normalized);
         if (disconnected) {
           browser.off("disconnected", onDisconnected);
           throw new Error("Browser disconnected while connecting.");

@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { setTimeout } from "node:timers/promises";
 import type {
   EmbeddingInput,
   EmbeddingProviderCallOptions,
@@ -10,13 +9,12 @@ import { createDeferred } from "openclaw/plugin-sdk/extension-shared";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/memory-core-host-engine-foundation";
 import { createOpenClawTestState } from "openclaw/plugin-sdk/test-state";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  configureMemoryCoreDreamingStateForTests,
-  resetMemoryCoreDreamingStateForTests,
-} from "../test-helpers.js";
+import { configureMemoryCoreStateForTests, resetMemoryCoreStateForTests } from "../test-helpers.js";
 import { runInMemoryTestBackgroundContext } from "./background-context.test-support.js";
 import type { MemoryFileWatcher } from "./file-watcher.js";
+import { getMemoryManagerLifecycle } from "./lifecycle.js";
 import type { MemoryIndexDatabase } from "./manager-database-context.js";
+import { acquireMemoryIndexReadGeneration } from "./manager-index-generation-lease.js";
 import { MemoryIndexManager } from "./manager.js";
 
 vi.mock("./local-file-watcher.js", async (original) => {
@@ -51,14 +49,22 @@ vi.mock("./embeddings.js", async (importOriginal) => ({
   createEmbeddingProvider: async () => ({
     requestedProvider: "openai",
     provider: { id: "openai", model: "close-test", ...embedding },
+    runtime: {
+      id: "openai",
+      batchEmbed: ({ chunks, signal }: { chunks: { text: string }[]; signal: AbortSignal }) =>
+        embedding.embedBatch(
+          chunks.map((chunk) => chunk.text),
+          { signal },
+        ),
+    },
   }),
 }));
 
 type CloseFields = {
+  batch: { enabled: boolean };
   closed: boolean;
   closing: boolean;
   dirty: boolean;
-  foregroundCloseGraceMs: number;
   markMemoryWatchDirty(): void;
   syncBackground: (params: { reason: string; force: boolean }) => Promise<void>;
   syncPublishedIndexInBackground: (params: { reason: string }) => Promise<void>;
@@ -74,7 +80,7 @@ describe("MemoryIndexManager observation close lifecycle", () => {
   const managers: MemoryIndexManager[] = [];
   beforeAll(async () => {
     state = await createOpenClawTestState({ label: "memory-manager-observation-close" });
-    await configureMemoryCoreDreamingStateForTests();
+    await configureMemoryCoreStateForTests();
     await fs.mkdir(path.join(state.workspaceDir, "memory"));
     await fs.writeFile(path.join(state.workspaceDir, "memory", "note.md"), "Alpha memory.");
   });
@@ -86,12 +92,13 @@ describe("MemoryIndexManager observation close lifecycle", () => {
     vi.stubEnv("CHOKIDAR_USEPOLLING", "false");
   });
   afterEach(() => {
+    getMemoryManagerLifecycle().gatewaySignal = undefined;
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
   afterAll(async () => {
     await Promise.allSettled(managers.map((manager) => manager.close()));
-    resetMemoryCoreDreamingStateForTests();
+    resetMemoryCoreStateForTests();
     await state.cleanup();
   });
 
@@ -232,51 +239,97 @@ describe("MemoryIndexManager observation close lifecycle", () => {
     },
   );
 
-  it.each(["started by a sync", "joined by a sync", "started by a search"] as const)(
-    "stops a long index build %s once the close grace ends",
-    async (origin) => {
+  it.each(["sync", "joined sync", "search", "batch sync"] as const)(
+    "stops an index build that a %s waits for after the Gateway stop grace",
+    async (caller) => {
       const { manager, fields, entry, release } = await open(() => {});
       entry.close.mockResolvedValue(undefined);
-      fields.foregroundCloseGraceMs = 50;
-      const entered = createDeferred<void>();
-      const rescue = new AbortController();
-      embedding.embedBatch.mockClear().mockImplementation(async (_inputs, { signal }) => {
-        entered.resolve();
-        const ended = AbortSignal.any([signal!, rescue.signal]);
-        await new Promise((_resolve, reject) => {
-          ended.addEventListener("abort", () => reject(ended.reason), { once: true });
-        });
-        return [];
+      const gateway = new AbortController();
+      getMemoryManagerLifecycle().gatewaySignal = gateway.signal;
+      const entered = createDeferred<AbortSignal>();
+      const finish = createDeferred<void>();
+      embedding.embedBatch.mockImplementation(async (_inputs, { signal }) => {
+        entered.resolve(signal!);
+        signal!.addEventListener("abort", () => finish.reject(signal!.reason), { once: true });
+        await finish.promise;
+        throw new Error("Expected close to end the embedding request");
       });
       const calls: Promise<unknown>[] = [];
-      if (origin === "joined by a sync") {
+      fields.batch.enabled = caller === "batch sync";
+      if (caller === "joined sync") {
         calls.push(fields.syncBackground({ reason: "watch", force: true }));
         await entered.promise;
-        calls.push(manager.sync({ reason: "explicit-sync" }));
-      } else if (origin === "started by a sync") {
-        calls.push(manager.sync({ reason: "explicit-sync", force: true }));
-      } else {
-        calls.push(manager.search("alpha"));
       }
+      calls.push(
+        caller === "search"
+          ? manager.search("alpha")
+          : manager.sync({ reason: "explicit-sync", force: true }),
+      );
       const outcomes = Promise.allSettled(calls);
       try {
-        await entered.promise;
-        const startedAt = performance.now();
-        const closed = manager.close().then(() => "closed" as const);
-        await expect(
-          Promise.race([closed, setTimeout(3_000, "held", { ref: false })]),
-        ).resolves.toBe("closed");
-        expect(performance.now() - startedAt).toBeGreaterThanOrEqual(40);
-        expect((await outcomes).map((call) => call.status)).toEqual(calls.map(() => "rejected"));
+        const signal = await entered.promise;
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const closing = manager.close();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fields.closing).toBe(true);
+        expect(signal.aborted).toBe(false);
+        gateway.abort();
+        await vi.advanceTimersByTimeAsync(2_999);
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signal.aborted).toBe(true);
+        vi.useRealTimers();
+        await closing;
+        const reason = expect.objectContaining({ message: "Memory index manager is closing" });
+        expect(await outcomes).toEqual(calls.map(() => ({ status: "rejected", reason })));
         expect(embedding.embedBatch).toHaveBeenCalledOnce();
         expect(release).toHaveBeenCalledOnce();
       } finally {
-        rescue.abort(new Error("test ended"));
+        vi.useRealTimers();
+        finish.resolve();
         await outcomes;
-        await manager.close();
       }
     },
   );
+
+  it("keeps the previous index when a Gateway stop finds a rebuild waiting to publish", async () => {
+    const { manager, fields, entry } = await open(() => {});
+    entry.close.mockResolvedValue(undefined);
+    await manager.sync({ reason: "initial", force: true });
+    const dbPath = (await manager.statusAsync()).dbPath!;
+    const note = path.join(state.workspaceDir, "memory", "note.md");
+    getMemoryManagerLifecycle().gatewaySignal = AbortSignal.abort();
+    const embedded = createDeferred<void>();
+    embedding.embedBatch.mockImplementation(async (inputs) => {
+      embedded.resolve();
+      return inputs.map(() => [1, 0]);
+    });
+    await fs.writeFile(note, "Replacement memory.");
+    const releaseReader = await acquireMemoryIndexReadGeneration(dbPath);
+    const outcome = Promise.allSettled([manager.sync({ reason: "explicit-sync", force: true })]);
+    try {
+      await embedded.promise;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const closing = manager.close();
+      await vi.advanceTimersByTimeAsync(3_000);
+      vi.useRealTimers();
+      expect(fields.closed).toBe(false);
+      await releaseReader();
+      await closing;
+      expect(await outcome).toMatchObject([
+        { status: "rejected", reason: { message: "Memory index manager is closing" } },
+      ]);
+      using db = new DatabaseSync(dbPath, { readOnly: true });
+      expect(db.prepare("SELECT text FROM memory_index_chunks").all()).toEqual([
+        { text: "Alpha memory." },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      await releaseReader();
+      await outcome;
+      await fs.writeFile(note, "Alpha memory.");
+    }
+  });
 
   it("publishes the next watch generation adopted by a waiting foreground sync through close", async () => {
     const { manager, fields, entry } = await open(() => {});

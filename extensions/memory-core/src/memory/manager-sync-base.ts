@@ -39,10 +39,7 @@ import {
   type MemoryIndexMeta,
   type MemoryIndexProviderIdentity,
 } from "./manager-reindex-state.js";
-import {
-  MemoryBackgroundRebuildInterruptedError,
-  MemoryManagerClosingError,
-} from "./manager-sync-control.js";
+import { MemoryBackgroundRebuildInterruptedError } from "./manager-sync-control.js";
 import { MemorySyncOutcomeLedger } from "./manager-sync-outcome.js";
 import type { MemoryCoreRuntimeHost } from "./runtime-host.js";
 import { buildMemorySourceFilter, type MemorySourceFilter } from "./source-filter.js";
@@ -121,7 +118,7 @@ type MemoryFullReindexRetryBackoff = {
 };
 
 const VECTOR_LOAD_TIMEOUT_MS = 30_000;
-const FOREGROUND_CLOSE_GRACE_MS = 5_000;
+const GATEWAY_STOP_SYNC_GRACE_MS = 3_000;
 const FULL_REINDEX_RETRY_INITIAL_DELAY_MS = 30_000;
 const FULL_REINDEX_RETRY_MAX_DELAY_MS = 30 * 60_000;
 const log = createSubsystemLogger("memory");
@@ -132,6 +129,14 @@ const reindexDatabase = new AsyncLocalStorage<{
 }>();
 
 export abstract class MemoryManagerSyncBase {
+  private readonly stopController = new AbortController();
+  protected readonly cliSignal?: AbortSignal;
+
+  constructor(cliSignal?: AbortSignal) {
+    const stopSignal = this.stopController.signal;
+    this.cliSignal = cliSignal ? AbortSignal.any([cliSignal, stopSignal]) : stopSignal;
+  }
+
   protected abstract publishedDatabase: MemoryIndexDatabase;
   protected closed = false;
   protected syncProviderGeneration: MemorySyncProviderGeneration | null = null;
@@ -226,9 +231,6 @@ export abstract class MemoryManagerSyncBase {
   protected sessionBackgroundIndexing = false;
   protected syncIsBackground = false;
   protected backgroundEmbeddingController?: AbortController;
-  protected foregroundCloseGraceMs = FOREGROUND_CLOSE_GRACE_MS;
-  private foregroundCloseController?: AbortController;
-  private foregroundCloseTimer?: NodeJS.Timeout;
 
   protected setSyncBackground(background = false): void {
     this.syncIsBackground = background;
@@ -237,26 +239,26 @@ export abstract class MemoryManagerSyncBase {
 
   protected beginClosing(): void {
     this.closing = true;
-    this.backgroundEmbeddingController?.abort(new MemoryManagerClosingError());
-    this.foregroundCloseTimer ??= setTimeout(
-      () => this.resolveForegroundCloseController().abort(new MemoryManagerClosingError()),
-      this.foregroundCloseGraceMs,
-    ).unref();
+    this.backgroundEmbeddingController?.abort(new Error("Memory index manager is closing"));
   }
 
-  protected endForegroundCloseGrace(): void {
-    clearTimeout(this.foregroundCloseTimer);
-  }
-
-  private resolveForegroundCloseController(): AbortController {
-    return (this.foregroundCloseController ??= new AbortController());
-  }
-
-  protected resolveIndexEmbeddingSignal(): AbortSignal {
-    const closeSignal = this.resolveForegroundCloseController().signal;
-    return this.backgroundEmbeddingController
-      ? AbortSignal.any([this.backgroundEmbeddingController.signal, closeSignal])
-      : closeSignal;
+  protected stopSyncWithGateway(gatewaySignal?: AbortSignal): () => void {
+    let timer: NodeJS.Timeout | undefined;
+    const startGrace = () => {
+      timer = setTimeout(
+        () => this.stopController.abort(new Error("Memory index manager is closing")),
+        GATEWAY_STOP_SYNC_GRACE_MS,
+      );
+    };
+    if (gatewaySignal?.aborted) {
+      startGrace();
+    } else {
+      gatewaySignal?.addEventListener("abort", startGrace, { once: true });
+    }
+    return () => {
+      gatewaySignal?.removeEventListener("abort", startGrace);
+      clearTimeout(timer);
+    };
   }
 
   protected joinIndexSync(sync: Promise<void>, background = false): Promise<void> {
@@ -268,7 +270,7 @@ export abstract class MemoryManagerSyncBase {
   protected abstract readonly reindexProgress: MemoryReindexProgress | undefined;
 
   protected shouldYieldSessionIndexing(): boolean {
-    this.foregroundCloseController?.signal.throwIfAborted();
+    this.cliSignal?.throwIfAborted();
     const interrupted =
       this.syncIsBackground &&
       (this.closed ||
@@ -470,6 +472,7 @@ export abstract class MemoryManagerSyncBase {
     targetArchiveFiles?: string[];
     progress?: MemorySyncProgressState;
   }): Promise<void> {
+    this.cliSignal?.throwIfAborted();
     const deferIndex = this.shouldDeferSourceWideBatch();
     const reindexProgress = this.reindexProgress;
     const memoryPlan = params.shouldSyncMemory
@@ -483,6 +486,7 @@ export abstract class MemoryManagerSyncBase {
     if (params.shouldSyncMemory && !deferIndex && reindexProgress) {
       reindexProgress.memoryComplete = true;
     }
+    this.cliSignal?.throwIfAborted();
     if (params.shouldSyncSessions) {
       await this.syncArchiveFiles({
         needsFullReindex: params.needsFullSessionReindex ?? params.needsFullReindex,
@@ -499,6 +503,7 @@ export abstract class MemoryManagerSyncBase {
         memoryPlan.indexItems = remaining;
       }
     }
+    this.cliSignal?.throwIfAborted();
     if (reindexProgress?.yielded) {
       reindexProgress.memoryPlan = this.dirty ? undefined : memoryPlan;
       return;

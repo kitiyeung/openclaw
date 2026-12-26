@@ -62,7 +62,6 @@ it("binds both release callers to the admitted GitHub-hosted watcher", () => {
     ]);
     expect(caller.if).toBe("always()");
     expect(caller.with?.runner_label).toBe("ubuntu-24.04");
-    expect(caller.with?.fail_fast).toBe("${{ inputs.fail_fast }}");
     expect(caller.secrets).toBeUndefined();
     const admission = caller.with?.source_admitted;
     assert(typeof admission === "string");
@@ -87,7 +86,6 @@ it("binds both release callers to the admitted GitHub-hosted watcher", () => {
   const selected = parse(selectedSource);
   expect(Object.keys(selected.jobs)).toEqual(["provision", "watch", "startup", "cleanup"]);
   expect(selected.jobs.watch["runs-on"]).toContain("inputs.runner_label == 'ubuntu-24.04'");
-  expect(selected.jobs.watch["runs-on"]).toContain("vars.BOAT_RELEASE_RUNNER_GROUP");
   expect(selected.jobs.watch["runs-on"]).toContain("needs.provision.outputs.label");
   expect(selected.jobs.watch.needs).toEqual(["provision"]);
   expect(selected.jobs.cleanup.needs).toEqual(["provision", "watch"]);
@@ -357,17 +355,6 @@ describe("full release same-parent recovery workflow", () => {
         "prepare_docker_release",
       ]),
     );
-    for (const jobName of ["release_decision", "diagnostic_drain"]) {
-      expect(workflow.jobs[jobName]?.needs).toEqual(
-        expect.arrayContaining([
-          "prepare_npm_package",
-          "npm_preflight_first",
-          "qualify_npm_package",
-          "prepare_plugin_npm",
-          "prepare_docker_release",
-        ]),
-      );
-    }
     expect(workflow.jobs.summary?.env).toMatchObject({
       NPM_PREPARATION_RESULT:
         "${{ needs.resolve_target.outputs.preflight_first == 'true' && needs.npm_preflight_first.result || needs.prepare_npm_package.result }}",

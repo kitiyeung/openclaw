@@ -66,7 +66,6 @@ export const AgentDefaultsBaseSchema = z.strictObject({
   modelPolicy: AgentModelPolicySchema.optional(),
   workspace: z.string().optional(),
   workspaceFileMode: WorkspaceFileModeSchema.optional(),
-  memoryProvenance: z.enum(["enforce", "off"]).optional(),
   cwd: z.string().optional(),
   skills: z.array(z.string()).optional(),
   silentReply: SilentReplyPolicyConfigSchema.optional(),
@@ -113,6 +112,7 @@ export const AgentDefaultsBaseSchema = z.strictObject({
           deny: z.array(z.string()).optional(),
         })
         .optional(),
+      anthropicToolClearing: z.boolean().optional(),
       hardClear: z
         .strictObject({
           enabled: z.boolean().optional(),

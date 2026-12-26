@@ -4,6 +4,7 @@ import { addAbortListener } from "node:events";
 import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import { sliceUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import type {
+  SessionEventReceipt,
   SessionEventTarget,
   YieldedSourceReply,
 } from "../auto-reply/reply/session-event-contract.js";
@@ -30,6 +31,7 @@ import {
   ProcessOutput,
   renderPendingOutput,
 } from "./bash-process-output.js";
+import type { ExecOutputTrimPlan } from "./bash-tools.exec-output-trim.js";
 import { hasExitWake } from "./bash-tools.exec-output.js";
 import { clampWithDefault, readEnvInt } from "./bash-tools.shared.js";
 import type { PrivateTempFileStream } from "./sessions/tools/private-temp-file.js";
@@ -94,8 +96,11 @@ export interface ProcessSession {
   eventRouting?: EventSessionRoutingPolicy;
   notifyDeliveryContext?: DeliveryContext;
   notifySessionTarget?: SessionEventTarget;
+  // Null means this command already used its one stall notice.
+  stallNotice?: SessionEventReceipt | null;
   operatorSource?: QueuedOperatorRecoverySource;
   exitWakeAfterYield?: true;
+  requestAwaitsReply?: true;
   resumesYieldedRun?: boolean;
   yieldWaiterRunId?: string;
   yieldWakeListeners?: Set<(adopted: boolean) => void>;
@@ -126,6 +131,7 @@ export interface ProcessSession {
   output: ProcessOutput;
   outputFile?: PrivateTempFileStream;
   logPath?: string;
+  foregroundTrimPlan?: ExecOutputTrimPlan;
   readonly aggregated: string;
   readonly tail: string;
   exitCode?: number | null;
@@ -215,6 +221,41 @@ const processChat = (session: ProcessSession) =>
     ? execChatKey({ agentId: session.agentId, sessionKey: session.sessionKey })
     : undefined;
 
+type ExecYieldResume = { awaited: Set<ProcessSession>; exits: string[]; changed?: () => void };
+const execYieldResumes = new Map<string, ExecYieldResume>();
+
+export function getExecYieldResume(session: ProcessSession) {
+  const key = processChat(session);
+  return key ? execYieldResumes.get(key) : undefined;
+}
+
+export function openExecYieldResume(chat: ExecChat) {
+  const key = execChatKey(chat);
+  const state: ExecYieldResume = { awaited: new Set(), exits: [] };
+  execYieldResumes.set(key, state);
+  return {
+    async next(signal?: AbortSignal): Promise<string | undefined> {
+      for (;;) {
+        if (state.exits.length > 0) {
+          return state.exits.splice(0).join("\n\n");
+        }
+        if (state.awaited.size === 0 || signal?.aborted) {
+          return undefined;
+        }
+        await new Promise<void>((resolve) => {
+          state.changed = resolve;
+          signal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+      }
+    },
+    [Symbol.dispose]() {
+      if (execYieldResumes.get(key) === state) {
+        execYieldResumes.delete(key);
+      }
+    },
+  };
+}
+
 export function listChatRunningSessions(chat: ExecChat): ProcessSession[] {
   const key = execChatKey(chat);
   return listRunningSessions().filter((session) => processChat(session) === key);
@@ -232,6 +273,16 @@ export function listYieldAwaitableExecs(chat: ExecChat | undefined): ProcessSess
           session.notifyOnExit === true &&
           session.notifyOnExitEmptySuccess === true &&
           session.notifySessionTarget !== undefined)),
+  );
+}
+
+export function listRunningYieldedCommands(
+  chat: ExecChat,
+  matches: (session: ProcessSession) => boolean,
+): ProcessSession[] {
+  return listYieldAwaitableExecs(chat).filter(
+    (session) =>
+      session.resumesYieldedRun === true && !session.independentService && matches(session),
   );
 }
 
@@ -301,6 +352,18 @@ function queueProcessChange(session: ProcessSession) {
       }
     }, 5_000).unref(),
   );
+}
+
+// Runs whose turn reply is the final answer of a request that stays open only while they yield.
+const runsAnsweringRequest = new Set<string>();
+
+export function markRunAnswersRequest(runId: string): () => void {
+  runsAnsweringRequest.add(runId);
+  return () => void runsAnsweringRequest.delete(runId);
+}
+
+export function runAnswersRequest(runId: string | undefined): boolean {
+  return runId !== undefined && runsAnsweringRequest.has(runId);
 }
 
 export function waitForExecYieldWake(

@@ -848,6 +848,17 @@ const reviewedOperations = new Map([
     ],
   ],
   [
+    "src/config/sessions/session-accessor.sqlite-model-context.ts",
+    [
+      {
+        tier: "T3",
+        operations: ["readSessionForkTurnEntries"],
+        evidence:
+          "Only session-history-read-operation.worker.ts calls this ancestor walk, for a fork whose bounded context no longer holds the turn's input.",
+      },
+    ],
+  ],
+  [
     "src/config/sessions/session-accessor.sqlite-active-events.ts",
     [
       {
@@ -907,6 +918,13 @@ const reviewedOperations = new Map([
   [
     "src/config/sessions/session-transcript-report-read.ts",
     [
+      {
+        tier: "W",
+        operations: ["readUnconditionalReportParent"],
+        binding: "tail",
+        evidence:
+          "Only the prepare command in session-accessor.sqlite-transcript-reports.worker.ts reaches this lookup through prepareTranscriptReportSelection with an empty customTypes list. The assistant path and the typed legacy output path skip it.",
+      },
       {
         tier: "W",
         operations: ["readTranscriptReportEvent"],
@@ -1948,6 +1966,17 @@ const reviewedOperations = new Map([
     ],
   ],
   [
+    "src/gateway/session-group-membership.read.ts",
+    [
+      {
+        tier: "W",
+        operations: ["readSessionGroupMembership"],
+        evidence:
+          "Runtime callers are session-group-catalog.kernel.ts in the shared-state worker and openclaw-state-read-handlers.ts in the read worker; other callers are tests.",
+      },
+    ],
+  ],
+  [
     "src/gateway/session-group-catalog.kernel.ts",
     [
       {
@@ -2524,9 +2553,13 @@ const reviewedOperations = new Map([
     [
       {
         tier: "W",
-        operations: ["loadMemorySourceFileState", "refreshMemorySessionSourceState"],
+        operations: [
+          "loadMemorySourceFileState",
+          "refreshMemorySourceState",
+          "restoreMemoryFileProvenance",
+        ],
         evidence:
-          "manager-publication.worker.ts source.state and manager-search.worker.ts source-state/recall-metadata are the only runtime callers. Source synchronization and inspection await MemoryIndexDatabase.readSourceState; the kernel remains directly callable only by isolated tests.",
+          "manager-publication.worker.ts and the reviewed PostgreSQL publication worker own source.refresh and source.restoreFileProvenance; manager-publication.worker.ts source.state and manager-search.worker.ts source-state/recall-metadata own reads. Source synchronization and inspection await MemoryIndexDatabase operations; the kernels remain directly callable only by isolated tests.",
       },
     ],
   ],
@@ -3868,6 +3901,10 @@ const exceptionModules = new Set([
   "src/infra/sqlite-staging-token.ts",
 ]);
 const cliModules = new Map([
+  [
+    "extensions/knowledge/recovery-api.ts",
+    "Only scripts/knowledge-recover-device.ts reads and rebinds an accepted plan under exclusive offline Gateway ownership. Normal publication stays on the Knowledge worker.",
+  ],
   [
     "src/trajectory/runtime-archive-read.ts",
     "Only the owner-local export-trajectories command reads these bounded native SQLite snapshots; Gateway registration and acknowledgment use the agent execution worker.",

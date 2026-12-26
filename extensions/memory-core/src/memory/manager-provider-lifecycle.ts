@@ -209,6 +209,7 @@ export abstract class MemoryProviderLifecycle extends MemoryEmbeddingRefusalOps 
       try {
         await this.syncAdmitted({ reason: "embedding-bootstrap-recovery", force: true });
       } catch (err) {
+        this.cliSignal?.throwIfAborted();
         const message = redactSensitiveText(formatErrorMessage(err), { mode: "tools" });
         log.warn(`memory sync failed (embedding-bootstrap-recovery): ${message}`);
         activeFailure = this.markEmbeddingBootstrapFailure(err, { retainProvider: true });
@@ -653,6 +654,7 @@ export abstract class MemoryProviderLifecycle extends MemoryEmbeddingRefusalOps 
         return false;
       }
       await this.ensureProviderInitializedOrRefused();
+      this.cliSignal?.throwIfAborted();
       if (!this.provider) {
         this.vector.semanticAvailable = false;
         return false;
@@ -707,12 +709,14 @@ export abstract class MemoryProviderLifecycle extends MemoryEmbeddingRefusalOps 
 
   async probeEmbeddingAvailability(): Promise<MemoryEmbeddingProbeResult> {
     return await this.withManagerOperation(async () => {
+      this.cliSignal?.throwIfAborted();
       const cached = this.getCachedEmbeddingAvailability();
       const recordedRefusal = cached ? undefined : this.readOnlyRecordedRefusal();
       if (cached || recordedRefusal) {
         return cached ?? this.cacheProbeResult({ ok: false, error: recordedRefusal });
       }
       await this.ensureProviderInitialized({ recheckRefusal: true });
+      this.cliSignal?.throwIfAborted();
       await this.adoptPublishedFallbackProviderIfMatched();
       if (!this.provider) {
         return this.cacheProbeResult({
@@ -721,7 +725,11 @@ export abstract class MemoryProviderLifecycle extends MemoryEmbeddingRefusalOps 
             this.providerUnavailableReason ?? "No embedding provider available (FTS-only mode)",
         });
       }
-      const signal = getAsyncWorkSignal();
+      const workSignal = getAsyncWorkSignal();
+      const signal =
+        this.cliSignal && workSignal
+          ? AbortSignal.any([this.cliSignal, workSignal])
+          : (this.cliSignal ?? workSignal);
       try {
         await this.probeEmbeddingProvider(this.provider, this.providerRuntime, signal);
         await this.forgetEmbeddingRefusal();
