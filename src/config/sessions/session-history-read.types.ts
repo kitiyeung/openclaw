@@ -44,7 +44,7 @@ export type SessionModelContextLimits = {
 };
 
 export type SessionTranscriptContextSelection =
-  | { maxBytes: number; maxEvents: number }
+  | { maxBytes: number; maxEvents: number; savedEntryId?: string }
   | { compaction: true };
 
 export type SessionTranscriptModelContext = {
