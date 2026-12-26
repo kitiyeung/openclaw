@@ -18,6 +18,7 @@ import { runInDetachedAsyncContext } from "../../../shared/detached-async-contex
 import { captureExecRequestPresence, stopTaskExecProcesses } from "../../bash-process-control.js";
 import { describeEndedTaskCommands } from "../../bash-process-observation.js";
 import {
+  listEvictedTaskExits,
   listExecSessionsForCancellation,
   listRunningSessions,
   listRunningYieldedCommands,
@@ -319,7 +320,7 @@ export function settlePendingSubagentProcessTask(session: ProcessSession) {
             session.startedByTaskRunId = taskRunId;
           }
           delete session.pendingSubagentTask;
-          for (const member of listExecSessionsForCancellation()) {
+          for (const member of [...listExecSessionsForCancellation(), ...listEvictedTaskExits()]) {
             if (member.pendingSubagentTask === pendingTask) {
               member.startedByTaskRunId = taskRunId;
               delete member.pendingSubagentTask;
@@ -524,7 +525,7 @@ export function stopEndedSubagentProcesses(event: { runIds: readonly string[] | 
     }
     boundAtCompletion.set(key, "unresolved");
     const scopes = new Set([run.childSessionKey]);
-    for (const session of listExecSessionsForCancellation()) {
+    for (const session of [...listExecSessionsForCancellation(), ...listEvictedTaskExits()]) {
       const pending = session.pendingSubagentTask;
       if (
         pending &&

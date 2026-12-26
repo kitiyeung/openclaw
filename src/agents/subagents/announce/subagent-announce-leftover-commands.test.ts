@@ -11,6 +11,7 @@ import {
   getFinishedSession,
   markBackgrounded,
   markExited,
+  settleExecSessionFinalization,
   type ProcessSession,
 } from "../../bash-process-registry.js";
 import { createProcessSessionFixture } from "../../bash-process-registry.test-helpers.js";
@@ -178,4 +179,19 @@ it.each([
 
   clearFinishedSessionsForScopes([childSessionKey]);
   expect(await readFindings()).not.toContain("Commands left behind");
+});
+
+it("reports a result dropped before its command settles once, under its final task owner", async () => {
+  const lint = startCommand("lint", "bash scripts/lint.sh", startedAt);
+  lint.taskOwnershipChecked = true;
+  lint.finalizing = true;
+  exitCommand(lint, 3, startedAt + 10);
+  finishOtherCommands(50, startedAt + 1_000);
+  expect(getFinishedSession("lint")).toBeUndefined();
+  lint.startedByTaskRunId = "leftover-run";
+
+  const settling = await readFindings();
+  expect(settling.split("- bash scripts/lint.sh (code 3)")).toHaveLength(2);
+  settleExecSessionFinalization(lint);
+  expect(await readFindings()).toBe(settling);
 });

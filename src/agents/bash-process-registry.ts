@@ -197,6 +197,7 @@ const runningSessions = new Map<string, ProcessSession>();
 const yieldWaiters = new Map<string, Map<ProcessSession, string | undefined>>();
 const pendingYieldWakes = new WeakSet<ProcessSession>();
 const finishedSessions = new Map<string, ProcessSession & { endedAt: number; expiresAt: number }>();
+const evictedSessions = new WeakSet<ProcessSession>();
 const evictedTaskExits = new Map<string, TaskCommandExit>();
 let processSessionStartOrders = new WeakMap<object, number>();
 let nextProcessSessionStartOrder = 0;
@@ -565,7 +566,15 @@ export function listEvictedTaskExits(): TaskCommandExit[] {
 
 function evictFinishedSession(session: ProcessSession): void {
   deleteFinishedSession(session.id);
+  evictedSessions.add(session);
+  if (activeExecSessions.get(session.id)?.session !== session) {
+    recordEvictedTaskExit(session);
+  }
+}
+
+function recordEvictedTaskExit(session: ProcessSession): void {
   if (
+    !evictedSessions.has(session) ||
     !(session.startedByTaskRunId || session.pendingSubagentTask) ||
     !hasUnreadTaskResult(session)
   ) {
@@ -803,6 +812,7 @@ export function settleExecSessionFinalization(session: ProcessSession): void {
   const active = activeExecSessions.get(session.id);
   if (active?.session === session) {
     activeExecSessions.delete(session.id);
+    recordEvictedTaskExit(session);
     active.settled?.resolve();
   }
 }
