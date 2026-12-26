@@ -6,6 +6,7 @@ import { createSessionActorCommittedOutcome } from "./session-actor-receipt.js";
 import type { SessionActorHotState } from "./session-actor-state.types.js";
 import {
   advanceSessionActorTranscriptReplica as advance,
+  readHeldSessionActorTranscriptRows as readHeld,
   readSessionActorTranscriptContext as readContext,
   rewriteSessionActorTranscriptReplica as rewrite,
   seedSessionActorTranscriptContext as seed,
@@ -253,6 +254,13 @@ describe("actor transcript context replica", () => {
       expect(
         readContext(advance(retained, outcome), outcome.receipt.postimage, limits),
       ).toBeUndefined();
+    });
+
+    it("never hands a skipped entry's placeholder to the next read as its payload", () => {
+      const { hot, prepared } = skipped();
+      const retained = seed(undefined, hot, prepared, limits);
+      const held = readHeld(retained, hot);
+      expect([...(held?.rows.keys() ?? [])]).toEqual([1, 3, 4]);
     });
 
     it("reads again when a fence selects an entry whose payload was skipped", () => {
