@@ -820,7 +820,12 @@ export function createExecTool(defaults?: RunnerExecToolDefaults) {
                 warningText: getWarningText(),
                 session: run.session,
               })
-            : buildExecRunningResult(run, requestedYieldMs, warnings);
+            : buildExecRunningResult(
+                run,
+                requestedYieldMs,
+                warnings,
+                defaults?.sessionsYieldAvailabilityRef?.value === true,
+              );
         await reportExecFileReads(
           params.command,
           toolResult.details,

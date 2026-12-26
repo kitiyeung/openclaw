@@ -258,7 +258,10 @@ export async function followMcpTask(
   const yielded = createDeferredCore<McpTaskResult>();
   const yieldToBackground = () => {
     markBackgrounded(session);
-    const exitWake = describeExitWake(session);
+    const exitWake = describeExitWake(
+      session,
+      defaults.sessionsYieldAvailabilityRef?.value === true,
+    );
     const notice = [
       `The MCP server is still working on this call; it now runs in the background as session ${session.id}.`,
       exitWake ? `${exitWake} now.` : EXEC_MANUAL_COLLECTION_FOLLOW_UP,

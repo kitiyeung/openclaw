@@ -37,7 +37,6 @@ import {
   renderExecDroppedOutputNote,
   appendExecTimeoutRetryGuidance,
   describeExitWake,
-  hasExitWake,
   renderExecExitLabel,
 } from "./bash-tools.exec-output.js";
 import { PROCESS_ACTION_GUIDANCE, PROCESS_TOOL_ACTIONS } from "./bash-tools.process-actions.js";
@@ -73,6 +72,7 @@ export type ProcessToolDefaults = {
   agentId?: string;
   sessionStore?: string;
   sandboxContainerName?: string;
+  sessionsYieldAvailabilityRef?: { value?: boolean };
 };
 
 const DEFAULT_LOG_TAIL_LINES = 200;
@@ -353,11 +353,14 @@ export function createProcessTool(
     MAX_INPUT_WAIT_IDLE_MS,
   );
 
+  const describeSessionExitWake = (session: ProcessSession) =>
+    describeExitWake(session, defaults?.sessionsYieldAvailabilityRef?.value === true);
+
   const describeRunningSession = (session: ProcessSession) => {
     const lastOutputAt = session.processActivity?.lastOutputAtMs ?? session.startedAt;
     const stdinWritable = isWritableStdin(session.stdin);
     return {
-      ...(hasExitWake(session) ? {} : { followUp: EXEC_MANUAL_COLLECTION_FOLLOW_UP }),
+      ...(describeSessionExitWake(session) ? {} : { followUp: EXEC_MANUAL_COLLECTION_FOLLOW_UP }),
       stdinWritable,
       waitingForInput: stdinWritable && Date.now() - lastOutputAt >= inputWaitIdleMs,
     };
@@ -565,7 +568,7 @@ export function createProcessTool(
           const wakesThisSession =
             !defaults?.scopeKey || scopedSession.scopeKey === defaults.scopeKey;
           const exitWake =
-            hasNewOutput || !wakesThisSession ? undefined : describeExitWake(scopedSession);
+            hasNewOutput || !wakesThisSession ? undefined : describeSessionExitWake(scopedSession);
           const exitWakeHint = !exitWake
             ? ""
             : poll && poll.emptyPolls >= 2

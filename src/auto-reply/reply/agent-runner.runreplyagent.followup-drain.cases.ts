@@ -160,7 +160,8 @@ export function registerFollowupDrainCases({
     "tells the turn's tools whether a waiting request receives its reply (%s)",
     async (requestWaits) => {
       let answersWaitingRequest: boolean | undefined;
-      await mockAcceptedWaitingStatusRun(runEmbeddedAgentMock, async () => {
+      runEmbeddedAgentMock.mockImplementationOnce(async (params: AgentRunParams) => {
+        await params.preparedRunAdmission?.admit("embedded");
         answersWaitingRequest = currentExecRequestAnswersWaitingRequest();
         return { meta: { durationMs: 0 } };
       });
