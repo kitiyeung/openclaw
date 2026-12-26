@@ -86,3 +86,16 @@ f19eb69daadc Up 2 minutes
   Desktop window: the sandbox browser is shown
 13:05:23 Gateway log: 2026-12-25T13:05:10.503+00:00 [gateway] sandbox browser lookup failed: AbortError: Aborted
 13:05:27 Gateway stopped
+
+== 6. Old settings, with the repair that the message now names; Gateway built from commit b18166cdb2b9c4fe4033db6ec10dee4217063e0a
+09:28:32 Gateway is up: OpenClaw 2026.12.18 (b18166c)
+09:28:51 agent turn opened a page (exit 0); browser container: ee4f1ff83e20 Up 11 seconds
+09:28:54 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 14000 (exit 0)
+09:29:01 agent turn opened a page (exit 0); browser container: ee4f1ff83e20 Up 21 seconds
+09:29:01 open the Desktop pane in the chat
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Leave the agent idle for more than five minutes, then let it open a page and reopen Desktop.
+09:29:09 do what the message says: agent idle for 5 min 20 s
+09:34:34 agent turn opened a page (exit 0); browser container: bf6b635d2ea9 Up 1 second
+09:34:34 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+09:34:45 Gateway stopped

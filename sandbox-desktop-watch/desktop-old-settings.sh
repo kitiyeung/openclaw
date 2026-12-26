@@ -41,3 +41,11 @@ kill -STOP $D; say "the Docker daemon stops answering; Host Desktop is off"; pan
 kill -CONT $D; say "the Docker daemon answers again"; pane 10-docker-back
 say "Gateway log: $(grep -h 'sandbox browser lookup failed' $R/gw.log | tail -1)"
 down
+
+# part 6
+B=agents.defaults.sandbox.browser
+docker ps -aq --filter name=openclaw-sbx | xargs -r docker rm -f >/dev/null
+up; turn
+set_ $B.autoStartTimeoutMs 14000; turn; pane 11-old-settings-pane
+say "do what the message says: agent idle for 5 min 20 s"; sleep 320; turn; pane 12-new-browser
+down
