@@ -17,7 +17,8 @@ import {
   compareProcessSessionStartOrder,
   describeTaskCommandExit,
   getSession,
-  hasUnreadTaskResult,
+  hasBackgroundResult,
+  hasDeliveredExit,
   listEvictedTaskExits,
   listExecSessionsForCancellation,
   listFinishedSessions,
@@ -179,7 +180,10 @@ export function describeEndedTaskCommands(
           session.cancellationRequested)),
   );
   const results = sessions
-    .filter((session) => !stopped.includes(session) && hasUnreadTaskResult(session))
+    .filter(
+      (session) =>
+        !stopped.includes(session) && hasBackgroundResult(session) && !hasDeliveredExit(session),
+    )
     .map(describeTaskCommandExit)
     .concat(listEvictedTaskExits().filter(matches))
     .toSorted((a, b) => -compareProcessSessionStartOrder(a, b));

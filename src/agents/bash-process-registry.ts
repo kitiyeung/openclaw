@@ -551,13 +551,8 @@ export function describeTaskCommandExit(session: ProcessSession): TaskCommandExi
   return exit;
 }
 
-export function hasUnreadTaskResult(session: ProcessSession): boolean {
-  return (
-    session.backgrounded &&
-    !session.cancellationRequested &&
-    !session.requestCancelled &&
-    !hasDeliveredExit(session)
-  );
+export function hasBackgroundResult(session: ProcessSession): boolean {
+  return session.backgrounded && !session.cancellationRequested && !session.requestCancelled;
 }
 
 export function listEvictedTaskExits(): TaskCommandExit[] {
@@ -576,7 +571,8 @@ function recordEvictedTaskExit(session: ProcessSession): void {
   if (
     !evictedSessions.has(session) ||
     !(session.startedByTaskRunId || session.pendingSubagentTask) ||
-    !hasUnreadTaskResult(session)
+    !hasBackgroundResult(session) ||
+    hasDeliveredExit(session)
   ) {
     return;
   }
