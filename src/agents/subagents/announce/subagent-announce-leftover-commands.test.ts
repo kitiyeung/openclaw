@@ -5,7 +5,10 @@ import {
   resetSystemEventsForTest,
 } from "../../../infra/system-events.js";
 import {
+  acknowledgeNotifyOnExitFrom,
   addSession,
+  clearFinishedSessionsForScopes,
+  getFinishedSession,
   markBackgrounded,
   markExited,
   type ProcessSession,
@@ -34,9 +37,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function startCommand(id: string, command: string, at: number): ProcessSession {
+function startCommand(id: string, command: string, at: number, cleanupMs?: number): ProcessSession {
   vi.setSystemTime(at);
-  const session = createProcessSessionFixture({ id, command, startedAt: at });
+  const session = createProcessSessionFixture({ id, command, startedAt: at, cleanupMs });
   Object.assign(session, {
     scopeKey: childSessionKey,
     sessionKey: childSessionKey,
@@ -128,4 +131,51 @@ it("counts an exit notice the child's turn adopted as received, and reports noth
 
   startCommand("tests", "bash scripts/run-tests.sh", startedAt + 10_000);
   expect(await readFindings({ spawnMode: "session" })).not.toContain("Commands left behind");
+});
+
+function finishOtherCommands(count: number, at: number) {
+  for (let i = 0; i < count; i++) {
+    const other = startCommand(`other-${i}`, "pnpm build", at + i);
+    other.scopeKey = other.sessionKey = "agent:other:main";
+    other.agentId = "other";
+    exitCommand(other, 0, at + i);
+  }
+}
+
+it.each([
+  { dropped: "other agents' commands fill the finished list", others: 50, cleanupMs: undefined },
+  { dropped: "the finished result expires", others: 0, cleanupMs: 60_000 },
+])("reports unread exits after $dropped", async ({ others, cleanupMs }) => {
+  const own = ["lint", "docs", "types"].map((name, i) => {
+    const session = startCommand(name, `bash scripts/${name}.sh`, startedAt + i, cleanupMs);
+    session.startedByTaskRunId = "leftover-run";
+    exitCommand(session, i, startedAt + 10 + i);
+    return session;
+  });
+  const [, docs, types] = own;
+  await maybeNotifyOnExit(docs!, "failed", true);
+  finishOtherCommands(others, startedAt + 1_000);
+  await vi.advanceTimersByTimeAsync(70_000);
+  expect(getFinishedSession("lint")).toBeUndefined();
+
+  const unread = await readFindings();
+  expect(unread).toContain(
+    [
+      "Commands that exited; the worker never received the result:",
+      "- bash scripts/lint.sh (code 0)",
+      "- bash scripts/docs.sh (code 1)",
+      "- bash scripts/types.sh (code 2)",
+      "</prompt-data>",
+    ].join("\n"),
+  );
+
+  adoptSelectedSystemEventEntries(childSessionKey, peekSystemEventEntries(childSessionKey));
+  acknowledgeNotifyOnExitFrom(types!, { agentId: "main", sessionKey: childSessionKey });
+  const remaining = await readFindings();
+  expect(remaining).toContain("- bash scripts/lint.sh (code 0)");
+  expect(remaining).not.toContain("docs.sh");
+  expect(remaining).not.toContain("types.sh");
+
+  clearFinishedSessionsForScopes([childSessionKey]);
+  expect(await readFindings()).not.toContain("Commands left behind");
 });

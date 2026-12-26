@@ -32,7 +32,7 @@ import {
 } from "./bash-process-output.js";
 import type { ExecOutputTrimPlan } from "./bash-tools.exec-output-trim.js";
 import { hasExitWake } from "./bash-tools.exec-output.js";
-import { clampWithDefault, readEnvInt } from "./bash-tools.shared.js";
+import { clampWithDefault, formatProcessListLabel, readEnvInt } from "./bash-tools.shared.js";
 import type { PrivateTempFileStream } from "./sessions/tools/private-temp-file.js";
 
 export { tail } from "./bash-process-output.js";
@@ -43,6 +43,7 @@ const MAX_JOB_TTL_MS = 3 * 60 * 60 * 1000;
 const DEFAULT_PENDING_OUTPUT_CHARS = 30_000;
 const MAX_FINISHED_SESSION_COUNT = 50;
 const MAX_FINISHED_SESSION_OUTPUT_CHARS = 2_000_000;
+const MAX_EVICTED_TASK_EXITS = 1_000;
 
 function clampTtl(value: number | undefined) {
   return clampWithDefault(value, DEFAULT_JOB_TTL_MS, MIN_JOB_TTL_MS, MAX_JOB_TTL_MS);
@@ -160,6 +161,20 @@ export interface ProcessSession {
   bracketedPasteEnabled?: boolean;
 }
 
+export type TaskCommandOwner = Pick<
+  ProcessSession,
+  | "scopeKey"
+  | "sessionKey"
+  | "startedAt"
+  | "startedByRunId"
+  | "startedByTaskRunId"
+  | "taskOwnershipChecked"
+  | "pendingSubagentTask"
+>;
+
+type TaskCommandExit = TaskCommandOwner &
+  Pick<ProcessSession, "exitCode" | "exitSignal"> & { label: string; restoredResult?: boolean };
+
 export function createProcessSession(
   params: Omit<ProcessSession, "output" | "aggregated" | "tail" | "pendingOutput">,
 ): ProcessSession {
@@ -182,6 +197,7 @@ const runningSessions = new Map<string, ProcessSession>();
 const yieldWaiters = new Map<string, Map<ProcessSession, string | undefined>>();
 const pendingYieldWakes = new WeakSet<ProcessSession>();
 const finishedSessions = new Map<string, ProcessSession & { endedAt: number; expiresAt: number }>();
+const evictedTaskExits = new Map<string, TaskCommandExit>();
 let processSessionStartOrders = new WeakMap<object, number>();
 let nextProcessSessionStartOrder = 0;
 const processInstances = new WeakMap<ProcessSession, { id: string; ownerDigest?: string }>();
@@ -516,6 +532,59 @@ function deleteFinishedSession(id: string): boolean {
   return true;
 }
 
+export function describeTaskCommandExit(session: ProcessSession): TaskCommandExit {
+  const exit: TaskCommandExit = {
+    label: formatProcessListLabel(session.command),
+    restoredResult: session.durable?.restoredResult,
+    exitCode: session.exitCode,
+    exitSignal: session.exitSignal,
+    scopeKey: session.scopeKey,
+    sessionKey: session.sessionKey,
+    startedAt: session.startedAt,
+    startedByRunId: session.startedByRunId,
+    startedByTaskRunId: session.startedByTaskRunId,
+    taskOwnershipChecked: session.taskOwnershipChecked,
+    pendingSubagentTask: session.pendingSubagentTask,
+  };
+  processSessionStartOrders.set(exit, processSessionStartOrders.get(session)!);
+  return exit;
+}
+
+export function hasUnreadTaskResult(session: ProcessSession): boolean {
+  return (
+    session.backgrounded &&
+    !session.cancellationRequested &&
+    !session.requestCancelled &&
+    !hasDeliveredExit(session)
+  );
+}
+
+export function listEvictedTaskExits(): TaskCommandExit[] {
+  return [...evictedTaskExits.values()];
+}
+
+function evictFinishedSession(session: ProcessSession): void {
+  deleteFinishedSession(session.id);
+  if (
+    !(session.startedByTaskRunId || session.pendingSubagentTask) ||
+    !hasUnreadTaskResult(session)
+  ) {
+    return;
+  }
+  evictedTaskExits.set(processSessionInstanceId(session), describeTaskCommandExit(session));
+  const oldest = evictedTaskExits.keys().next().value;
+  if (oldest !== undefined && evictedTaskExits.size > MAX_EVICTED_TASK_EXITS) {
+    evictedTaskExits.delete(oldest);
+  }
+}
+
+function forgetEvictedTaskExit(session: ProcessSession): void {
+  const instance = processInstances.get(session);
+  if (instance) {
+    evictedTaskExits.delete(instance.id);
+  }
+}
+
 export function deleteSession(id: string) {
   const session = runningSessions.get(id);
   runningSessions.delete(id);
@@ -541,6 +610,11 @@ export function clearFinishedSessionsForScopes(scopeKeys: Iterable<string>): voi
   for (const [id, session] of finishedSessions) {
     if (session.scopeKey && retiredScopes.has(session.scopeKey)) {
       deleteFinishedSession(id);
+    }
+  }
+  for (const [instanceId, exit] of evictedTaskExits) {
+    if (exit.scopeKey && retiredScopes.has(exit.scopeKey)) {
+      evictedTaskExits.delete(instanceId);
     }
   }
   scheduleSweeper();
@@ -800,6 +874,7 @@ export function acknowledgeNotifyOnExitFrom(
 ): void {
   if (!session.mcpTask && matchesProcessOwner(session, reader)) {
     session.terminalPollObserved = true;
+    forgetEvictedTaskExit(session);
     removeNotifyOnExit(session);
   }
 }
@@ -898,7 +973,7 @@ function pruneFinishedSessions(): void {
       break;
     }
     if (id !== newest && !awaitsRunDelivery(retained)) {
-      deleteFinishedSession(id);
+      evictFinishedSession(retained);
     }
   }
   scheduleSweeper();
@@ -972,6 +1047,7 @@ const adoptedExitNotices = new WeakSet<ProcessSession>();
 
 export function markExitNoticeAdopted(session: ProcessSession): void {
   adoptedExitNotices.add(session);
+  forgetEvictedTaskExit(session);
 }
 
 export function hasDeliveredExit(session: ProcessSession): boolean {
@@ -1005,6 +1081,7 @@ function resetProcessRegistryForTests() {
   pendingChanges.clear();
   runningSessions.clear();
   finishedSessions.clear();
+  evictedTaskExits.clear();
   processSessionStartOrders = new WeakMap();
   nextProcessSessionStartOrder = 0;
   finishedSessionOutputChars = 0;
@@ -1025,10 +1102,10 @@ if (process.env.VITEST || process.env.NODE_ENV === "test") {
 function scheduleSweeper() {
   const now = Date.now();
   let nextExpiration = Number.POSITIVE_INFINITY;
-  for (const [id, session] of finishedSessions) {
+  for (const session of finishedSessions.values()) {
     if (session.expiresAt <= now) {
       if (!awaitsRunDelivery(session)) {
-        deleteFinishedSession(id);
+        evictFinishedSession(session);
       }
     } else {
       nextExpiration = Math.min(nextExpiration, session.expiresAt);

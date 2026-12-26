@@ -15,14 +15,17 @@ import {
 } from "./bash-process-control.js";
 import {
   compareProcessSessionStartOrder,
+  describeTaskCommandExit,
   getSession,
-  hasDeliveredExit,
+  hasUnreadTaskResult,
+  listEvictedTaskExits,
   listExecSessionsForCancellation,
   listFinishedSessions,
   listRunningSessions,
   processSessionInstanceId,
   tail,
   type ProcessSession,
+  type TaskCommandOwner,
 } from "./bash-process-registry.js";
 import { renderExecExitLabel } from "./bash-tools.exec-output.js";
 import { deriveSessionName, formatProcessListLabel } from "./bash-tools.shared.js";
@@ -160,7 +163,7 @@ export function readBackgroundProcesses(
 }
 
 export function describeEndedTaskCommands(
-  matches: (session: ProcessSession) => boolean,
+  matches: (command: TaskCommandOwner) => boolean,
   endedAt: number,
 ): string | undefined {
   const sessions = listExecSessionsForCancellation()
@@ -174,55 +177,47 @@ export function describeEndedTaskCommands(
           session.requestCancelled ||
           session.cancellationRequested)),
   );
-  const results = sessions.filter(
-    (session) =>
-      !stopped.includes(session) &&
-      session.backgrounded &&
-      !session.cancellationRequested &&
-      !session.requestCancelled &&
-      !hasDeliveredExit(session),
-  );
-  const section = (
-    heading: string,
-    rows: ProcessSession[],
-    detail: (s: ProcessSession) => string,
-  ) =>
+  const results = sessions
+    .filter((session) => !stopped.includes(session) && hasUnreadTaskResult(session))
+    .map(describeTaskCommandExit)
+    .concat(listEvictedTaskExits().filter(matches))
+    .toSorted((a, b) => -compareProcessSessionStartOrder(a, b));
+  const section = (heading: string, rows: string[]) =>
     rows.length === 0
       ? undefined
       : [
           heading,
-          ...rows
-            .slice(0, MAX_ENDED_TASK_COMMANDS)
-            .map((session) => `- ${formatProcessListLabel(session.command)} (${detail(session)})`),
+          ...rows.slice(0, MAX_ENDED_TASK_COMMANDS).map((row) => `- ${row}`),
           ...(rows.length > MAX_ENDED_TASK_COMMANDS
             ? [`- ${rows.length - MAX_ENDED_TASK_COMMANDS} more not shown`]
             : []),
         ].join("\n");
+  const exitRows = (restored: boolean) =>
+    results
+      .filter((exit) => Boolean(exit.restoredResult) === restored)
+      .map((exit) => `${exit.label} (${renderExecExitLabel(exit)})`);
   const sections = [
-    section("Command status:", stopped, (session) => {
-      const ranUntil = session.endedAt ?? Date.now();
-      return `ran ${formatDurationCompact(ranUntil - session.startedAt) ?? "0s"}, ${
-        session.cleanupUncertain || session.finalizationFailed
-          ? "stop not confirmed"
-          : session.exited
-            ? isConfirmedRequestedStop(session)
-              ? "stopped"
-              : `exited, ${renderExecExitLabel(session)}`
-            : session.cancellationRequested
-              ? "stopping"
-              : "still running"
-      }`;
-    }),
     section(
-      "Commands that exited; the worker never received the result:",
-      results.filter((session) => !session.durable?.restoredResult),
-      renderExecExitLabel,
+      "Command status:",
+      stopped.map((session) => {
+        const ranUntil = session.endedAt ?? Date.now();
+        return `${formatProcessListLabel(session.command)} (ran ${
+          formatDurationCompact(ranUntil - session.startedAt) ?? "0s"
+        }, ${
+          session.cleanupUncertain || session.finalizationFailed
+            ? "stop not confirmed"
+            : session.exited
+              ? isConfirmedRequestedStop(session)
+                ? "stopped"
+                : `exited, ${renderExecExitLabel(session)}`
+              : session.cancellationRequested
+                ? "stopping"
+                : "still running"
+        })`;
+      }),
     ),
-    section(
-      "Commands that exited:",
-      results.filter((session) => session.durable?.restoredResult),
-      renderExecExitLabel,
-    ),
+    section("Commands that exited; the worker never received the result:", exitRows(false)),
+    section("Commands that exited:", exitRows(true)),
   ].filter(Boolean);
   return sections.length > 0 ? sections.join("\n\n") : undefined;
 }
