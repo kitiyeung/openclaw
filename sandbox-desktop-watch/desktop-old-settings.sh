@@ -65,3 +65,20 @@ pane 16-docker-policy
 say "Gateway log: $(grep -h 'sandbox browser lookup failed' $R/gw.log | tail -1)"
 rm -f /tmp/oc-up/deny; pane 17-policy-allows-again
 down; echo '{}' > /etc/docker/daemon.json; pkill -HUP -x dockerd; pkill -f rig/authz.py
+
+# part 8
+boxes(){ docker ps --format '    {{.Names}}  {{.Status}}' --filter name=sbx-browser; }
+docker ps -aq --filter name=openclaw-sbx | xargs -r docker rm -f >/dev/null
+up
+bash $R/turn-other.sh "OPEN-PAGE http://172.17.0.1:19803/order.html?$RANDOM" > $R/turn.out 2>&1; say "the second agent, with a workspace of its own, starts the shared browser (exit $?); browser container: $(box)"
+say "look from the first agent's chat, before its first turn"; pane 18-started-by-the-other-agent
+turn; pane 19-both-agents
+n=$(docker ps --format '{{.Names}}' --filter name=sbx-browser); img=$(docker inspect -f '{{.Config.Image}}' $n)
+docker inspect -f '{{range $k,$v := .Config.Labels}}{{$k}}={{$v}}{{"\n"}}{{end}}' $n | grep openclaw > $R/labels
+mapfile -t b < <(docker inspect -f '{{range .HostConfig.Binds}}{{println .}}{{end}}' $n | grep .)
+v=(); for x in "${b[@]}"; do v+=(-v "$x"); done
+docker rm -f $n >/dev/null; docker run -d --name $n --label-file $R/labels "${v[@]}" --entrypoint sleep $img 3600 >/dev/null
+say "a container with the same name, labels and mounts, but no viewer port, takes its place:"; boxes
+pane 20-no-viewer | tee $R/look.out
+cmd=$(grep -o '`docker rm[^`]*`' $R/look.out | tr -d '`'); down; say "run the command from the message: $cmd"; $cmd | sed 's/^/  /'
+up; turn; pane 21-new-browser; down

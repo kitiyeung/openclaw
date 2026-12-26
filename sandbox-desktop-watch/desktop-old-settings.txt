@@ -125,3 +125,25 @@ Error response from daemon: authorization denied by plugin example-policy: conta
 10:47:51 open the Desktop pane in the chat
   Desktop window: the sandbox browser is shown
 10:48:02 Gateway stopped
+
+== 8. A browser that another agent started, and a browser without a viewer; Gateway built from commit b7f8a7660cc19bdbdc60c2bb332e7027037e7bb5
+11:49:45 Gateway is up: OpenClaw 2026.12.18 (b7f8a76)
+11:50:34 the second agent, with a workspace of its own, starts the shared browser (exit 0); browser container: e48390fe9101 Up 3 seconds
+11:50:34 look from the first agent's chat, before its first turn
+11:50:34 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+11:50:45 agent turn opened a page (exit 0); browser container: e48390fe9101 Up 14 seconds
+11:50:45 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+11:50:53 a container with the same name, labels and mounts, but no viewer port, takes its place:
+openclaw-sbx-browser-shared  Up Less than a second
+11:50:53 open the Desktop pane in the chat
+  Desktop window: The running sandbox browser was not started the way Desktop needs, and the agent keeps using it. To replace only this browser, stop the Gateway and remove its container with `docker rm --force openclaw-sbx-browser-shared`. Then start the Gateway, let the agent open a page, and reopen Desktop.
+11:51:03 Gateway stopped
+11:51:03 run the command from the message: docker rm --force openclaw-sbx-browser-shared
+  openclaw-sbx-browser-shared
+11:51:10 Gateway is up: OpenClaw 2026.12.18 (b7f8a76)
+11:51:34 agent turn opened a page (exit 0); browser container: ab7b0023a1b7 Up 2 seconds
+11:51:34 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+11:51:45 Gateway stopped
