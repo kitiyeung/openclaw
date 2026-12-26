@@ -99,3 +99,29 @@ f19eb69daadc Up 2 minutes
 09:34:34 open the Desktop pane in the chat
   Desktop window: the sandbox browser is shown
 09:34:45 Gateway stopped
+
+== 7. Scope shared, two agents that share one browser, then a Docker authorization policy; Gateway built from b0145711128bf60f00ef79218e6a5969d7573321 without its last edit, which changes one TypeScript type only (local build 8f0b00750b)
+10:35:43 Gateway is up: OpenClaw 2026.12.18 (8f0b007)
+10:36:11 agent turn opened a page (exit 0); browser container: e96f4be103c3 Up 5 seconds
+10:36:13 the second agent, which shares the sandbox, opened a page (exit 0); browser container: e96f4be103c3 Up 7 seconds
+10:36:15 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 15000 (exit 0)
+10:36:22 agent turn opened a page (exit 0); browser container: e96f4be103c3 Up 17 seconds
+10:36:22 open the Desktop pane in the chat
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Leave every agent that shares this browser idle for more than five minutes. Then let the agent open a page, which starts a new browser, and reopen Desktop.
+10:36:33 only the first agent is idle, for 5 min 20 s
+10:39:15 the second agent, which shares the sandbox, opened a page (exit 0); browser container: e96f4be103c3 Up 3 minutes
+10:41:58 agent turn opened a page (exit 0); browser container: e96f4be103c3 Up 5 minutes
+10:41:58 open the Desktop pane in the chat
+  Desktop window: The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Leave every agent that shares this browser idle for more than five minutes. Then let the agent open a page, which starts a new browser, and reopen Desktop.
+10:42:06 now both agents are idle for 5 min 20 s
+10:47:30 agent turn opened a page (exit 0); browser container: edcad7397253 Up 1 second
+10:47:30 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+10:47:43 Docker's authorization plugin denies container inspection
+Error response from daemon: authorization denied by plugin example-policy: container inspection is not allowed
+10:47:43 open the Desktop pane in the chat
+  Desktop window: Docker's authorization policy refused the check, so the Gateway cannot check for a sandbox browser. Ask the Docker administrator to allow the Gateway to inspect containers, then reopen Desktop.
+10:47:51 Gateway log: 2026-12-26T10:47:48.010+00:00 [gateway] sandbox browser lookup failed: Error: Unable to inspect Docker sandbox openclaw-sbx-browser-shared: Error response from daemon: authorization denied by plugin example-policy: container inspection is not allowed
+10:47:51 open the Desktop pane in the chat
+  Desktop window: the sandbox browser is shown
+10:48:02 Gateway stopped

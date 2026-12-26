@@ -49,3 +49,19 @@ up; turn
 set_ $B.autoStartTimeoutMs 14000; turn; pane 11-old-settings-pane
 say "do what the message says: agent idle for 5 min 20 s"; sleep 320; turn; pane 12-new-browser
 down
+
+# part 7
+B=agents.defaults.sandbox.browser
+other(){ bash $R/turn-other.sh "OPEN-PAGE http://172.17.0.1:19803/order.html?$RANDOM" > $R/turn.out 2>&1; say "the second agent, which shares the sandbox, opened a page (exit $?); browser container: $(box)"; }
+docker ps -aq --filter name=openclaw-sbx | xargs -r docker rm -f >/dev/null
+up; turn; other
+set_ $B.autoStartTimeoutMs 15000; turn; pane 13-shared-old-settings
+say "only the first agent is idle, for 5 min 20 s"; sleep 160; other; sleep 160; turn; pane 14-shared-still-old
+say "now both agents are idle for 5 min 20 s"; sleep 320; turn; pane 15-shared-new-browser
+mkdir -p /tmp/oc-up /etc/docker; (setsid nohup python3 $R/authz.py >/dev/null 2>&1 &); sleep 2
+echo '{"authorization-plugins":["example-policy"]}' > /etc/docker/daemon.json; pkill -HUP -x dockerd; sleep 3; touch /tmp/oc-up/deny
+say "Docker's authorization plugin denies container inspection"; docker inspect $(docker ps -q | head -1) 2>&1 >/dev/null | tail -1
+pane 16-docker-policy
+say "Gateway log: $(grep -h 'sandbox browser lookup failed' $R/gw.log | tail -1)"
+rm -f /tmp/oc-up/deny; pane 17-policy-allows-again
+down; echo '{}' > /etc/docker/daemon.json; pkill -HUP -x dockerd; pkill -f rig/authz.py
