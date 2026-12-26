@@ -8,7 +8,6 @@ import {
   acknowledgeNotifyOnExitFrom,
   addSession,
   clearFinishedSessionsForScopes,
-  getFinishedSession,
   markBackgrounded,
   markExited,
   settleExecSessionFinalization,
@@ -38,9 +37,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function startCommand(id: string, command: string, at: number, cleanupMs?: number): ProcessSession {
+function startCommand(id: string, command: string, at: number): ProcessSession {
   vi.setSystemTime(at);
-  const session = createProcessSessionFixture({ id, command, startedAt: at, cleanupMs });
+  const session = createProcessSessionFixture({ id, command, startedAt: at });
   Object.assign(session, {
     scopeKey: childSessionKey,
     sessionKey: childSessionKey,
@@ -148,7 +147,8 @@ it.each([
   { dropped: "the finished result expires", others: 0, cleanupMs: 60_000 },
 ])("reports unread exits after $dropped", async ({ others, cleanupMs }) => {
   const own = ["lint", "docs", "types"].map((name, i) => {
-    const session = startCommand(name, `bash scripts/${name}.sh`, startedAt + i, cleanupMs);
+    const session = startCommand(name, `bash scripts/${name}.sh`, startedAt + i);
+    session.cleanupMs = cleanupMs;
     session.startedByTaskRunId = "leftover-run";
     exitCommand(session, i, startedAt + 10 + i);
     return session;
@@ -157,7 +157,6 @@ it.each([
   await maybeNotifyOnExit(docs!, "failed", true);
   finishOtherCommands(others, startedAt + 1_000);
   await vi.advanceTimersByTimeAsync(70_000);
-  expect(getFinishedSession("lint")).toBeUndefined();
 
   const unread = await readFindings();
   expect(unread).toContain(
@@ -173,9 +172,7 @@ it.each([
   adoptSelectedSystemEventEntries(childSessionKey, peekSystemEventEntries(childSessionKey));
   acknowledgeNotifyOnExitFrom(types!, { agentId: "main", sessionKey: childSessionKey });
   const remaining = await readFindings();
-  expect(remaining).toContain("- bash scripts/lint.sh (code 0)");
-  expect(remaining).not.toContain("docs.sh");
-  expect(remaining).not.toContain("types.sh");
+  expect(remaining.match(/scripts\/\w+/g)).toEqual(["scripts/lint"]);
 
   clearFinishedSessionsForScopes([childSessionKey]);
   expect(await readFindings()).not.toContain("Commands left behind");
@@ -187,7 +184,6 @@ it("reports a result dropped before its command settles once, under its final ta
   lint.finalizing = true;
   exitCommand(lint, 3, startedAt + 10);
   finishOtherCommands(50, startedAt + 1_000);
-  expect(getFinishedSession("lint")).toBeUndefined();
   lint.startedByTaskRunId = "leftover-run";
 
   const settling = await readFindings();

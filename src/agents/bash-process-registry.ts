@@ -172,7 +172,7 @@ export type TaskCommandOwner = Pick<
   | "pendingSubagentTask"
 >;
 
-type TaskCommandExit = TaskCommandOwner &
+export type TaskCommandExit = TaskCommandOwner &
   Pick<ProcessSession, "exitCode" | "exitSignal"> & { label: string; restoredResult?: boolean };
 
 export function createProcessSession(
@@ -581,17 +581,13 @@ function recordEvictedTaskExit(session: ProcessSession): void {
     return;
   }
   evictedTaskExits.set(processSessionInstanceId(session), describeTaskCommandExit(session));
-  const oldest = evictedTaskExits.keys().next().value;
-  if (oldest !== undefined && evictedTaskExits.size > MAX_EVICTED_TASK_EXITS) {
-    evictedTaskExits.delete(oldest);
+  if (evictedTaskExits.size > MAX_EVICTED_TASK_EXITS) {
+    evictedTaskExits.delete(evictedTaskExits.keys().next().value!);
   }
 }
 
 function forgetEvictedTaskExit(session: ProcessSession): void {
-  const instance = processInstances.get(session);
-  if (instance) {
-    evictedTaskExits.delete(instance.id);
-  }
+  evictedTaskExits.delete(processInstances.get(session)?.id ?? "");
 }
 
 export function deleteSession(id: string) {
