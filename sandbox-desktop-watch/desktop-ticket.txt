@@ -1,0 +1,34 @@
+== 4. An unused ticket after a settings change
+15:18:03 Gateway is up: OpenClaw 2026.12.21 (456b73f)
+15:18:15 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: cee918518b37 openclaw-sbx-browser-shared, Up 3 seconds
+15:18:20 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+15:18:32 12 seconds later, with no change, let the viewer connect
+  the ticket opens a stream from the browser
+15:18:40 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+15:18:43 config set agents.defaults.sandbox.browser.enabled false (exit 0)
+15:18:47 the browser still runs: cee918518b37 openclaw-sbx-browser-shared, Up 35 seconds
+15:18:47 let the viewer connect
+  the upgrade is refused, no stream (1006)
+  Reconnect: Reconnect Couldn’t connect to the desktop The sandbox browser is turned off for this session. Set `sandbox.browser.enabled` to `true`, let the agent open a page, then reopen Desktop.
+15:19:16 the setting is changed back (exit 0)
+15:19:24 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+15:19:27 config set tools.sandbox.tools {"deny":["browser"]} (exit 0)
+15:19:31 let the viewer connect
+  the upgrade is refused, no stream (1006)
+  Reconnect: Reconnect Couldn’t connect to the desktop The sandbox tool policy does not allow the browser tool for this session. Allow `browser` in `tools.sandbox.tools`, let the agent open a page, then reopen Desktop.
+15:20:00 the policy is changed back (exit 0)
+15:20:04 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+
+== 5. Views opened while the agent works
+  12 of 12 views opened; ticket to first frame 35 to 84 ms
+15:20:43 agent turns finished: yes
+15:20:45 Gateway stopped
