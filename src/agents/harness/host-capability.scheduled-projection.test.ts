@@ -108,7 +108,7 @@ describe("agent harness scheduled tool projection", () => {
   ])(
     "constructs scheduled exec projections with host-owned policy (%s)",
     async (processToolName, guidance, canPoll) => {
-      const followUp = buildBackgroundExecFollowUp({}, undefined, ["other (echo $&)"]);
+      const followUp = buildBackgroundExecFollowUp({}, undefined, ["other (echo $&)"], false);
       const execute = vi.fn(async () => ({
         content: [
           {

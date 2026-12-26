@@ -1,3 +1,4 @@
+import { currentExecRequestAnswersWaitingRequest } from "../infra/exec-request-context.js";
 import { isTimeoutReason } from "../process/supervisor/cancellation-policy.js";
 import type { RunExit, TerminationReason } from "../process/supervisor/types.js";
 import { isOneShotRunSessionKey } from "../sessions/session-key-utils.js";
@@ -66,7 +67,6 @@ type ExitWakeFacts = {
   sessionKey?: string;
   exitWakeAfterYield?: true;
   parentAwaitsReply?: () => boolean;
-  requesterAwaitsReply?: () => boolean;
   resumesYieldedRun?: boolean;
   requiredSubagentHandoff?: true;
   startedByTaskRunId?: string;
@@ -86,17 +86,28 @@ export function hasExitWake(session: ExitWakeFacts): boolean {
   );
 }
 
-export function describeExitWake(session: ExitWakeFacts): string | undefined {
+export function describeExitWake(
+  session: ExitWakeFacts,
+  sessionsYieldAvailable: boolean,
+): string | undefined {
   if (!hasExitWake(session)) {
+    return undefined;
+  }
+  const parentAwaitsReply = session.parentAwaitsReply?.() === true;
+  const requestAwaitsReply = currentExecRequestAnswersWaitingRequest();
+  if (
+    !sessionsYieldAvailable &&
+    (session.exitWakeAfterYield || parentAwaitsReply || requestAwaitsReply)
+  ) {
     return undefined;
   }
   if (session.exitWakeAfterYield) {
     return "This run resumes with its result when it exits, silent success included, if you call sessions_yield. If only waiting remains, call sessions_yield";
   }
-  if (session.parentAwaitsReply?.()) {
+  if (parentAwaitsReply) {
     return "Its exit wakes this conversation with the result, silent success included. Your parent receives this turn's reply as your final result, so if only waiting remains, call sessions_yield";
   }
-  return session.requesterAwaitsReply?.()
+  return requestAwaitsReply
     ? "Its exit wakes this conversation with the result, silent success included. The waiting request receives this turn's reply as its final answer, so if only waiting remains, call sessions_yield"
     : "Its exit wakes this conversation with the result, silent success included. If only waiting remains, end this turn";
 }
@@ -105,8 +116,9 @@ export function buildBackgroundExecFollowUp(
   session: ExitWakeFacts,
   requestedYieldMs: number | undefined,
   otherRunning: string[],
+  sessionsYieldAvailable: boolean,
 ): string {
-  const exitWake = describeExitWake(session);
+  const exitWake = describeExitWake(session, sessionsYieldAvailable);
   return [
     (requestedYieldMs ?? 0) > MAX_EXEC_YIELD_MS && `yieldMs is capped at ${MAX_EXEC_YIELD_MS}.`,
     exitWake &&

@@ -60,6 +60,7 @@ import {
 } from "../test-utils/openclaw-test-state.js";
 import { readAdmittedRunOperatorAuthority } from "./admitted-run-context.js";
 import { createTestOperatorAuthority } from "./admitted-run-context.test-support.js";
+import { finalizeAgentToolAvailability } from "./agent-tool-availability.js";
 import { captureExecRequestCancellation } from "./bash-process-control.js";
 import {
   getFinishedSession,
@@ -82,6 +83,7 @@ import {
 import { createProcessTool } from "./bash-tools.process.js";
 import type { RunEmbeddedAgentParams } from "./embedded-agent-runner/run/params.js";
 import { runEmbeddedAgent } from "./embedded-agent.js";
+import { createLazyProcessTool } from "./lazy-process-tool.js";
 import { createRequesterYieldCallback } from "./openclaw-tools.requester-yield.js";
 import {
   preparePluginToolExecutionCapabilities,
@@ -1394,7 +1396,10 @@ test("tells a visible child whose parent awaits its result to yield instead of e
         ...(parentWaits ? {} : { startedAt: 1, endedAt: 2 }),
       }),
     );
-  const processTool = createProcessTool({ scopeKey: sessionKey });
+  const processTool = createProcessTool({
+    scopeKey: sessionKey,
+    sessionsYieldAvailabilityRef: { value: true },
+  });
   const pollText = async (sessionId: string) => {
     const result = await processTool.execute("visible-poll", { action: "poll", sessionId });
     return result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -1431,51 +1436,68 @@ test("tells a visible child whose parent awaits its result to yield instead of e
   }
 });
 
-test("tells a turn whose reply answers a waiting request to yield instead of ending the turn", async ({
-  signal,
-}) => {
-  const sessionKey = "agent:main:a2a:direct:peer";
-  await seedOrigin(sessionKey);
-  const origin = {
-    agentId: "main",
-    sessionKey,
-    sessionId: sessionKey.replaceAll(":", "-"),
-    runId: "a2a-request",
-  };
-  const release = path.join(state.workspaceDir, "release-waiting-request");
-  try {
-    const started = await withExecRequestTurn(
-      { identity: { ...origin, answersWaitingRequest: true } },
-      async () => {
-        const exec = backgroundExec(sessionKey, {
-          ...origin,
-          sessionsYieldAvailabilityRef: { value: true },
-        });
-        return runningSession((await exec("waiting-request", waitForRelease(release))).details);
-      },
-    );
-    expect(started.followUp).toContain(
-      "The waiting request receives this turn's reply as its final answer, so if only waiting remains, call sessions_yield now",
-    );
-    expect(started.followUp).not.toContain("end this turn");
-    const laterPoll = await withExecRequestTurn(
-      { identity: { ...origin, runId: "later-turn" } },
-      () =>
-        createProcessTool({ scopeKey: sessionKey }).execute("later-poll", {
-          action: "poll",
-          sessionId: started.sessionId,
-        }),
-    );
-    const laterText = laterPoll.content
-      .map((part) => (part.type === "text" ? part.text : ""))
-      .join("");
-    expect(laterText).toContain("If only waiting remains, end this turn");
-    expect(laterText).not.toContain("The waiting request receives");
-  } finally {
-    await fs.writeFile(release, "release");
-    await withinTest(waitForExecScope(sessionKey), signal);
-  }
-});
+test.for([true, false])(
+  "guides each turn by its own waiting request and tools when the starting turn can yield: %s",
+  async (starterCanYield, { signal }) => {
+    const sessionKey = `agent:main:a2a:direct:peer-${starterCanYield}`;
+    await seedOrigin(sessionKey);
+    const origin = {
+      agentId: "main",
+      sessionKey,
+      sessionId: sessionKey.replaceAll(":", "-"),
+    };
+    const yieldNow =
+      "The waiting request receives this turn's reply as its final answer, so if only waiting remains, call sessions_yield";
+    const endTurn = "If only waiting remains, end this turn";
+    const collect = "use poll with a timeout to collect it before ending the turn";
+    const guidance = (text = "") =>
+      [yieldNow, endTurn, collect].filter((phrase) => text.includes(phrase));
+    const pollGuidance = async (
+      sessionId: string,
+      answersWaitingRequest: boolean,
+      yields: boolean,
+    ) => {
+      const processTool = createLazyProcessTool({ scopeKey: sessionKey });
+      const yieldTool = { ...processTool, name: "sessions_yield" };
+      finalizeAgentToolAvailability(yields ? [processTool, yieldTool] : [processTool]);
+      const result = await withExecRequestTurn(
+        {
+          identity: {
+            ...origin,
+            runId: "polling-turn",
+            ...(answersWaitingRequest ? { answersWaitingRequest } : {}),
+          },
+        },
+        () => processTool.execute("poll", { action: "poll", sessionId }),
+      );
+      return guidance(
+        result.content.map((part) => (part.type === "text" ? part.text : "")).join(""),
+      );
+    };
+    const release = path.join(state.workspaceDir, `release-waiting-request-${starterCanYield}`);
+    try {
+      const started = await withExecRequestTurn(
+        { identity: { ...origin, runId: "starting-turn", answersWaitingRequest: true } },
+        async () => {
+          const exec = backgroundExec(sessionKey, {
+            ...origin,
+            runId: "starting-turn",
+            sessionsYieldAvailabilityRef: { value: starterCanYield },
+          });
+          return runningSession((await exec("waiting-request", waitForRelease(release))).details);
+        },
+      );
+      expect(guidance(started.followUp)).toEqual([starterCanYield ? yieldNow : collect]);
+      expect(await pollGuidance(started.sessionId, true, true)).toEqual([yieldNow]);
+      expect(await pollGuidance(started.sessionId, true, false)).toEqual([collect]);
+      expect(await pollGuidance(started.sessionId, false, true)).toEqual([endTurn]);
+      expect(await pollGuidance(started.sessionId, false, false)).toEqual([endTurn]);
+    } finally {
+      await fs.writeFile(release, "release");
+      await withinTest(waitForExecScope(sessionKey), signal);
+    }
+  },
+);
 
 test("resumes a yielded cron run in place with the exit instead of a session event", async ({
   signal,

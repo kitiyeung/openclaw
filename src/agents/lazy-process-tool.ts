@@ -1,4 +1,5 @@
 import { createLazyImportLoader } from "../shared/lazy-promise.js";
+import { bindAgentToolAvailability } from "./agent-tool-availability.js";
 import type { AnyAgentTool } from "./agent-tools.types.js";
 import { describeProcessTool } from "./bash-tools.descriptions.js";
 import { ProcessToolOutputSchema } from "./bash-tools.process-schema.js";
@@ -18,16 +19,17 @@ const bashToolsModuleLoader = createLazyImportLoader<BashToolsModule>(
 );
 
 export function createLazyProcessTool(defaults?: ProcessToolDefaults): AnyAgentTool {
+  const sessionsYieldAvailabilityRef = defaults?.sessionsYieldAvailabilityRef ?? {};
   let loadedTool: LoadedProcessTool | undefined;
   const loadTool = async () => {
     if (!loadedTool) {
       const { createProcessTool } = await bashToolsModuleLoader.load();
-      loadedTool = createProcessTool(defaults);
+      loadedTool = createProcessTool({ ...defaults, sessionsYieldAvailabilityRef });
     }
     return loadedTool;
   };
 
-  return {
+  const tool: AnyAgentTool = {
     name: "process",
     label: "process",
     displaySummary: PROCESS_TOOL_DISPLAY_SUMMARY,
@@ -47,4 +49,9 @@ export function createLazyProcessTool(defaults?: ProcessToolDefaults): AnyAgentT
       );
     },
   };
+  return bindAgentToolAvailability(tool, {
+    prepare: (_tool, callableTools) => {
+      sessionsYieldAvailabilityRef.value = callableTools.has("sessions_yield");
+    },
+  });
 }

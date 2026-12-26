@@ -32,13 +32,19 @@ export function buildExecRunningResult(
   run: Pick<ExecProcessHandle, "session" | "startedAt">,
   yieldMs: number | undefined,
   warnings: readonly string[],
+  sessionsYieldAvailable: boolean,
 ): AgentToolResult<ExecToolDetails> {
   const { session, startedAt } = run;
   const otherRunning = listActiveProcessSessionReferences({
     scopeKey: session.scopeKey,
     exclude: session,
   }).map((other) => `${other.sessionId} (${other.name})`);
-  const followUp = buildBackgroundExecFollowUp(session, yieldMs, otherRunning);
+  const followUp = buildBackgroundExecFollowUp(
+    session,
+    yieldMs,
+    otherRunning,
+    sessionsYieldAvailable,
+  );
   const deadlineAtMs = session.processActivity?.deadlineAtMs;
   const deadline =
     deadlineAtMs === undefined
