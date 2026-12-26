@@ -4,6 +4,10 @@ import {
 } from "@openclaw/normalization-core/string-coerce";
 import { NODE_MESSAGE_PROVIDER_TOOLS } from "../agents/agent-tools.message-provider-policy.js";
 import {
+  formatAgentEnvelopeTimestamp,
+  resolveEnvelopeFormatOptions,
+} from "../auto-reply/envelope.js";
+import {
   captureSessionEventTargetForHost,
   enqueueSessionEventForHost,
 } from "../auto-reply/reply/session-event-handoff.js";
@@ -93,7 +97,14 @@ export async function handleNodeNotificationEvent(
     MAX_NOTIFICATION_EVENT_TEXT_CHARS,
   );
 
+  const postedAt =
+    change === "posted" && typeof obj.postTimeMs === "number" && obj.postTimeMs > 0
+      ? formatAgentEnvelopeTimestamp(obj.postTimeMs, resolveEnvelopeFormatOptions(config.cfg))
+      : undefined;
   const header = `Notification ${change} (node=${nodeId})`;
+  const timedHeader = postedAt
+    ? `Notification ${change} (node=${nodeId}, posted=${postedAt})`
+    : header;
   let details = `key=${JSON.stringify(key)}`;
   if (packageName) {
     details += ` package=${JSON.stringify(packageName)}`;
@@ -102,7 +113,7 @@ export async function handleNodeNotificationEvent(
   if (message) {
     details += `: ${message}`;
   }
-  const summary = `${header}:\n${wrapExternalContent(details, { source: "device_notification" })}`;
+  const summary = `${timedHeader}:\n${wrapExternalContent(details, { source: "device_notification" })}`;
   const dedupeText = `${header}: ${details}`;
 
   const assertAcceptanceCurrent = () => {

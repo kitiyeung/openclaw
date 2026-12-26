@@ -255,6 +255,8 @@ Hold the home button (or use another assistant trigger) to open OpenClaw, or say
 
 Turn on forwarding in **Settings → Notifications**. Alerts default to the system agent's main conversation (`agents.defaults.systemAgent.agentId`).
 
+The line the agent reads for a posted notification carries `posted=`, the time the app posted it, in your [configured timezone](/concepts/timezone).
+
 Forwarded notifications can start an agent turn. Titles and previews may expose private information or contain [instructions from others](/gateway/security/prompt-injection) that the agent could act on.
 
 Forwarded notifications require a [harness](/concepts/agent-runtimes) that can enforce the exact list of allowed tools. Gemini CLI with OAuth can't enforce this limit. Without a compatible fallback, the agent can't process the alert. In **Send Alerts To**, choose a conversation that uses OpenClaw's built-in harness.

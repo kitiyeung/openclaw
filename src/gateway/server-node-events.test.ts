@@ -776,6 +776,38 @@ describe("notifications changed events", () => {
     expect(handoff).toHaveBeenCalledWith(queued, expect.objectContaining({ source: "device" }));
   });
 
+  it("tells the agent when the app posted a notification, outside its deduplication text", async () => {
+    const { notify } = nodeFixture();
+    await notify({
+      packageName: "com.example.chat",
+      title: "Alex",
+      text: "Hi",
+      postTimeMs: Date.UTC(2026, 0, 18, 12, 30, 5),
+    });
+
+    const [queued, options] = expectDefined(enqueue.mock.calls[0], "queued notification");
+    expect(queued).toMatch(
+      /^Notification posted \(node=node, posted=\w{3} 2026-01-1[89] [^)]+\):\n/,
+    );
+    expect(options).toEqual(
+      expect.objectContaining({
+        dedupeText:
+          'Notification posted (node=node): key="notif" package="com.example.chat": Alex - Hi',
+      }),
+    );
+  });
+
+  it.each([undefined, 0, -1, "1768739405000", 9e15])(
+    "leaves the post time out when the node sends %s",
+    async (postTimeMs) => {
+      const { notify } = nodeFixture();
+      await notify({ title: "Alex", postTimeMs });
+
+      const [queued] = expectDefined(enqueue.mock.calls[0], "queued notification");
+      expect(queued).toMatch(/^Notification posted \(node=node\):\n/);
+    },
+  );
+
   it.each(["posted", "removed"] as const)(
     "keeps a %s notification's app-controlled key and package inside the boundary",
     async (change) => {
