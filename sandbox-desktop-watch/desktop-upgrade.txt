@@ -1,0 +1,111 @@
+== 1. Upgrade from the stable release while a shared browser keeps running
+13:41:11 Gateway is up: OpenClaw 2026.12.21 (65b513a)
+13:41:21 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 905a58b32388 openclaw-sbx-browser-shared, Up 3 seconds
+13:41:21 agent-b, with a workspace of its own, chats too
+13:41:24 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 905a58b32388 openclaw-sbx-browser-shared, Up 6 seconds
+  label openclaw.agentWorkspaceDir: "" (the stable release writes none)
+  mounts: $R/state/sandboxes -> /workspace $R/state/sandboxes/.agents -> /workspace/.agents $R/state/sandboxes/skills -> /workspace/skills $R/state/sandboxes/.agents/skills -> /workspace/.agents/skills 
+13:41:26 Gateway stopped
+13:41:26 the browser keeps running: 905a58b32388 openclaw-sbx-browser-shared, Up 8 seconds
+13:41:40 Gateway is up: OpenClaw 2026.12.21 (f645958)
+13:41:40 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+13:41:54 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 905a58b32388 openclaw-sbx-browser-shared, Up 36 seconds
+13:41:55 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+13:42:02 open the Desktop pane in the chat of agent-a
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+13:42:10 the same container: 905a58b32388 openclaw-sbx-browser-shared, Up 51 seconds
+
+== 2. The settings are still checked on that older browser
+13:42:13 config set agents.defaults.sandbox.browser.autoStartTimeoutMs 15000 (exit 0)
+13:42:17 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe ERROR The running sandbox browser does not match the current sandbox settings, so Desktop cannot show it. Leave every agent that shares this browser idle for more than five minutes. Then let the agent open a page, which starts a new browser, and reopen Desktop.
+  pane    shows the reason above, and Reconnect
+13:42:26 the setting is removed again (exit 0)
+13:42:30 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+
+== 3. A browser without its viewer, while the operator's shell uses another Docker daemon
+13:42:41 the operator's shell: docker context show -> second. A container with the same name runs on both daemons.
+  the Gateway's daemon:
+    494adee5e2f83e039bc5a0e10a2d72124264c04e2f2e44eb877c6b25694cce4f openclaw-sbx-browser-shared, Up Less than a second
+    fc13d7df5aa6b5fe274c9e1ad851c2097555e400b625ddf182438156592b91ff openclaw-sbx-shared, Up About a minute
+  the second daemon:
+    85c8e5918dc852711a3b0091ae83f66016a31596a917d57762edff4190e49cdd openclaw-sbx-browser-shared, Up Less than a second
+13:42:41 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe ERROR The running sandbox browser was not started the way Desktop needs, and the agent keeps using it. To replace only this browser, stop the Gateway and, on its host, run `docker --host 'unix:///var/run/docker.sock' rm --force 494adee5e2f83e039bc5a0e10a2d72124264c04e2f2e44eb877c6b25694cce4f`. Then start the Gateway, let the agent open a page, and reopen Desktop.
+  pane    shows the reason above, and Reconnect
+  the command of the earlier head, `docker rm --force openclaw-sbx-browser-shared`, would reach in this shell: 85c8e5918dc852711a3b0091ae83f66016a31596a917d57762edff4190e49cdd
+13:42:58 Gateway stopped
+13:42:58 run the command from the pane: docker --host 'unix:///var/run/docker.sock' rm --force 494adee5e2f83e039bc5a0e10a2d72124264c04e2f2e44eb877c6b25694cce4f
+    494adee5e2f83e039bc5a0e10a2d72124264c04e2f2e44eb877c6b25694cce4f
+  the Gateway's daemon:
+    fc13d7df5aa6b5fe274c9e1ad851c2097555e400b625ddf182438156592b91ff openclaw-sbx-shared, Up About a minute
+  the second daemon:
+    85c8e5918dc852711a3b0091ae83f66016a31596a917d57762edff4190e49cdd openclaw-sbx-browser-shared, Up 17 seconds
+13:43:06 Gateway is up: OpenClaw 2026.12.21 (f645958)
+13:43:16 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 02250d68012e openclaw-sbx-browser-shared, Up 3 seconds
+13:43:16 open the Desktop pane in the chat of agent-b
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+13:43:24 open the Desktop pane in the chat of agent-a
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+13:43:34 Gateway stopped
