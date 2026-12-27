@@ -146,6 +146,53 @@ it.each([
   deleteSession(command.id);
 });
 
+it.each(["then answers", "then answers nothing"] as const)(
+  "keeps the request open when the first wake has only a file and the second %s",
+  async (second) => {
+    const source = Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
+    const start = async (id: string) => {
+      const command = createProcessSessionFixture({ id, backgrounded: true });
+      command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
+      command.startedByRunId = `file-${second}`;
+      addSession(command);
+      await markProcessAwaitedByYield(command, `file-${second}`);
+      return command;
+    };
+    const commands = [await start(`a-${second}`), await start(`b-${second}`)];
+    const followupRun = createMockFollowupRun({
+      originatingChannel: "a2a",
+      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
+    });
+    await prepareSourceReplyContinuation({ followupRun, sessionKey }, `file-${second}`)?.settle(
+      yielded,
+    );
+    const finish = (command: (typeof commands)[number]) => {
+      markExitNoticeAdopted(command);
+      settleNotifyOnExit(command);
+      deleteSession(command.id);
+    };
+    const [waiting] = commands[0]!.yieldedSourceReplies!;
+    const file = { mediaUrl: "file:///tmp/chart.png" };
+
+    waiting!.finals.push(file);
+    await expect(waiting!.send()).resolves.toBe(false);
+    finish(commands[0]!);
+    await new Promise(setImmediate);
+    expect(source).not.toHaveBeenCalled();
+
+    if (second === "then answers") {
+      waiting!.finals.push({ text: "answer" });
+      await expect(waiting!.send()).resolves.toBe(true);
+    }
+    finish(commands[1]!);
+    await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
+    expect(source.mock.calls[0]![0]).toMatchObject({
+      payloads: second === "then answers" ? [file, { text: "answer" }] : [file],
+      completion: { kind: "completed" },
+    });
+  },
+);
+
 it("frees the other commands when a wake passes the request to a new command", async () => {
   const source = Object.assign(
     vi.fn(async () => ({ visibleReplySent: true })),
