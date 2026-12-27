@@ -588,8 +588,12 @@ export function enqueueSessionEventForHost(
       finish();
     }
   };
+  // A wake that yielded again keeps its requests, so its own interim reply stays withheld.
+  let handedOver: YieldedSourceReply[] = [];
+  const sources = () =>
+    handedOver.length ? handedOver : [...(options.readYieldedSourceReplies?.() ?? [])];
   const delivery = createSessionEventReplyDelivery({
-    options,
+    options: { ...options, readYieldedSourceReplies: () => new Set(sources()) },
     agentId,
     sessionKey,
     signal,
@@ -602,9 +606,6 @@ export function enqueueSessionEventForHost(
     onDelivered: () => setExecRequestOwnersUnansweredUserReply(input.execRequestOwners, false),
   });
   const deliver = delivery.deliver;
-  let handedOver: YieldedSourceReply[] = [];
-  const sources = () =>
-    handedOver.length ? handedOver : [...(options.readYieldedSourceReplies?.() ?? [])];
   const answerSourcesOr = (fallback: QueuedFollowupReplyDelivery): QueuedFollowupReplyDelivery =>
     Object.assign(
       async (batch: QueuedFollowupReplyBatch) => {
