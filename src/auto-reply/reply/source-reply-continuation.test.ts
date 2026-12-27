@@ -146,6 +146,53 @@ it.each([
   deleteSession(command.id);
 });
 
+it("frees the other commands when a wake passes the request to a new command", async () => {
+  const source = Object.assign(
+    vi.fn(async () => ({ visibleReplySent: true })),
+    { ownsCompletion: () => true, onYielded: vi.fn() },
+  );
+  const start = async (id: string, runId: string) => {
+    const command = createProcessSessionFixture({ id, backgrounded: true });
+    command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
+    command.startedByRunId = runId;
+    addSession(command);
+    await markProcessAwaitedByYield(command, runId);
+    return command;
+  };
+  const wait = async (runId: string, deliver: QueuedFollowupReplyDelivery) => {
+    const followupRun = createMockFollowupRun({
+      originatingChannel: "a2a",
+      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver },
+    });
+    await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
+  };
+  const finish = (command: Awaited<ReturnType<typeof start>>) => {
+    markExitNoticeAdopted(command);
+    settleNotifyOnExit(command);
+    deleteSession(command.id);
+  };
+  const first = await start("first-of-two", "two-commands");
+  const sibling = await start("sibling", "two-commands");
+  await wait("two-commands", source);
+  const [passedOn] = sibling.yieldedSourceReplies!;
+  const next = await start("next", "first-wake");
+  await wait("first-wake", passedOn!.deliver);
+
+  // The sibling's own reply takes its normal route, because no task waits for it now.
+  expect([...sibling.yieldedSourceReplies!]).toEqual([]);
+  finish(first);
+  finish(sibling);
+  await new Promise(setImmediate);
+  expect(source).not.toHaveBeenCalled();
+  const [waiting] = next.yieldedSourceReplies!;
+  waiting!.finals.push({ text: "new answer" });
+  await expect(passedOn!.send()).resolves.toBe(false);
+  await expect(waiting!.send()).resolves.toBe(true);
+  expect(source).toHaveBeenCalledOnce();
+  expect(source.mock.calls[0]).toMatchObject([{ payloads: [{ text: "new answer" }] }]);
+  finish(next);
+});
+
 it("gives a later request only the answer of its own command", async () => {
   const reply = () => Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
   const start = (id: string, runId: string) => {
