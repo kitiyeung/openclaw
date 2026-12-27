@@ -68,7 +68,7 @@ it("logs ids when a yielded session's command exit wake is handed to delivery", 
       expect(lines.join("\n")).not.toContain("secret-command-text");
 
       const request = new AbortController();
-      const reply = { finals: [], send: vi.fn(), deliver: vi.fn() };
+      const reply = { finals: [], hasAnswer: () => false, send: vi.fn(), deliver: vi.fn() };
       const waiting = waitForExecYieldWake("yielded-run", sessionKey, request.signal, reply);
       const [, options] = enqueue.mock.calls[0]!;
       expect([...options.readYieldedSourceReplies()]).toEqual([reply]);
