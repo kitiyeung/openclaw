@@ -33,27 +33,27 @@
 15:20:43 agent turns finished: yes
 15:20:45 Gateway stopped
 
-Head 5da69a086a, after the merge of main
+Head e8f5de3ee3, after the merge of main
 == 4. An unused ticket after a settings change
-05:51:36 Gateway is up: OpenClaw 2026.12.21 (5da69a0)
-05:51:46 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: dac39f2c8fe8 openclaw-sbx-browser-shared, Up 3 seconds
-05:51:50 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
-05:52:02 12 seconds later, with no change, let the viewer connect
+06:30:13 Gateway is up: OpenClaw 2026.12.21 (e8f5de3)
+06:30:23 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 85a5efd890b1 openclaw-sbx-browser-shared, Up 3 seconds
+06:30:28 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+06:30:40 12 seconds later, with no change, let the viewer connect
   the ticket opens a stream from the browser
-05:52:10 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
-05:52:13 config set agents.defaults.sandbox.browser.enabled false (exit 0)
-05:52:17 the browser still runs: dac39f2c8fe8 openclaw-sbx-browser-shared, Up 34 seconds
-05:52:17 let the viewer connect
+06:30:48 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+06:30:50 config set agents.defaults.sandbox.browser.enabled false (exit 0)
+06:30:54 the browser still runs: 85a5efd890b1 openclaw-sbx-browser-shared, Up 34 seconds
+06:30:54 let the viewer connect
   the upgrade is refused, no stream (1006)
   Reconnect: Reconnect Couldn’t connect to the desktop The sandbox browser is turned off for this session. Set `sandbox.browser.enabled` to `true`, let the agent open a page, then reopen Desktop.
-05:52:45 the setting is changed back (exit 0)
-05:52:54 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
-05:52:56 config set tools.sandbox.tools {"deny":["browser"]} (exit 0)
-05:53:00 let the viewer connect
+06:31:23 the setting is changed back (exit 0)
+06:31:31 Desktop in the chat of agent-b: got a ticket; its viewer connection is held back
+06:31:33 config set tools.sandbox.tools {"deny":["browser"]} (exit 0)
+06:31:37 let the viewer connect
   the upgrade is refused, no stream (1006)
   Reconnect: Reconnect Couldn’t connect to the desktop The sandbox tool policy does not allow the browser tool for this session. Allow `browser` in `tools.sandbox.tools`, let the agent open a page, then reopen Desktop.
-05:53:28 the policy is changed back (exit 0)
-05:53:32 open the Desktop pane in the chat of agent-b
+06:32:06 the policy is changed back (exit 0)
+06:32:10 open the Desktop pane in the chat of agent-b
   call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
   result  environments.session.status {"sandboxBrowser":null}
   call    environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
@@ -65,6 +65,6 @@ Head 5da69a086a, after the merge of main
   pane    shows the sandbox browser, view-only
 
 == 5. Views opened while the agent works
-  12 of 12 views opened; ticket to first frame 23 to 62 ms
-05:54:07 agent turns finished: yes
-05:54:09 Gateway stopped
+  12 of 12 views opened; ticket to first frame 22 to 108 ms
+06:32:44 agent turns finished: yes
+06:32:46 Gateway stopped
