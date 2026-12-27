@@ -98,7 +98,7 @@ export function prepareSourceReplyContinuation(
   };
   const waitForCommand = () => {
     let releaseCallbacks: (() => void) | undefined;
-    let passedOn = false;
+    const handover = new AbortController();
     let answered = false;
     const deliver = async (
       batch: QueuedFollowupReplyBatch,
@@ -129,19 +129,23 @@ export function prepareSourceReplyContinuation(
     const reply: YieldedSourceReply = {
       finals: [],
       send: async () => {
-        if (passedOn) {
+        if (handover.signal.aborted) {
           return false;
         }
         return (await deliverAnswer({ kind: "completed" })).visibleReplySent;
       },
       deliver: Object.assign(deliver, {
         ownsCompletion: source.deliver.ownsCompletion,
-        onYielded: () => {
-          passedOn = true;
-        },
+        // The next wait owns the task now, so a command left from this one must not take its reply.
+        onYielded: () => handover.abort(),
       }),
     };
-    const wake = waitForExecYieldWake(runId, sessionKey, signal, reply);
+    const wake = waitForExecYieldWake(
+      runId,
+      sessionKey,
+      AbortSignal.any([signal, handover.signal]),
+      reply,
+    );
     if (!wake) {
       return undefined;
     }
@@ -149,7 +153,7 @@ export function prepareSourceReplyContinuation(
     return async (release?: () => void) => {
       releaseCallbacks = release;
       const resumed = await wake;
-      if (passedOn) {
+      if (handover.signal.aborted) {
         return;
       }
       await deliverAnswer(
