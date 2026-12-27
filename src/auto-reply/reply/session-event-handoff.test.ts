@@ -243,6 +243,7 @@ describe("session event target custody", () => {
       const waiting = new Set(
         outcomes.map((outcome) => ({
           finals: [],
+          hasAnswer: () => false,
           send: vi.fn(),
           deliver: Object.assign(
             vi.fn(async () => {
