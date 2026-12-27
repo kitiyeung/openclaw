@@ -64,3 +64,38 @@
   stream  viewer frames arrive
   pane    shows the sandbox browser, view-only
 17:27:22 Gateway stopped
+
+== 10. A Docker endpoint that does not answer, Host Desktop off
+06:58:24 Gateway is up: OpenClaw 2026.12.21 (4f41e08)
+06:58:34 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 45d07129fc4d openclaw-sbx-browser-shared, Up 3 seconds
+06:58:34 open the Desktop pane in the chat of agent-a
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  result  desktop.observe {"transport":"rfb","control":false,"wsPath":"<redacted>"}
+  stream  /desktop/observe?token=<redacted> opened
+  stream  viewer frames arrive
+  pane    shows the sandbox browser, view-only
+06:58:45 Gateway stopped
+06:58:45 DOCKER_HOST=tcp://127.0.0.1:2375, where nothing listens
+06:58:53 Gateway is up: OpenClaw 2026.12.21 (4f41e08)
+06:58:53 open the Desktop pane in the chat of agent-a
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  pane    text: Desktop access is off on the computer running OpenClaw. This panel connects to that computer, not the device running your browser. Set up a desktop server Set up a password-protected VNC server on the Gateway host, or a managed desktop on Linux. Then check again. The desktop server may also be accessible to other devices on your network. Check again
+2026-12-27T06:58:58.769+00:00 [gateway] sandbox browser lookup failed: Error: Unable to inspect Docker sandbox openclaw-sbx-browser-shared: Cannot connect to the Docker daemon at tcp://127.0.0.1:2375. Is the docker daemon running?
+06:59:21 Gateway stopped
+06:59:21 DOCKER_HOST=unix:///var/run/none.sock, a local socket that does not exist
+06:59:28 Gateway is up: OpenClaw 2026.12.21 (4f41e08)
+06:59:28 open the Desktop pane in the chat of agent-a
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  result  environments.session.status {"sandboxBrowser":null}
+  call    environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  result  environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  call    desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  result  desktop.observe ERROR Docker is not installed or not running, so the Gateway cannot check for a sandbox browser. Start Docker, then reopen Desktop.
+  pane    text: Sandbox browser Reconnect Couldn’t connect to the desktop Docker is not installed or not running, so the Gateway cannot check for a sandbox browser. Start Docker, then reopen Desktop.
+06:59:39 Gateway stopped

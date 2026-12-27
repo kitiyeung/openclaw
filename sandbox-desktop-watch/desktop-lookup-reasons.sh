@@ -29,3 +29,9 @@ mv $F $F.aside; say "the folder is moved away; browser: $(box)"; pane3 agent-a 8
 docker logs gateway-in-container 2>&1 | grep "sandbox browser lookup failed" | tail -1 | cut -c1-260
 rm -rf $F; mv $F.aside $F; say "the folder is back"; pane3 agent-a 88-folder-restored
 docker logs gateway-in-container > $R/gwc.log 2>&1; docker rm -f gateway-in-container >/dev/null; say "Gateway stopped"
+echo "== 10. A Docker endpoint that does not answer, Host Desktop off"
+up $HEAD; turn agent-a; pane3 agent-a x-r10
+docker rm -f openclaw-sbx-browser-shared >/dev/null; down
+DH=tcp://127.0.0.1:2375; say "DOCKER_HOST=$DH, where nothing listens"; up $HEAD; pane3 agent-a 89-remote-docker-offline
+grep "sandbox browser lookup failed" $R/gw.log | tail -1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-260; down
+DH=unix:///var/run/none.sock; say "DOCKER_HOST=$DH, a local socket that does not exist"; up $HEAD; pane3 agent-a 90-local-docker-offline; down
