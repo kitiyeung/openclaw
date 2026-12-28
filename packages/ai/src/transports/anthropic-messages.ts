@@ -571,6 +571,7 @@ export async function buildAnthropicRequest(
     (typeof message.content === "string" ||
       !message.content.some((block) => block.type === "image"));
   let searchTurnStart: number | undefined;
+  let previousCheckpoint: AnthropicWireMessage | undefined;
   for (let i = 0; i < transformed.length;) {
     const msg = transformed[i];
     if (!msg) {
@@ -629,6 +630,10 @@ export async function buildAnthropicRequest(
         searchTurnStart ??= messages.length;
       }
       appendMessage(output);
+      const newest = transformed[end - 1];
+      if (newest && newest.role !== "assistant" && newest.cacheCheckpoint) {
+        previousCheckpoint = output;
+      }
       if (msg.role === "user") {
         if (
           msg.cacheCheckpoint === false ||
@@ -741,6 +746,7 @@ export async function buildAnthropicRequest(
     cacheControl,
     supportsCacheControlOnTools,
     cacheBreakpointOptOutMessageIndexes,
+    previousCheckpoint && messages.indexOf(previousCheckpoint),
   );
   return { params, toolProjection };
 }
