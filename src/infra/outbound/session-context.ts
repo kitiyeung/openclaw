@@ -4,6 +4,7 @@ import { normalizeChatType } from "../../channels/chat-type.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { parseSessionDeliveryRoute } from "../../routing/session-key.js";
 import type { SilentReplyConversationType } from "../../shared/silent-reply-policy.js";
+import type { ConversationRef } from "./session-binding.types.js";
 
 export type OutboundSessionContext = {
   key?: string;
@@ -11,13 +12,23 @@ export type OutboundSessionContext = {
   conversationType?: SilentReplyConversationType;
   conversationKind?: "direct" | "group" | "channel";
   agentId?: string;
-  historyOwnerOnly?: true;
   requesterAccountId?: string;
   requesterSenderId?: string;
   requesterSenderName?: string;
   requesterSenderUsername?: string;
   requesterSenderE164?: string;
 };
+
+export type HistoryDestinationSessionContext = OutboundSessionContext & {
+  historySessionKey: string;
+  historySource?: { conversation: ConversationRef; boundSessionKey?: string } | null;
+};
+
+export function isHistoryDestinationSessionContext(
+  session: OutboundSessionContext | undefined,
+): session is HistoryDestinationSessionContext {
+  return session !== undefined && "historySessionKey" in session;
+}
 
 export function buildOutboundSessionContext(params: {
   cfg: OpenClawConfig;
