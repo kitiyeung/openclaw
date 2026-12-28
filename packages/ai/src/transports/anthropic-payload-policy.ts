@@ -283,6 +283,7 @@ export function applyAnthropicRequestCacheControl(
   cacheControl: AnthropicEphemeralCacheControl | undefined,
   supportsCacheControlOnTools: boolean,
   cacheBreakpointOptOutMessageIndexes: ReadonlySet<number> = new Set(),
+  previousCheckpointIndex = -1,
 ): void {
   if (!cacheControl) {
     return;
@@ -356,6 +357,11 @@ export function applyAnthropicRequestCacheControl(
           }
         }
         marked++;
+        // The provider looks back a limited distance, so the older marker goes where the last
+        // request of this series wrote its cache, not on a later request of another series.
+        if (previousCheckpointIndex >= 0 && previousCheckpointIndex < i) {
+          i = previousCheckpointIndex + 1;
+        }
         break;
       }
     }

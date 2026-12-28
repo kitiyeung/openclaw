@@ -115,6 +115,7 @@ function createFixture(overrides: FixtureOverrides = {}) {
         agentSession: { activeSession, clientToolCallSlots: [] },
         sessionManager,
         state: sessionRuntimeState,
+        sessionPromptState: {},
         toolResultPromptProjectionState: {},
         transport: { effectivePromptCacheRetention: undefined, effectiveExtraParams: {} },
       },
