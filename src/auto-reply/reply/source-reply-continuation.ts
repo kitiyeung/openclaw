@@ -13,7 +13,11 @@ import type {
   QueuedFollowupReplyBatch,
   QueuedFollowupReplyReceipt,
 } from "../get-reply-options.types.js";
-import type { ReplyPayload } from "../reply-payload.js";
+import {
+  isHostNoticePayload,
+  isReplyPayloadTerminalContent,
+  type ReplyPayload,
+} from "../reply-payload.js";
 import type { AgentTurnExecutionResult, AgentTurnParams } from "./agent-runner-execution.types.js";
 import { runOutsideAdmittedTurnScopes } from "./queue/drain-admission-scope.js";
 import { replyCallbackCustody } from "./reply-callback-custody.js";
@@ -98,7 +102,7 @@ export function prepareSourceReplyContinuation(
   };
   const waitForCommand = () => {
     let releaseCallbacks: (() => void) | undefined;
-    let passedOn = false;
+    const handover = new AbortController();
     let answered = false;
     const deliver = async (
       batch: QueuedFollowupReplyBatch,
@@ -128,20 +132,33 @@ export function prepareSourceReplyContinuation(
       });
     const reply: YieldedSourceReply = {
       finals: [],
+      // Media and host notices give a waiting request nothing to show.
+      hasAnswer: () =>
+        reply.finals.some(
+          (payload) =>
+            Boolean(payload.text?.trim()) &&
+            !isHostNoticePayload(payload) &&
+            isReplyPayloadTerminalContent(payload),
+        ),
       send: async () => {
-        if (passedOn) {
+        // Another command can still bring the text, so this wake does not close the request.
+        if (handover.signal.aborted || (!reply.hasAnswer() && reply.awaitsOtherCommands?.())) {
           return false;
         }
         return (await deliverAnswer({ kind: "completed" })).visibleReplySent;
       },
       deliver: Object.assign(deliver, {
         ownsCompletion: source.deliver.ownsCompletion,
-        onYielded: () => {
-          passedOn = true;
-        },
+        // The next wait owns the task now, so a command left from this one must not take its reply.
+        onYielded: () => handover.abort(),
       }),
     };
-    const wake = waitForExecYieldWake(runId, sessionKey, signal, reply);
+    const wake = waitForExecYieldWake(
+      runId,
+      sessionKey,
+      AbortSignal.any([signal, handover.signal]),
+      reply,
+    );
     if (!wake) {
       return undefined;
     }
@@ -149,7 +166,7 @@ export function prepareSourceReplyContinuation(
     return async (release?: () => void) => {
       releaseCallbacks = release;
       const resumed = await wake;
-      if (passedOn) {
+      if (handover.signal.aborted) {
         return;
       }
       await deliverAnswer(

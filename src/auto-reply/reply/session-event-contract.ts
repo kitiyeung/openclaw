@@ -82,6 +82,10 @@ export type YieldedSourceReply = {
   deliver: ((batch: QueuedFollowupReplyBatch) => Promise<QueuedFollowupReplyReceipt>) &
     Pick<QueuedFollowupReplyDelivery, "ownsCompletion" | "onYielded">;
   finals: ReplyPayload[];
+  /** True when `finals` hold text that the waiting task can show as its answer. */
+  hasAnswer: () => boolean;
+  /** Set by the command wait: true while a command besides the one that woke is awaited. */
+  awaitsOtherCommands?: () => boolean;
   /** Hands `finals` to the waiting task; false when no task took them. */
   send: () => Promise<boolean>;
 };
@@ -187,6 +191,7 @@ export type SessionEventOptions = {
   replyExpectation?: "optional";
   assertCurrent?: () => void;
   recoverScriptWake?: { row: SessionPendingInputRow; origin: ScriptWakeOrigin };
+  recoverQueuedInput?: SessionPendingInputRow;
 };
 
 export type SessionEventSourcePolicy = Readonly<
@@ -194,6 +199,9 @@ export type SessionEventSourcePolicy = Readonly<
 >;
 
 export type ScheduledSessionAutomation = {
+  /** Read once at turn admission, after any wait for the destination. */
+  readOwnerReadOnly?: () => Promise<boolean>;
+  ownerReadOnly?: true;
   job: CronStoredJob;
   occurrence: import("../../cron/scheduled-occurrence.js").ScheduledOccurrence;
   modelFallbackPolicy?: {

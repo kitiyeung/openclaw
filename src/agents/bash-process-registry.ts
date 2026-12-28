@@ -35,6 +35,7 @@ import type { ExecOutputTrimPlan } from "./bash-tools.exec-output-trim.js";
 import { hasExitWake } from "./bash-tools.exec-output.js";
 import { clampWithDefault, readEnvInt } from "./bash-tools.shared.js";
 import type { PrivateTempFileStream } from "./sessions/tools/private-temp-file.js";
+import { isSuccessfulExecExit } from "./tool-error-summary.js";
 
 export { tail } from "./bash-process-output.js";
 
@@ -80,7 +81,7 @@ export interface ProcessSession {
     observe: (resumeTaskCleanup?: () => Promise<void>) => Promise<void>;
     setTaskRunId?: (taskRunId: string | undefined) => Promise<void>;
     setWakeRetired?: (retired: boolean) => Promise<void>;
-    cancel: (assertCurrent?: () => void) => void;
+    cancel: (assertCurrent?: () => void) => Promise<void>;
     remove: () => void;
     finalize: () => Promise<void>;
     drain: () => Promise<void>;
@@ -100,6 +101,7 @@ export interface ProcessSession {
   stallNotice?: SessionEventReceipt | null;
   operatorSource?: QueuedOperatorRecoverySource;
   exitWakeAfterYield?: true;
+  parentAwaitsReply?: () => boolean;
   requestAwaitsReply?: true;
   resumesYieldedRun?: boolean;
   yieldWaiterRunId?: string;
@@ -109,6 +111,7 @@ export interface ProcessSession {
   notifyOnExit?: boolean;
   notifyOnExitEmptySuccess?: boolean;
   exitNotified?: boolean;
+  exitNoticeStored?: boolean;
   terminalPollObserved?: boolean;
   notifyOnExitRemoval?: NotifyOnExitRemoval;
   child?: ChildProcessWithoutNullStreams;
@@ -391,6 +394,9 @@ export function waitForExecYieldWake(
     : [];
   const waiting = own.length ? own : Array.from(sessions.keys());
   let pending = waiting.length;
+  if (sourceReply) {
+    sourceReply.awaitsOtherCommands = () => pending > 1;
+  }
   const finish = (adopted: boolean) => {
     abortListener[Symbol.dispose]();
     for (const listeners of listenerSets) {
@@ -402,9 +408,9 @@ export function waitForExecYieldWake(
     wake.resolve(adopted);
   };
   const settled = (adopted: boolean) => {
-    // A wake that read its result but left the waiting request without a reply does not
+    // A wake that read its result but left the waiting request without an answer does not
     // end the wait while other awaited commands can still answer it.
-    const answered = adopted && (sourceReply?.finals.length ?? 1) > 0;
+    const answered = adopted && (sourceReply?.hasAnswer() ?? true);
     if (--pending === 0 || answered) {
       finish(adopted);
     }
@@ -527,6 +533,24 @@ export function processSessionInstanceId(session: ProcessSession): string {
 
 export function getSession(id: string) {
   return runningSessions.get(id);
+}
+
+// An interested caller may outlive process clear or output eviction. Do not retain the session.
+const exitReceipts = new WeakMap<ProcessSession, { succeeded: boolean }>();
+
+export function trackProcessExit(
+  id: string,
+  owner: ExecChat,
+): Readonly<{ succeeded: boolean }> | undefined {
+  const session = runningSessions.get(id) ?? finishedSessions.get(id);
+  if (!session || !matchesProcessOwner(session, owner)) {
+    return undefined;
+  }
+  const receipt = exitReceipts.get(session) ?? {
+    succeeded: !session.finalizing && isSuccessfulExecExit(session.terminalStatus, session),
+  };
+  exitReceipts.set(session, receipt);
+  return receipt;
 }
 
 export function getFinishedSession(id: string) {
@@ -752,6 +776,10 @@ export function markExited(
 
 export function settleExecSessionFinalization(session: ProcessSession): void {
   session.finalizing = false;
+  const receipt = exitReceipts.get(session);
+  if (receipt) {
+    receipt.succeeded = isSuccessfulExecExit(session.terminalStatus, session);
+  }
   if (!pendingYieldWakes.has(session)) {
     releaseYieldWaiter(session);
   }

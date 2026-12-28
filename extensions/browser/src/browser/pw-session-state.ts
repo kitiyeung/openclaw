@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import { pruneMapToMaxSize } from "openclaw/plugin-sdk/collection-runtime";
 import { expectDefined } from "openclaw/plugin-sdk/expect-runtime";
 import { parseFiniteNumber } from "openclaw/plugin-sdk/number-runtime";
@@ -10,7 +9,7 @@ import {
   currentBrowserObservationSource,
   currentBrowserObservationTargetId,
 } from "./cdp-observation-source.js";
-import { saveBrowserDownload } from "./pw-download-capture.js";
+import { canReadDownloadAgain, saveBrowserDownload } from "./pw-download-capture.js";
 import {
   MAX_CONSOLE_MESSAGES,
   MAX_PAGE_ERRORS,
@@ -228,25 +227,16 @@ export function ensurePageState(page: Page): PageState {
     abortActionsBlockedByDialog(state);
   });
   page.on("download", (download) => {
-    const { takeDownload } = state;
-    if (takeDownload) {
-      const browserPath = download.path.bind(download);
-      let taken = false;
-      download.saveAs = async (outputPath) => {
-        if (taken) {
-          await fs.copyFile(await download.path(), outputPath);
-          return;
-        }
-        taken = true;
-        await fs.writeFile(outputPath, await takeDownload(await browserPath()));
-      };
-    }
     if (state.downloadWaiterDepth > 0) {
       return;
     }
     const actionCapture = state.actionDownloadCapture;
+    const browserPath = download.path?.bind(download);
     const managedSave = saveBrowserDownload(download, actionCapture);
     managedSave.catch(() => {
+      if (canReadDownloadAgain(download)) {
+        return;
+      }
       const unreported = state.unreportedDownloads;
       const index = unreported?.findIndex((entry) => entry.saved === managedSave) ?? -1;
       if (index >= 0) {
@@ -257,7 +247,7 @@ export function ensurePageState(page: Page): PageState {
     if (actionCapture) {
       actionCapture.lastEventAtMs = performance.now();
     } else {
-      (state.unreportedDownloads ??= []).push({ download, saved: managedSave });
+      (state.unreportedDownloads ??= []).push({ download, browserPath, saved: managedSave });
     }
     actionCapture?.pending.push(managedSave);
     for (const finish of actionCapture?.waiters.splice(0) ?? []) {

@@ -65,6 +65,7 @@ type ExitWakeFacts = {
   notifySessionTarget?: object;
   sessionKey?: string;
   exitWakeAfterYield?: true;
+  parentAwaitsReply?: () => boolean;
   resumesYieldedRun?: boolean;
   requiredSubagentHandoff?: true;
   startedByTaskRunId?: string;
@@ -89,11 +90,14 @@ export function describeExitWake(session: ExitWakeFacts): string | undefined {
   if (!hasExitWake(session)) {
     return undefined;
   }
+  if (session.exitWakeAfterYield) {
+    return "This run resumes with its result when it exits, silent success included, if you call sessions_yield. If only waiting remains, call sessions_yield";
+  }
   if (session.requestAwaitsReply) {
     return "Its exit wakes this conversation with the result, silent success included. The waiting request receives this turn's reply as its final result, so if only waiting remains, call sessions_yield";
   }
-  return session.exitWakeAfterYield
-    ? "This run resumes with its result when it exits, silent success included, if you call sessions_yield. If only waiting remains, call sessions_yield"
+  return session.parentAwaitsReply?.()
+    ? "Its exit wakes this conversation with the result, silent success included. Your parent receives this turn's reply as your final result, so if only waiting remains, call sessions_yield"
     : "Its exit wakes this conversation with the result, silent success included. If only waiting remains, end this turn";
 }
 
