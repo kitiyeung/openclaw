@@ -146,6 +146,100 @@ it.each([
   deleteSession(command.id);
 });
 
+it.each(["then answers", "then answers nothing"] as const)(
+  "keeps the request open when the first wake has only a file and the second %s",
+  async (second) => {
+    const source = Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
+    const start = async (id: string) => {
+      const command = createProcessSessionFixture({ id, backgrounded: true });
+      command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
+      command.startedByRunId = `file-${second}`;
+      addSession(command);
+      await markProcessAwaitedByYield(command, `file-${second}`);
+      return command;
+    };
+    const commands = [await start(`a-${second}`), await start(`b-${second}`)];
+    const followupRun = createMockFollowupRun({
+      originatingChannel: "a2a",
+      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
+    });
+    await prepareSourceReplyContinuation({ followupRun, sessionKey }, `file-${second}`)?.settle(
+      yielded,
+    );
+    const finish = (command: (typeof commands)[number]) => {
+      markExitNoticeAdopted(command);
+      settleNotifyOnExit(command);
+      deleteSession(command.id);
+    };
+    const [waiting] = commands[0]!.yieldedSourceReplies!;
+    const file = { mediaUrl: "file:///tmp/chart.png" };
+
+    waiting!.finals.push(file);
+    await expect(waiting!.send()).resolves.toBe(false);
+    finish(commands[0]!);
+    await new Promise(setImmediate);
+    expect(source).not.toHaveBeenCalled();
+
+    if (second === "then answers") {
+      waiting!.finals.push({ text: "answer" });
+      await expect(waiting!.send()).resolves.toBe(true);
+    }
+    finish(commands[1]!);
+    await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
+    expect(source.mock.calls[0]![0]).toMatchObject({
+      payloads: second === "then answers" ? [file, { text: "answer" }] : [file],
+      completion: { kind: "completed" },
+    });
+  },
+);
+
+it("frees the other commands when a wake passes the request to a new command", async () => {
+  const source = Object.assign(
+    vi.fn(async () => ({ visibleReplySent: true })),
+    { ownsCompletion: () => true, onYielded: vi.fn() },
+  );
+  const start = async (id: string, runId: string) => {
+    const command = createProcessSessionFixture({ id, backgrounded: true });
+    command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
+    command.startedByRunId = runId;
+    addSession(command);
+    await markProcessAwaitedByYield(command, runId);
+    return command;
+  };
+  const wait = async (runId: string, deliver: QueuedFollowupReplyDelivery) => {
+    const followupRun = createMockFollowupRun({
+      originatingChannel: "a2a",
+      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver },
+    });
+    await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
+  };
+  const finish = (command: Awaited<ReturnType<typeof start>>) => {
+    markExitNoticeAdopted(command);
+    settleNotifyOnExit(command);
+    deleteSession(command.id);
+  };
+  const first = await start("first-of-two", "two-commands");
+  const sibling = await start("sibling", "two-commands");
+  await wait("two-commands", source);
+  const [passedOn] = sibling.yieldedSourceReplies!;
+  const next = await start("next", "first-wake");
+  await wait("first-wake", passedOn!.deliver);
+
+  // The sibling's own reply takes its normal route, because no task waits for it now.
+  expect([...sibling.yieldedSourceReplies!]).toEqual([]);
+  finish(first);
+  finish(sibling);
+  await new Promise(setImmediate);
+  expect(source).not.toHaveBeenCalled();
+  const [waiting] = next.yieldedSourceReplies!;
+  waiting!.finals.push({ text: "new answer" });
+  await expect(passedOn!.send()).resolves.toBe(false);
+  await expect(waiting!.send()).resolves.toBe(true);
+  expect(source).toHaveBeenCalledOnce();
+  expect(source.mock.calls[0]).toMatchObject([{ payloads: [{ text: "new answer" }] }]);
+  finish(next);
+});
+
 it("gives a later request only the answer of its own command", async () => {
   const reply = () => Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
   const start = (id: string, runId: string) => {
@@ -191,7 +285,12 @@ it.each(["stores", "rejects"] as const)(
     const stored = Promise.withResolvers<boolean>();
     const onDelivered = vi.fn();
     const sources = new Set([
-      { finals: [] as { text: string }[], deliver: vi.fn(), send: () => stored.promise },
+      {
+        finals: [] as { text: string }[],
+        hasAnswer: () => false,
+        deliver: vi.fn(),
+        send: () => stored.promise,
+      },
     ]);
     const delivery = createSessionEventReplyDelivery({
       options: {
@@ -234,6 +333,7 @@ it("records the delivery of one task when another task's write is refused", asyn
   const onDelivered = vi.fn();
   const source = (send: () => Promise<boolean>) => ({
     finals: [] as { text: string }[],
+    hasAnswer: () => false,
     deliver: vi.fn(),
     send,
   });
@@ -273,7 +373,12 @@ it("records the delivery of one task when another task's write is refused", asyn
 it("settles the wake when the delivery record cannot be written", async () => {
   const onDelivered = vi.fn();
   const sources = new Set([
-    { finals: [] as { text: string }[], deliver: vi.fn(), send: async () => true },
+    {
+      finals: [] as { text: string }[],
+      hasAnswer: () => false,
+      deliver: vi.fn(),
+      send: async () => true,
+    },
   ]);
   const delivery = createSessionEventReplyDelivery({
     options: {
@@ -302,7 +407,12 @@ it("settles the wake when the delivery record cannot be written", async () => {
 
 it("leaves a reply sent before the final to be carried by the final", async () => {
   const onDelivered = vi.fn();
-  const source = { finals: [] as { text: string }[], deliver: vi.fn(), send: async () => true };
+  const source = {
+    finals: [] as { text: string }[],
+    hasAnswer: () => false,
+    deliver: vi.fn(),
+    send: async () => true,
+  };
   const delivery = createSessionEventReplyDelivery({
     options: {
       agentId: "main",

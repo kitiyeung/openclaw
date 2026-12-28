@@ -44,7 +44,7 @@ export type SessionModelContextLimits = {
 };
 
 export type SessionTranscriptContextSelection =
-  | { maxBytes: number; maxEvents: number }
+  | { maxBytes: number; maxEvents: number; savedEntryId?: string }
   | { compaction: true };
 
 export type SessionTranscriptModelContext = {
@@ -134,6 +134,7 @@ export type SessionTranscriptEventMatch =
   | { kind: "latest" }
   | { kind: "custom-entry"; customType: string }
   | { kind: "canvas-widget"; docId: string }
+  | { kind: "acp-request"; requestId?: string }
   | { kind: "memory-import" }
   | { kind: "visible-final"; runId: string }
   | {

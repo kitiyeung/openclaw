@@ -12,14 +12,11 @@ import {
 } from "openclaw/plugin-sdk/status-page";
 import { normalizeOptionalString } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { deleteBridgeAuthForPort, setBridgeAuthForPort } from "./bridge-auth-registry.js";
-import {
-  deleteBridgeDownloadReader,
-  setBridgeDownloadReader,
-  type BridgeDownloadReader,
-} from "./bridge-download-registry.js";
-import { resolveProfile, type ResolvedBrowserConfig } from "./config.js";
+import type { ResolvedBrowserConfig } from "./config.js";
 import { listenBrowserHttpServer } from "./http-listen.js";
+import { normalizeCdpUrl } from "./pw-session-state.js";
 import { stopBrowserBridgeRuntime } from "./runtime-lifecycle.js";
+import { releaseSandboxDownloadDirs, retainSandboxDownloadDir } from "./sandbox-downloads.js";
 import type { BrowserServerState, ProfileContext } from "./server-context.js";
 import {
   hasVerifiedBrowserAuth,
@@ -35,10 +32,6 @@ export type BrowserBridge = {
 };
 
 const bridgeStates = new WeakMap<Server, BrowserServerState>();
-const bridgeDownloadReaders = new WeakMap<
-  Server,
-  { cdpUrl: string; reader: BridgeDownloadReader }
->();
 const bridgeStopPromises = new WeakMap<Server, Promise<void>>();
 
 async function closeBridgeHttpServer(server: Server): Promise<void> {
@@ -117,8 +110,6 @@ export async function startBrowserBridgeServer(params: {
   authToken?: string;
   authPassword?: string;
   onEnsureAttachTarget?: (profile: ProfileContext["profile"]) => Promise<void>;
-  /** Reads and removes a finished download from a browser that does not share the host's files. */
-  takeDownload?: BridgeDownloadReader;
   resolveSandboxNoVncToken?: (token: string) => ResolvedNoVncObserver | null;
 }): Promise<BrowserBridge> {
   const host = params.host ?? "127.0.0.1";
@@ -187,13 +178,15 @@ export async function startBrowserBridgeServer(params: {
   state.port = resolvedPort;
   state.resolved.controlPort = resolvedPort;
   bridgeStates.set(server, state);
+  if (params.resolveSandboxNoVncToken) {
+    for (const { cdpUrl } of Object.values(state.resolved.profiles)) {
+      if (cdpUrl) {
+        retainSandboxDownloadDir(normalizeCdpUrl(cdpUrl), server);
+      }
+    }
+  }
 
   setBridgeAuthForPort(resolvedPort, { token: authToken, password: authPassword });
-  const cdpUrl = resolveProfile(params.resolved, params.resolved.defaultProfile)?.cdpUrl;
-  if (params.takeDownload && cdpUrl) {
-    setBridgeDownloadReader(cdpUrl, params.takeDownload);
-    bridgeDownloadReaders.set(server, { cdpUrl, reader: params.takeDownload });
-  }
 
   const baseUrl = `http://${isIPv6(host) ? `[${host}]` : host}:${resolvedPort}`;
   return { server, port: resolvedPort, baseUrl, state };
@@ -224,15 +217,14 @@ async function stopBrowserBridgeServerOnce(server: Server): Promise<void> {
     onWarn: () => {},
   });
   const settled = await Promise.allSettled([httpClose, runtimeClose]);
+  if (settled[0].status === "fulfilled") {
+    releaseSandboxDownloadDirs(server);
+  }
   const failed = settled.find(
     (result): result is PromiseRejectedResult => result.status === "rejected",
   );
   if (failed) {
     throw failed.reason;
-  }
-  const download = bridgeDownloadReaders.get(server);
-  if (download) {
-    deleteBridgeDownloadReader(download.cdpUrl, download.reader);
   }
   bridgeStates.delete(server);
 }
