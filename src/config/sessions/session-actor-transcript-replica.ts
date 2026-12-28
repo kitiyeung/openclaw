@@ -247,7 +247,8 @@ function contextRows(
     const { events } = context.exact.snapshot;
     return context.exactRows?.map((row, index) => ({ ...row, event: events[index] })) ?? [];
   }
-  return context.rows;
+  const { placeholders } = context;
+  return placeholders ? context.rows.filter((row) => !placeholders.has(row.event)) : context.rows;
 }
 
 function holdContextRows(
