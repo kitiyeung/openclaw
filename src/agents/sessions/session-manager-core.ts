@@ -428,8 +428,9 @@ export class SessionManagerCore extends SessionManagerNavigation {
       const anchorId =
         append.admittedUserId ?? candidate.resolveCanonicalParentId(append.expectedEntryId);
       const anchorIndex = activeBranch.findIndex((entry) => entry.id === anchorId);
+      // Without an anchor the append starts the retained branch, so every retained entry is newer.
       const activeBranchHasNewerUser =
-        anchorIndex < 0 ||
+        (anchorId !== null && anchorIndex < 0) ||
         activeBranch
           .slice(anchorIndex + 1)
           .some((entry) => entry.type === "message" && entry.message.role === "user");

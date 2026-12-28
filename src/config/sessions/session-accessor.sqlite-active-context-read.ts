@@ -793,12 +793,10 @@ export function createSessionTranscriptActiveContextReader(
           .where("identity.session_id", "=", projection.resolved.sessionId)
           .where("identity.event_id", "=", savedEntryId),
       );
-      const previous =
-        saved && saved.active_position > omittedPosition
-          ? asOptionalRecord(rows.findLast((row) => row.seq < saved.seq)?.event)
-          : undefined;
-      if (typeof previous?.id === "string") {
-        opaqueParents.set(savedEntryId, previous.id);
+      if (saved && saved.active_position > omittedPosition) {
+        // No earlier entry has to fit the window: the saved one then starts the retained branch.
+        const previous = asOptionalRecord(rows.findLast((row) => row.seq < saved.seq)?.event);
+        opaqueParents.set(savedEntryId, typeof previous?.id === "string" ? previous.id : null);
       }
     }
     const firstKeptRanges = readBoundedRetentionRanges(
