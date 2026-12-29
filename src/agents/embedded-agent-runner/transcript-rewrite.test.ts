@@ -921,7 +921,12 @@ describe("rewriteTranscriptEntriesInSessionManager", () => {
     const { anchor } = await full.appendMessageWithTranscriptAnchorAsync(current);
     const limits = { maxBytes: 4096, maxEvents: 9, omitReplacedMessages: true as const };
     const bounded = await SessionManager.openAsync(target, directory, limits);
-    expect(bounded.getEntries().map((entry) => entry.id)).not.toContain(ids[2]);
+    const loaded = bounded.getEntries();
+    expect(loaded.map((entry) => entry.id)).not.toContain(ids[2]);
+    const kept = loaded.find((entry) => entry.id === ids[3]);
+    const same = await rewrite(bounded, ids[3]!, (kept as { message: AgentMessage }).message);
+    expect(same.changed).toBe(false);
+    expect(bounded.getEntries()).toEqual(loaded);
     const changed = makeUserMessage("rewritten", index);
     await runWithSessionTranscriptReadFence(
       { ...anchor!, logicalTurnId: "current", role: "user" },
