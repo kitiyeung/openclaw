@@ -1,6 +1,6 @@
 // Reads before each reply in a long chat, through a real Gateway and a scripted model.
 // Usage: node bench.mjs <OpenClaw checkout with a build> <work dir> <case> <arm> <port>
-//   case: reset | none | order | reply | rewrite     arm: baseline | previous | candidate
+//   case: reset | none | order | reply | label | rewrite     arm: baseline | previous | candidate
 // Prepare once: git apply bench.patch && pnpm openclaw --version
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -42,7 +42,7 @@ function seed(dir) {
   // "none" stays far below the limits of 10,000 entries and 16 MiB, so no automatic compaction starts.
   const old = name === "none" ? 700 : 6000;
   for (let i = 0; i < old; i++) turn(i);
-  if (name === "reset") add({ type: "reset", reason: "reset" });
+  if (name === "reset" || name === "label") add({ type: "reset", reason: "reset" });
   if (name === "rewrite") {
     // A stored background result, an ordinary archived message, then the first message the compaction keeps.
     add({ type: "message", message: { ...reply, api: "openclaw-transcript", provider: "openclaw", model: "automation-result", stopReason: "stop", excludeFromContext: true, openclawModelPlacement: "pending", content: [{ type: "text", text: "STORED RESULT" }] } }, "result");
@@ -60,6 +60,11 @@ function seed(dir) {
     rows.push({ type: "leaf", id: "leaf", parentId: "summary", targetId: "summary", appendParentId: "summary", timestamp });
   } else if (name !== "order") {
     for (let i = old; i < old + 140; i++) turn(i);
+    if (name === "label") {
+      // The last question got no answer, and a label after it points at a message from before the reset.
+      add(user("INTERRUPTED question"), "interrupted");
+      add({ type: "label", targetId: `e${4 * old - 2}`, label: "seen" });
+    }
   } else {
     // Two compactions. In chat order "last" follows "first"; in the file "last" is stored before "first".
     add(user("KEPT-BY-LAST question"), "kept");
@@ -82,7 +87,7 @@ const state = path.join(run, "state");
 if (process.env.REWRITE_AT) env.BENCH_REWRITE_AT = process.env.REWRITE_AT;
 Object.assign(env, { HOME: path.join(run, "home"), OPENCLAW_STATE_DIR: state, OPENCLAW_CONFIG_PATH: path.join(state, "openclaw.json"), OPENCLAW_GATEWAY_TOKEN: "throwaway-token" });
 if (arm === "baseline") env.BENCH_BASELINE = "1";
-if (arm === "previous") env[name === "reply" ? "BENCH_ANY_ORDER" : "BENCH_PREVIOUS_HEAD"] = "1";
+if (arm === "previous") env[{ reply: "BENCH_ANY_ORDER", label: "BENCH_ANY_LABEL" }[name] ?? "BENCH_PREVIOUS_HEAD"] = "1";
 const config = {
   gateway: { mode: "local", port, auth: { mode: "token", token: "throwaway-token" } },
   models: { mode: "merge", providers: { stub: { baseUrl: `http://127.0.0.1:${port + 1}/v1`, apiKey: "stub", api: "openai-completions", models: [{ id: "stub", name: "stub", input: ["text"], contextWindow: 1_000_000 }] } } },
@@ -184,6 +189,7 @@ try {
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
       ...(name === "rewrite" ? { keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
+      ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
     });

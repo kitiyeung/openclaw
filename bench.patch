@@ -26,10 +26,10 @@ index 7e1867bc9a4..1eecafe8f02 100644
      if (target && this.replacedMessagesOmitted) {
        await withoutSessionTranscriptReadFence(() => this.hydrateSessionTarget(target, "rewrite"));
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index b4e3651d46a..18cc2544c57 100644
+index b90ee9a0414..5ae8ce7639f 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -248,6 +248,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
@@ -37,26 +37,27 @@ index b4e3651d46a..18cc2544c57 100644
      const readFence = options.ignoreReadFence
        ? undefined
        : resolveSqliteSessionTranscriptReadFence({
-@@ -454,7 +455,11 @@ export function createSessionTranscriptActiveContextReader(
-       options.omitReplacedMessages && limits && selection.truncated
-         ? selection.selectedRows.find(isReplaced)
-         : undefined;
--    const omitsReplaced = newestReplaced && !hasForkRowsStoredBeforeParents(projection);
+@@ -461,8 +462,12 @@ export function createSessionTranscriptActiveContextReader(
+     const canOmit =
+       options.omitReplacedMessages && bounded.truncated && !projection.hasUnindexedPrefix;
+     const newestReplaced = canOmit ? bounded.selectedRows.find(isReplaced) : undefined;
 +    const benchOrderStart = performance.now();
-+    const omitsReplaced =
+     const omitsReplaced =
+-      newestReplaced && !hasActiveLabels(projection) && !hasForkRowsStoredBeforeParents(projection);
 +      newestReplaced &&
++      (Boolean(process.env.BENCH_ANY_LABEL) || !hasActiveLabels(projection)) &&
 +      (Boolean(process.env.BENCH_ANY_ORDER) || !hasForkRowsStoredBeforeParents(projection));
 +    const benchOrder = performance.now() - benchOrderStart;
-     const selectedRows = omitsReplaced
-       ? selection.selectedRows.filter((row) => !isReplaced(row))
-       : selection.selectedRows;
-@@ -845,6 +850,11 @@ export function createSessionTranscriptActiveContextReader(
+     const selection = { ...bounded };
+     if (omitsReplaced) {
+       selection.selectedRows = bounded.selectedRows.filter((row) => !isReplaced(row));
+@@ -855,6 +860,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
 +    if (limits) {
 +      process.stderr.write(
-+        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), examined: selection.selectedRows.length + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
++        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), examined: bounded.selectedRows.length + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
 +      );
 +    }
      const version = projection.version;

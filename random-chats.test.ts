@@ -100,7 +100,7 @@ it("fuzz", { timeout: 600_000 }, async () => {
           expect(g.filter((e) => inW.has(e.id)).map((e) => e.id)).toEqual(w.filter((e) => kept.has(e.id)).map((e) => e.id));
           if (g.some((e) => e.type === "label")) (stats as any).labels = ((stats as any).labels ?? 0) + 1;
           for (const e of missing) { const k = `${e.type}`; (stats as any)[k] = ((stats as any)[k] ?? 0) + 1; }
-          expect(missing.filter((e) => !(e.type === "label" && !loadedG.has((e as any).targetId)) && e.type !== "message" && !(byBytes && e.type === "x"))).toEqual([]);
+          expect(missing.filter((e) => e.type !== "message" && !(byBytes && e.type === "x"))).toEqual([]);
           if ((read as any).replacedMessagesOmitted !== missing.length > 0 && byBytes) (stats as any).budget = ((stats as any).budget ?? 0) + 1;
           else if ((read as any).replacedMessagesOmitted !== missing.length > 0) throw Object.assign(new Error("flag"), { kind: "flag", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
           const strip = (m: SessionManager) => JSON.stringify({ ...m.buildSessionContext(), model: undefined, thinkingLevel: undefined });
