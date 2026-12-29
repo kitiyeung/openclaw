@@ -6,7 +6,10 @@ import type {
 } from "../../context-engine/types.js";
 import type { AgentMessage } from "../runtime/index.js";
 import { getRawSessionAppendMessageAsync } from "../session-raw-append-message.js";
-import { sessionManagerReadTranscriptBranch } from "../sessions/session-manager-view-types.js";
+import {
+  sessionManagerLoadRewriteHistory,
+  sessionManagerReadTranscriptBranch,
+} from "../sessions/session-manager-view-types.js";
 import type { SessionManager } from "../sessions/session-manager.js";
 
 type SessionBranchEntry = ReturnType<SessionManager["getBranch"]>[number];
@@ -139,6 +142,14 @@ export async function rewriteTranscriptEntriesInSessionManager(params: {
     return unchangedRewrite("no replacements requested");
   }
 
+  await params.sessionManager[sessionManagerLoadRewriteHistory](() => {
+    const loaded = params.sessionManager[sessionManagerReadTranscriptBranch]();
+    const loadedIds = new Set(loaded.map((entry) => entry.id));
+    return (
+      findTranscriptRewriteMatches(loaded, replacementsById).matchedIndices.length > 0 ||
+      [...replacementsById.keys()].some((entryId) => !loadedIds.has(entryId))
+    );
+  });
   const activeBranch = params.sessionManager[sessionManagerReadTranscriptBranch]();
   if (activeBranch.length === 0) {
     return unchangedRewrite("empty session");
