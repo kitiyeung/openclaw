@@ -11,20 +11,20 @@ index 07e7a4afc32..63d128ee4f6 100644
        };
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
-diff --git a/src/agents/sessions/session-manager-hydration.ts b/src/agents/sessions/session-manager-hydration.ts
-index 7e1867bc9a4..1eecafe8f02 100644
---- a/src/agents/sessions/session-manager-hydration.ts
-+++ b/src/agents/sessions/session-manager-hydration.ts
-@@ -293,6 +293,9 @@ export class SessionManagerHydration extends SessionManagerCore {
-   }
- 
-   async [sessionManagerLoadRewriteHistory](): Promise<void> {
+diff --git a/src/agents/sessions/session-manager.ts b/src/agents/sessions/session-manager.ts
+index 25557edb089..22317e0db2d 100644
+--- a/src/agents/sessions/session-manager.ts
++++ b/src/agents/sessions/session-manager.ts
+@@ -299,6 +299,9 @@ export class SessionManager extends SessionManagerBranching {
+     if (!target || !this.boundedContextLimits || !this.replacedMessagesOmitted) {
+       return this;
+     }
 +    if (process.env.BENCH_PREVIOUS_HEAD) {
-+      return;
++      return this;
 +    }
-     const target = this.persistenceTarget;
-     if (target && this.replacedMessagesOmitted) {
-       await withoutSessionTranscriptReadFence(() => this.hydrateSessionTarget(target, "rewrite"));
+     const limits = { ...this.boundedContextLimits, omitReplacedMessages: undefined };
+     return withoutSessionTranscriptReadFence(() => open(target, limits));
+   }
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 index b90ee9a0414..5ae8ce7639f 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
