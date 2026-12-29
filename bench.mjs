@@ -1,6 +1,6 @@
 // Reads before each reply in a long chat, through a real Gateway and a scripted model.
 // Usage: node bench.mjs <OpenClaw checkout with a build> <work dir> <case> <arm> <port>
-//   case: reset | none | order     arm: baseline | previous | candidate
+//   case: reset | none | order | rewrite     arm: baseline | previous | candidate
 // Prepare once: git apply bench.patch && pnpm openclaw --version
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -42,7 +42,15 @@ function seed(dir) {
   const old = name === "none" ? 700 : 6000;
   for (let i = 0; i < old; i++) turn(i);
   if (name === "reset") add({ type: "reset", reason: "reset" });
-  if (name !== "order") {
+  if (name === "rewrite") {
+    // A stored background result, an ordinary archived message, then the first message the compaction keeps.
+    add({ type: "message", message: { ...reply, api: "openclaw-transcript", provider: "openclaw", model: "automation-result", stopReason: "stop", excludeFromContext: true, openclawModelPlacement: "pending", content: [{ type: "text", text: "STORED RESULT" }] } }, "result");
+    add(user("ARCHIVED BETWEEN"), "between");
+    add(user("FIRST KEPT question"), "kept");
+    add(answer("FIRST KEPT answer"));
+    add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
+    for (let i = old; i < old + 10; i++) turn(i);
+  } else if (name !== "order") {
     for (let i = old; i < old + 140; i++) turn(i);
   } else {
     // Two compactions. In chat order "last" follows "first"; in the file "last" is stored before "first".
@@ -63,6 +71,7 @@ function seed(dir) {
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|OPENCLAW|BENCH)|_PROXY$|_proxy$|TOKEN$/.test(k)));
 const run = path.join(work, `run-${port}`);
 const state = path.join(run, "state");
+if (process.env.REWRITE_AT) env.BENCH_REWRITE_AT = process.env.REWRITE_AT;
 Object.assign(env, { HOME: path.join(run, "home"), OPENCLAW_STATE_DIR: state, OPENCLAW_CONFIG_PATH: path.join(state, "openclaw.json"), OPENCLAW_GATEWAY_TOKEN: "throwaway-token" });
 if (arm === "baseline") env.BENCH_BASELINE = "1";
 if (arm === "previous") env.BENCH_PREVIOUS_HEAD = "1";
@@ -71,11 +80,23 @@ const config = {
   models: { mode: "merge", providers: { stub: { baseUrl: `http://127.0.0.1:${port + 1}/v1`, apiKey: "stub", api: "openai-completions", models: [{ id: "stub", name: "stub", input: ["text"], contextWindow: 1_000_000 }] } } },
   agents: { defaults: { workspace: path.join(run, "ws"), model: { primary: "stub/stub" } } },
 };
+if (name === "rewrite") {
+  // A context engine whose foreground maintenance rewrites the stored result once.
+  const plugin = path.join(run, "plugin");
+  config.plugins = { load: { paths: [plugin] }, slots: { contextEngine: "bench-engine" }, entries: { "bench-engine": { enabled: true } } };
+  env.BENCH_PLUGIN = plugin;
+}
 const cli = path.join(repo, "openclaw.mjs");
 const base = path.join(work, `base-${name}`);
 fs.rmSync(run, { recursive: true, force: true });
 fs.mkdirSync(env.HOME, { recursive: true });
 fs.mkdirSync(path.join(run, "ws"));
+if (env.BENCH_PLUGIN) {
+  fs.mkdirSync(env.BENCH_PLUGIN);
+  fs.writeFileSync(path.join(env.BENCH_PLUGIN, "openclaw.plugin.json"), JSON.stringify({ id: "bench-engine", name: "bench-engine", version: "1.0.0", kind: "context-engine", configSchema: { type: "object", additionalProperties: false } }));
+  fs.writeFileSync(path.join(env.BENCH_PLUGIN, "package.json"), JSON.stringify({ name: "bench-engine", version: "1.0.0", type: "module", openclaw: { extensions: ["./index.js"] } }));
+  fs.copyFileSync(path.join(import.meta.dirname, "engine.mjs"), path.join(env.BENCH_PLUGIN, "index.js"));
+}
 if (!fs.existsSync(base)) {
   // The import into SQLite is done once for each case; every run starts from a copy.
   fs.mkdirSync(state, { recursive: true });
@@ -104,7 +125,13 @@ const stub = http.createServer(async (req, res) => {
 await new Promise((r) => stub.listen(port + 1, "127.0.0.1", r));
 
 const reads = [];
-const profile = process.env.PROFILE_DIR ? ["--cpu-prof", `--cpu-prof-dir=${process.env.PROFILE_DIR}`] : [];
+const maintained = [];
+const profileDir = process.env.PROFILE_DIR;
+const profile = profileDir ? ["--cpu-prof", `--cpu-prof-dir=${profileDir}`, "--import", pathToFileURL(path.join(import.meta.dirname, "worker-profile.mjs")).href] : [];
+if (profileDir) {
+  fs.mkdirSync(profileDir, { recursive: true });
+  env.BENCH_WORKER_PROFILE_DIR = profileDir;
+}
 const gateway = spawn(process.execPath, [...profile, cli, "gateway", "run", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
 const log = fs.createWriteStream(path.join(run, "gateway.log"));
 gateway.stdout.pipe(log);
@@ -116,6 +143,8 @@ gateway.stderr.on("data", (d) => {
   for (const line of lines) {
     const m = /BENCH (\{.*\})/.exec(line);
     if (m) reads.push(JSON.parse(m[1]));
+    const e = /ENGINE (\{.*\})/.exec(line);
+    if (e) maintained.push(JSON.parse(e[1]));
   }
 });
 try {
@@ -141,19 +170,38 @@ try {
     const to = Date.now();
     await sleep(1_000);
     const request = asked[seen];
-    const text = JSON.stringify(request?.messages);
+    const text = JSON.stringify(request?.messages) ?? "";
     turns.push({
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length,
+      ...(name === "rewrite" ? { keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
     });
   }
   const strip = (m) => JSON.stringify(m).replaceAll(run, "RUN").replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?|\d\d:\d\d(:\d\d)?/g, "T");
   fs.appendFileSync(path.join(work, "requests.jsonl"), JSON.stringify({ name, arm, requests: asked.map((a) => a.messages.map(strip)) }) + "\n");
-  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), turns }));
+  let stored;
+  if (name === "rewrite") {
+    // Open the saved chat again and list what its active branch holds at the edge of the kept part.
+    const { SessionManager } = await import(pathToFileURL(path.join(repo, "dist/plugin-sdk/agent-sessions.js")));
+    Object.assign(process.env, { OPENCLAW_STATE_DIR: state, OPENCLAW_CONFIG_PATH: env.OPENCLAW_CONFIG_PATH });
+    const { sessions } = await client.request("sessions.list", {});
+    const { sessionId } = sessions.find((s) => s.key === "agent:main:long");
+    const target = { agentId: "main", sessionId, sessionKey: "agent:main:long", storePath: path.join(state, "agents/main/sessions/sessions.json") };
+    const branch = (await SessionManager.openAsync(target, run)).getBranch();
+    const text = (e) => (typeof e.message.content === "string" ? e.message.content : e.message.content.map((c) => c.text ?? c.type).join(" "));
+    const texts = branch.filter((e) => e.type === "message").map(text);
+    const edge = texts.findIndex((t) => t.startsWith("FIRST KEPT question"));
+    stored = { branchMessages: texts.length, edge: texts.slice(edge - 3, edge + 2).map((t) => t.slice(0, 40)), sent: texts.filter((t) => /turn \d$/.test(t)).map((t) => t.slice(-6)) };
+  }
+  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), turns, ...(stored ? { maintained, stored } : {}) }));
 } finally {
+  if (profileDir) {
+    fs.writeFileSync(path.join(profileDir, "stop"), "");
+    await sleep(3_000);
+  }
   try { process.kill(gateway.pid, "SIGTERM"); } catch {}
   await Promise.race([new Promise((r) => gateway.on("exit", r)), sleep(15_000)]);
   try { process.kill(-gateway.pid, "SIGKILL"); } catch {}

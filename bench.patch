@@ -1,8 +1,8 @@
 diff --git a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
-index 925e17be9..4a89b108e 100644
+index 07e7a4afc32..63d128ee4f6 100644
 --- a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
 +++ b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
-@@ -510,7 +510,7 @@ export async function prepareEmbeddedAttemptSessionManager(
+@@ -520,7 +520,7 @@ export async function prepareEmbeddedAttemptSessionManager(
        const target = input.sessionTarget;
        const limits = {
          ...resolveEmbeddedSessionContextLimits(attempt),
@@ -11,8 +11,22 @@ index 925e17be9..4a89b108e 100644
        };
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
+diff --git a/src/agents/sessions/session-manager-hydration.ts b/src/agents/sessions/session-manager-hydration.ts
+index 838ec058256..4ddffc9bc81 100644
+--- a/src/agents/sessions/session-manager-hydration.ts
++++ b/src/agents/sessions/session-manager-hydration.ts
+@@ -290,6 +290,9 @@ export class SessionManagerHydration extends SessionManagerCore {
+   }
+ 
+   async loadRewriteHistory(): Promise<void> {
++    if (process.env.BENCH_PREVIOUS_HEAD) {
++      return;
++    }
+     const target = this.persistenceTarget;
+     const omitsReplaced = "omitReplacedMessages" in (this.boundedContextLimits ?? {});
+     if (target && this.boundedHistoryTruncated && omitsReplaced) {
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 5ac33e967..352e5cb8f 100644
+index 8b4e56e0b26..2463a09000a 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 @@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
@@ -23,16 +37,7 @@ index 5ac33e967..352e5cb8f 100644
      const readFence = options.ignoreReadFence
        ? undefined
        : resolveSqliteSessionTranscriptReadFence({
-@@ -410,7 +411,7 @@ export function createSessionTranscriptActiveContextReader(
-     const boundarySeq = boundary?.seq;
-     // The window takes the boundary stored last; with side branches it can differ from this one.
-     const contextStart =
--      window && window.boundarySeq === boundarySeq
-+      window && (window.boundarySeq === boundarySeq || process.env.BENCH_PREVIOUS_HEAD)
-         ? (window.firstKeptActivePosition ?? window.boundaryActivePosition)
-         : 0;
-     const metadata = iterateSqliteQuerySync(
-@@ -836,6 +837,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -833,6 +834,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
@@ -45,7 +50,7 @@ index 5ac33e967..352e5cb8f 100644
      consume(
        [
 diff --git a/src/config/sessions/session-transcript-hydration.ts b/src/config/sessions/session-transcript-hydration.ts
-index b570466c9..9059dba77 100644
+index b570466c986..9059dba77c7 100644
 --- a/src/config/sessions/session-transcript-hydration.ts
 +++ b/src/config/sessions/session-transcript-hydration.ts
 @@ -301,6 +301,9 @@ export function prepareSessionTranscriptHydration(

@@ -1,0 +1,66 @@
+Threads that read the chat database, before
+10 profile parts, busy 8266 ms
+--- inclusive
+  8266 ms  (root)
+  6572 ms  (anonymous)
+  4348 ms  read
+  3289 ms  withOpenClawAgentDatabaseReadOnly
+  3078 ms  withSqlitePostCommitPublications
+  3076 ms  runSqliteReadSnapshotSync
+  3075 ms  runSqliteDeferredTransactionSync
+  3070 ms  runSqliteReadOperationSync
+  3057 ms  readOpenClawAgentDatabase
+  3017 ms  runSqliteTransactionSync
+  2981 ms  settleSqliteTransactionSync
+  2774 ms  readSnapshot
+  2739 ms  readOpenClawAgentDatabaseSnapshot
+  2724 ms  readCurrentProjectionSnapshot
+  2689 ms  withCurrentProjectionSnapshot
+  2624 ms  readTranscriptHydration
+  2611 ms  readSessionTranscriptBoundedActiveContextCore
+  2336 ms  readRequest
+  1982 ms  onImport.tracePromise.__proto__
+  1940 ms  tracePromise
+  1940 ms  import
+  1934 ms  getOrCreateModuleJob
+  1912 ms  afterResolve
+  1907 ms  #getOrCreateModuleJobAfterResolve
+  1876 ms  link
+  1876 ms  ModuleJob
+  1872 ms  syncLink
+  1763 ms  run
+  1706 ms  defaultImportModuleDynamicallyForModule
+  1706 ms  importModuleDynamicallyCallback
+  1039 ms  (garbage collector)
+  1015 ms  withHistoryDatabase
+   933 ms  next
+   929 ms  withSqliteReaderOwner
+   926 ms  step
+   925 ms  withSessionTranscriptProjectionReceipt
+   925 ms  d.agentId
+   861 ms  a.next
+   833 ms  #resolve
+   827 ms  resolveSync
+   826 ms  loadAndTranslate
+   755 ms  #resolveAndMaybeBlockOnLoaderThread
+   755 ms  #cachedDefaultResolve
+   726 ms  post
+   709 ms  defaultResolve
+--- self
+  1039 ms  (garbage collector)
+   998 ms  (anonymous)
+   718 ms  post
+   421 ms  next
+   386 ms  a.next
+   305 ms  compileSourceTextModule
+   189 ms  all
+   168 ms  ModuleWrap
+   162 ms  exchangeDatabaseAdmissions
+   145 ms  callStatement
+   141 ms  readSnapshot
+   139 ms  init
+   135 ms  internalModuleStat
+   124 ms  postTaskMessage
+
+Main thread
+busy=20357ms SessionManagerCore=771
