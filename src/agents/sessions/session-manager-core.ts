@@ -130,6 +130,7 @@ export class SessionManagerCore extends SessionManagerNavigation {
   protected boundedContextLimits: SessionManagerBoundedContextLimits | undefined;
   protected boundedContextIncomplete = false;
   protected boundedHistoryTruncated = false;
+  protected replacedMessagesOmitted = false;
   protected historyGuardDropped = false;
   private historyGuardSnapshot?: {
     entries: FileEntry[];
@@ -238,6 +239,7 @@ export class SessionManagerCore extends SessionManagerNavigation {
     this.assertTranscriptViewAvailable();
     this.transcriptVersion = version ?? bounded?.version;
     this.boundedHistoryTruncated = bounded?.truncated === true;
+    this.replacedMessagesOmitted = bounded?.omittedReplacedMessages === true;
     this.historyGuardDropped = bounded?.omittedAfterBoundary === true;
     this.historyGuardSnapshot = undefined;
     this.reusableTranscriptVersion = undefined;
@@ -260,7 +262,10 @@ export class SessionManagerCore extends SessionManagerNavigation {
     this.fileEntries = partitioned.fileEntries;
     this.opaqueFileEntries = partitioned.opaqueEntries;
     this.pendingWritableTranscriptEntries = partitioned.pendingWritableTranscriptEntries;
-    this.sessionId = header?.id ?? target?.sessionId ?? createManagedSessionId();
+    // The persistence target is the canonical identity. A legacy header id that drifted from its
+    // session row must not leak into reply operations, or settlement sees a phantom rotation.
+    const targetSessionId = target?.sessionId.trim() ? target.sessionId : undefined;
+    this.sessionId = targetSessionId ?? header?.id ?? createManagedSessionId();
     this.migrated = migrateToCurrentVersion(
       this.fileEntries,
       partitioned.fileEntriesByOriginalIndex,
@@ -334,6 +339,7 @@ export class SessionManagerCore extends SessionManagerNavigation {
       cacheTtlProjectionPrefixes: this.cacheTtlProjectionPrefixes,
       boundedContextIncomplete: this.boundedContextIncomplete,
       boundedHistoryTruncated: this.boundedHistoryTruncated,
+      replacedMessagesOmitted: this.replacedMessagesOmitted,
       historyGuardDropped: this.historyGuardDropped,
       historyGuardSnapshot: this.historyGuardSnapshot,
       boundedContextLimits: this.boundedContextLimits,
