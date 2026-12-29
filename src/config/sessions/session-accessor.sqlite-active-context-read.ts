@@ -196,6 +196,15 @@ function readIndexedLogicalParents(
   );
 }
 
+function hasActiveLabels(projection: CurrentTranscriptProjection): boolean {
+  const labels = selectActiveTranscriptIdentityRows(projection.database)
+    .select("identity.seq")
+    .where("identity.session_id", "=", projection.resolved.sessionId)
+    .where("identity.event_type", "=", "label")
+    .limit(1);
+  return executeSqliteQueryTakeFirstSync(projection.database.db, labels) !== undefined;
+}
+
 export function hasForkRowsStoredBeforeParents(projection: CurrentTranscriptProjection): boolean {
   const { db } = projection.database;
   return (
@@ -401,7 +410,7 @@ export function createSessionTranscriptActiveContextReader(
     const metadata = iterateSqliteQuerySync(
       projection.database.db,
       activeMetadata
-        .select(promptCheckpoint.as("prompt_checkpoint"))
+        .select(["active.message_position", promptCheckpoint.as("prompt_checkpoint")])
         .where("active.session_id", "=", projection.resolved.sessionId)
         .$if(fence !== undefined, (query) =>
           query.where("active.event_seq", "<", fence!.beforeRawSeq),
@@ -427,7 +436,7 @@ export function createSessionTranscriptActiveContextReader(
         .orderBy("active.active_position", "desc")
         .$if(limits !== undefined, (query) => query.limit(limits!.maxEvents + 1)),
     );
-    const selection = selectBoundedContextRows(
+    const bounded = selectBoundedContextRows(
       metadata,
       headerBytes,
       limits,
@@ -436,11 +445,24 @@ export function createSessionTranscriptActiveContextReader(
         matches: (row) => row.event_seq === boundarySeq,
       },
     );
+    const contextStart = window?.firstKeptActivePosition ?? window?.boundaryActivePosition ?? 0;
+    const isReplaced = (row: (typeof bounded.selectedRows)[number]) =>
+      row.message_position !== null && row.active_position < contextStart;
+    const canOmit =
+      options.omitReplacedMessages && bounded.truncated && !projection.hasUnindexedPrefix;
+    const newestReplaced = canOmit ? bounded.selectedRows.find(isReplaced) : undefined;
+    const omitsReplaced =
+      newestReplaced && !hasActiveLabels(projection) && !hasForkRowsStoredBeforeParents(projection);
+    const selection = { ...bounded };
+    if (omitsReplaced) {
+      selection.selectedRows = bounded.selectedRows.filter((row) => !isReplaced(row));
+      selection.omittedRow = newestReplaced;
+    }
     const { selectedRows, boundaryReserved } = selection;
     const timing = currentSqliteOperationTiming();
     if (timing) {
       timing.hydrationActiveEvents = projection.state.activeEventCount;
-      timing.hydrationMetadataRows = selectedRows.length + Number(selection.truncated);
+      timing.hydrationMetadataRows = bounded.selectedRows.length + Number(selection.truncated);
       timing.hydrationMetadataLimit = limits ? limits.maxEvents + 1 : undefined;
       timing.hydrationExhausted = limits ? Number(!selection.truncated) : undefined;
       timing.hydrationDependencyRows = undefined;
@@ -719,6 +741,10 @@ export function createSessionTranscriptActiveContextReader(
         ) {
           opaqueParents.set(entry.parentId, previousId);
         }
+        const activeParent = omitsReplaced && parents.get(String(entry.id));
+        if (activeParent && typeof previousId === "string" && activeParent !== previousId) {
+          opaqueParents.set(activeParent, previousId);
+        }
         previousId = entry.id;
       }
       if (materializeEvents) {
@@ -812,6 +838,7 @@ export function createSessionTranscriptActiveContextReader(
       transcriptMutationAt: version.updatedAt,
       truncated,
       ...(omittedAfterBoundary ? { omittedAfterBoundary: true as const } : {}),
+      ...(omitsReplaced ? { omittedReplacedMessages: true as const } : {}),
       ...(!truncated &&
       !fence &&
       !projection.hasUnindexedPrefix &&
