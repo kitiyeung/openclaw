@@ -504,7 +504,10 @@ export async function prepareEmbeddedAttemptSessionManager(
   const openSessionManager = () =>
     input.withOwnedTranscriptWrite(async () => {
       const target = input.sessionTarget;
-      const limits = resolveEmbeddedSessionContextLimits(attempt);
+      const limits = {
+        ...resolveEmbeddedSessionContextLimits(attempt),
+        omitReplacedMessages: true as const,
+      };
       const initial = prepareInitialPersistedUserTurnCohort({
         target,
         message: preparedUserTurnMessage,

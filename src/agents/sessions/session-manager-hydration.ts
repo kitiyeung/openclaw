@@ -8,7 +8,10 @@ import { isIndexedSessionEntry } from "../../config/sessions/session-entry-codec
 import type { SessionEntryCohortRequest } from "../../config/sessions/session-entry-read.types.js";
 import { captureSessionModelContextView } from "../../config/sessions/session-model-context-view.js";
 import { sameSessionTranscriptContextVersion } from "../../config/sessions/session-transcript-context-version.js";
-import { resolveSessionTranscriptReadFence } from "../../config/sessions/session-transcript-read-fence.js";
+import {
+  resolveSessionTranscriptReadFence,
+  withoutSessionTranscriptReadFence,
+} from "../../config/sessions/session-transcript-read-fence.js";
 import { sessionStoreLane } from "../../config/sessions/session-transcript-worker-resources.js";
 import { freezeTranscriptSnapshot } from "../../config/sessions/transcript-snapshot.js";
 import {
@@ -28,7 +31,10 @@ import {
 import { SessionEntryCommittedError } from "./session-manager-persistence-error.js";
 import { consumeSessionManagerReload } from "./session-manager-reload.js";
 import type { CompactionEntry } from "./session-manager-types.js";
-import { sessionManagerReadPersistedCompaction } from "./session-manager-view-types.js";
+import {
+  sessionManagerLoadRewriteHistory,
+  sessionManagerReadPersistedCompaction,
+} from "./session-manager-view-types.js";
 import type {
   PreparedSessionTranscriptReload,
   SessionManagerTranscriptCohort,
@@ -130,7 +136,13 @@ export class SessionManagerHydration extends SessionManagerCore {
 
   private async hydrateSessionTarget(
     target: SessionTranscriptRuntimeTarget,
-    mode: "retarget" | "reload" | "complete" | "compaction" | SessionManagerTranscriptCohort,
+    mode:
+      | "retarget"
+      | "reload"
+      | "complete"
+      | "compaction"
+      | "rewrite"
+      | SessionManagerTranscriptCohort,
     signal?: AbortSignal,
   ): Promise<boolean> {
     const cohort = typeof mode === "object" ? mode : undefined;
@@ -150,7 +162,9 @@ export class SessionManagerHydration extends SessionManagerCore {
           ? undefined
           : mode === "compaction"
             ? { compaction: true }
-            : this.boundedContextLimits,
+            : mode === "rewrite" && this.boundedContextLimits
+              ? { ...this.boundedContextLimits, omitReplacedMessages: undefined }
+              : this.boundedContextLimits,
       signal,
       manager: this,
       retarget:
@@ -177,6 +191,11 @@ export class SessionManagerHydration extends SessionManagerCore {
         this.transcriptViewFailure !== recovery ||
         this.fileEntries.length !== entryCount ||
         this.opaqueFileEntries.length !== opaqueCount ||
+        (mode === "rewrite" &&
+          !sameSessionTranscriptContextVersion(
+            prepared.snapshot.version,
+            this.transcriptVersion,
+          )) ||
         (prior &&
           current &&
           Object.keys(prior).some(
@@ -270,6 +289,13 @@ export class SessionManagerHydration extends SessionManagerCore {
   async loadCompactionHistory(signal?: AbortSignal): Promise<void> {
     if (this.persistenceTarget) {
       await this.hydrateSessionTarget(this.persistenceTarget, "compaction", signal);
+    }
+  }
+
+  async [sessionManagerLoadRewriteHistory](): Promise<void> {
+    const target = this.persistenceTarget;
+    if (target && this.replacedMessagesOmitted) {
+      await withoutSessionTranscriptReadFence(() => this.hydrateSessionTarget(target, "rewrite"));
     }
   }
 
