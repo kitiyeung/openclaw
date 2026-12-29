@@ -196,6 +196,32 @@ function readIndexedLogicalParents(
   );
 }
 
+export function hasForkRowsStoredBeforeParents(projection: CurrentTranscriptProjection): boolean {
+  const { db } = projection.database;
+  return (
+    executeSqliteQueryTakeFirstSync(
+      db,
+      getActiveTranscriptKysely(projection.database)
+        .selectFrom((eb) =>
+          eb
+            .selectFrom("session_transcript_active_events")
+            .select((row) => [
+              "event_seq",
+              row.fn
+                .agg<number | null>("lag", ["event_seq"])
+                .over((window) => window.orderBy("active_position"))
+                .as("parent_seq"),
+            ])
+            .where("session_id", "=", projection.resolved.sessionId)
+            .as("active"),
+        )
+        .select("active.event_seq")
+        .whereRef("active.event_seq", "<", "active.parent_seq")
+        .limit(1),
+    ) !== undefined
+  );
+}
+
 export type SessionTranscriptActiveContextReadOptions = SessionTranscriptContextSelection & {
   maxMaterializedBytes?: number;
   ignoreReadFence?: boolean;
