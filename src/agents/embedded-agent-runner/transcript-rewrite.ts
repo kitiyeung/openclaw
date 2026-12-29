@@ -142,7 +142,14 @@ export async function rewriteTranscriptEntriesInSessionManager(params: {
     return unchangedRewrite("no replacements requested");
   }
 
-  await params.sessionManager[sessionManagerLoadRewriteHistory]();
+  await params.sessionManager[sessionManagerLoadRewriteHistory](() => {
+    const loaded = params.sessionManager[sessionManagerReadTranscriptBranch]();
+    const loadedIds = new Set(loaded.map((entry) => entry.id));
+    return (
+      findTranscriptRewriteMatches(loaded, replacementsById).matchedIndices.length > 0 ||
+      [...replacementsById.keys()].some((entryId) => !loadedIds.has(entryId))
+    );
+  });
   const activeBranch = params.sessionManager[sessionManagerReadTranscriptBranch]();
   if (activeBranch.length === 0) {
     return unchangedRewrite("empty session");
