@@ -806,6 +806,42 @@ it("reports lost kept history by chat order when replies are stored before quest
   }
 });
 
+it.for([
+  { name: "in order", order: [0, 1, 2, 3, 4, 5, 6, 7], omitted: ["archived"] },
+  { name: "with a reply before its question", order: [0, 1, 5, 2, 3, 4, 6, 7], omitted: [] },
+])("keeps the branch without replaced messages, stored $name", async (testCase, { scope }) => {
+  const chat = [
+    storedMessage("beyond", null, "user", "beyond"),
+    { type: "model_change", id: "model", parentId: "beyond", provider: "openai", modelId: "a" },
+    storedMessage("archived", "model", "user", "archived"),
+    { type: "leaf", id: "branch", parentId: "archived", targetId: "archived" },
+    storedMessage("kept", "branch", "user", "kept"),
+    storedMessage("reply", "kept", "assistant", "reply"),
+    compaction("summary", "reply", "kept", "earlier work"),
+    {
+      type: "leaf",
+      id: "end",
+      parentId: "summary",
+      targetId: "summary",
+      appendParentId: "summary",
+    },
+  ].map((event) =>
+    Object.assign(event, { timestamp: "2026-08-30T00:00:00.000Z", appendMode: "side" }),
+  );
+  const header = { type: "session", version: CURRENT_SESSION_VERSION, id: scope.sessionId };
+  await withTranscriptWriteSequence(scope, (writer) =>
+    writer.replaceEvents([header, ...testCase.order.map((index) => chat[index]!)]),
+  );
+  await waitProjection(scope);
+  const readBranch = async (omitReplacedMessages?: true) => {
+    const limits = { maxBytes: 65_536, maxEvents: 5, omitReplacedMessages };
+    return eventIds((await SessionManager.openAsync(scope, "/tmp", limits)).getBranch());
+  };
+  const whole = await readBranch();
+  expect(whole).toEqual(["model", "archived", "kept", "reply", "summary"]);
+  expect(await readBranch(true)).toEqual(whole.filter((id) => !testCase.omitted.includes(id)));
+});
+
 it("keeps a summary-only checkpoint restored at the event limit", async ({ scope }) => {
   await persist(scope, [user("old", null)]);
   await appendTranscriptEvent(scope, compaction("summary", "old", "summary", "earlier work"));
