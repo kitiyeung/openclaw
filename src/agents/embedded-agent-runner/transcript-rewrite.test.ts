@@ -22,6 +22,7 @@ import {
 import { replaceTranscriptEventsSync } from "../../config/sessions/session-accessor.sqlite-transcript-write.test-support.js";
 import { capturePreparedTranscriptModelPromptProjection } from "../../config/sessions/session-message-rewrite.js";
 import { readSessionPendingInputReceiptsInWorker } from "../../config/sessions/session-pending-input-receipts.js";
+import { runWithSessionTranscriptReadFence } from "../../config/sessions/session-transcript-read-fence.js";
 import { waitForSessionTranscriptProjection } from "../../config/sessions/session-transcript-reconcile.js";
 import * as workerAdmission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
@@ -900,6 +901,35 @@ describe("rewriteTranscriptEntriesInSessionManager", () => {
       ]);
     },
   );
+
+  it.each([1, 2, 3])("keeps the whole chat when rewriting message %i", async (index) => {
+    const { directory, target } = await persistedTarget("gap-rewrite");
+    const full = await SessionManager.openAsync(target, directory);
+    const result = { ...assistant("result", 2), provider: "openclaw", model: "automation-result" };
+    const messages: ReturnType<typeof asAppendMessage>[] = [
+      makeUserMessage("x".repeat(4_096), 1),
+      asAppendMessage({ ...result, excludeFromContext: true, openclawModelPlacement: "pending" }),
+      makeUserMessage("replaced", 3),
+      makeUserMessage("kept", 4),
+    ];
+    const ids: string[] = [];
+    for (const message of messages) {
+      ids.push((await full.appendMessageAsync(message))!);
+    }
+    await full.appendCompactionAsync("Earlier work.", ids[3]!, 100);
+    const current = makeUserMessage("current", 5);
+    const { anchor } = await full.appendMessageWithTranscriptAnchorAsync(current);
+    const limits = { maxBytes: 4096, maxEvents: 9, omitReplacedMessages: true as const };
+    const bounded = await SessionManager.openAsync(target, directory, limits);
+    expect(bounded.getEntries().map((entry) => entry.id)).not.toContain(ids[2]);
+    const changed = makeUserMessage("rewritten", index);
+    await runWithSessionTranscriptReadFence(
+      { ...anchor!, logicalTurnId: "current", role: "user" },
+      () => rewrite(bounded, ids[index]!, changed),
+    );
+    const reopened = await SessionManager.openAsync(target, directory);
+    expect(getBranchMessages(reopened)).toMatchObject([...messages.with(index, changed), current]);
+  });
 
   it("keeps an unhydrated prefix when rewriting the first bounded entry", async () => {
     const { directory, target } = await persistedTarget("bounded-rewrite");
