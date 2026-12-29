@@ -1,6 +1,7 @@
 import { expect, onTestFinished, vi } from "vitest";
 import { prepareSystemAgentRunAdmission } from "../../admitted-run-context.js";
 import { agentSessionSetContextReplacementHook } from "../../sessions/agent-session-compaction.js";
+import { sessionManagerReadTranscriptBranch } from "../../sessions/session-manager-view-types.js";
 import type { runEmbeddedAttemptExecutionPhase } from "./attempt-execution-phase.js";
 import { createAttemptNestedToolActivityState } from "./attempt-nested-tool-activity.js";
 
@@ -86,6 +87,7 @@ export async function createFixture(
     messages: [],
     prompt: vi.fn(async () => undefined),
     sessionId: "active-session",
+    sessionManager: { [sessionManagerReadTranscriptBranch]: () => [] },
   };
   const sessionManager = {};
   const abortActiveSession = vi.fn(async () => undefined);
