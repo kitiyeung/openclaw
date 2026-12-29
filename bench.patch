@@ -1,0 +1,60 @@
+diff --git a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
+index 925e17be9..4a89b108e 100644
+--- a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
++++ b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
+@@ -510,7 +510,7 @@ export async function prepareEmbeddedAttemptSessionManager(
+       const target = input.sessionTarget;
+       const limits = {
+         ...resolveEmbeddedSessionContextLimits(attempt),
+-        omitReplacedMessages: true as const,
++        omitReplacedMessages: process.env.BENCH_BASELINE ? undefined : (true as const),
+       };
+       const initial = prepareInitialPersistedUserTurnCohort({
+         target,
+diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
+index 5ac33e967..352e5cb8f 100644
+--- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
++++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
+@@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
+   const limits = normalizeBoundedContextLimits(options);
+   const forkFrom = "compaction" in options ? options.forkFrom : undefined;
+   return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
++    const benchStart = performance.now();
+     const readFence = options.ignoreReadFence
+       ? undefined
+       : resolveSqliteSessionTranscriptReadFence({
+@@ -410,7 +411,7 @@ export function createSessionTranscriptActiveContextReader(
+     const boundarySeq = boundary?.seq;
+     // The window takes the boundary stored last; with side branches it can differ from this one.
+     const contextStart =
+-      window && window.boundarySeq === boundarySeq
++      window && (window.boundarySeq === boundarySeq || process.env.BENCH_PREVIOUS_HEAD)
+         ? (window.firstKeptActivePosition ?? window.boundaryActivePosition)
+         : 0;
+     const metadata = iterateSqliteQuerySync(
+@@ -836,6 +837,11 @@ export function createSessionTranscriptActiveContextReader(
+       ]),
+     );
+     const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
++    if (limits) {
++      process.stderr.write(
++        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), examined: selectedRows.length + selection.replacedCount + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
++      );
++    }
+     const version = projection.version;
+     consume(
+       [
+diff --git a/src/config/sessions/session-transcript-hydration.ts b/src/config/sessions/session-transcript-hydration.ts
+index b570466c9..9059dba77 100644
+--- a/src/config/sessions/session-transcript-hydration.ts
++++ b/src/config/sessions/session-transcript-hydration.ts
+@@ -301,6 +301,9 @@ export function prepareSessionTranscriptHydration(
+     if (!prepared) {
+       return undefined;
+     }
++    process.stderr.write(
++      `BENCH ${JSON.stringify({ at: Date.now(), read: "memory", context: prepared.snapshot.events.length, loaded: 0 })}\n`,
++    );
+     const databasePath =
+       hot.target.database.kind === "file" ? hot.target.database.nativeLocation : target.storePath;
+     observeSessionTranscriptDatabase(selectedTarget, databasePath);
