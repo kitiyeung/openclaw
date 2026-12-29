@@ -21,3 +21,7 @@ pnpm install && pnpm openclaw --version
 Rule, written before the series of five: the change counts as a win when the median time of the reads falls by half or more in the first message, and no median of "message to model" gets worse. It counts as a regression when the messages sent to the model differ between the arms.
 
 `random-chats.test.ts` compares the shorter read with the original one on random small chats. Copy it to `src/config/sessions/`, change `SEED` for another series, and run it with `pnpm vitest run`. The session's own `model` and `thinkingLevel` fields are not compared, because a reply does not take its model from them.
+
+`random-rewrites.test.ts` rewrites the same targets in two copies of a random small chat, with and without the change. In about half of them it first goes back to an earlier message in memory, with `branchAsync`.
+
+`results/runs.jsonl` holds the runs of commit `a5378ef8207`. An earlier series of the `reset` case on the same build ran while the machine was about twice as slow. It is kept in `results/reset-slow-machine.jsonl`, with its own summary.

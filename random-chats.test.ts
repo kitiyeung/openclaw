@@ -8,7 +8,7 @@ import { withTranscriptWriteSequence } from "./session-accessor.sqlite-transcrip
 import { waitForSessionTranscriptProjection as waitProjection } from "./session-transcript-reconcile.js";
 
 const N = Number(process.env.FUZZ_N ?? 200);
-const SEED = 1;
+const SEED = 9;
 it("fuzz", { timeout: 600_000 }, async () => {
   let s = SEED * 7919 + 13;
   const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff), s / 0x7fffffff);
@@ -86,7 +86,7 @@ it("fuzz", { timeout: 600_000 }, async () => {
           read = await SessionManager.openAsync(scope, "/tmp", { ...limits, omitReplacedMessages: true } as never);
           const w = whole.getBranch(), g = read.getBranch();
           const kept = new Set(g.map((e) => e.id));
-          const loadedG = new Set(read.getEntries().map((e) => e.id));
+          const loadedG = new Set(read.getEntries().map((e) => e.id)); { const lw = new Set(whole.getEntries().map((e) => e.id)); expect(read.getEntries().filter((e) => !lw.has(e.id)).map((e) => e.id)).toEqual([]); }
           const missing = whole.getEntries().filter((e) => !loadedG.has(e.id));
           expect(w.filter((e) => !kept.has(e.id) && loadedG.has(e.id))).toEqual([]);
           if ((whole as any).boundedHistoryTruncated) stats.truncated++;
@@ -95,14 +95,13 @@ it("fuzz", { timeout: 600_000 }, async () => {
           const inW = new Set(w.map((e) => e.id)), loadedW = new Set(whole.getEntries().map((e) => e.id));
           const extra = g.filter((e) => !inW.has(e.id));
           if (extra.length) (stats as any).extra = ((stats as any).extra ?? 0) + 1;
-          if (byBytes) { if (extra.length) (stats as any).budget = ((stats as any).budget ?? 0) + 1; }
-          else if (!extra.every((e) => loadedW.has(e.id) && (e.type !== "message" || (e.message as any).excludeFromContext))) throw Object.assign(new Error("extra"), { kind: "extra", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
+          if (!extra.every((e) => loadedW.has(e.id) && (e.type !== "message" || (e.message as any).excludeFromContext))) throw Object.assign(new Error("extra"), { kind: "extra", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
           expect(g.filter((e) => inW.has(e.id)).map((e) => e.id)).toEqual(w.filter((e) => kept.has(e.id)).map((e) => e.id));
           if (g.some((e) => e.type === "label")) (stats as any).labels = ((stats as any).labels ?? 0) + 1;
           for (const e of missing) { const k = `${e.type}`; (stats as any)[k] = ((stats as any)[k] ?? 0) + 1; }
-          expect(missing.filter((e) => e.type !== "message" && !(byBytes && e.type === "x"))).toEqual([]);
-          if ((read as any).replacedMessagesOmitted !== missing.length > 0 && byBytes) (stats as any).budget = ((stats as any).budget ?? 0) + 1;
-          else if ((read as any).replacedMessagesOmitted !== missing.length > 0) throw Object.assign(new Error("flag"), { kind: "flag", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
+          expect(missing.filter((e) => e.type !== "message" )).toEqual([]);
+          if (byBytes && missing.length) (stats as any).bytesOmitted = ((stats as any).bytesOmitted ?? 0) + 1;
+          if ((read as any).replacedMessagesOmitted !== missing.length > 0) throw Object.assign(new Error("flag"), { kind: "flag", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
           const strip = (m: SessionManager) => JSON.stringify({ ...m.buildSessionContext(), model: undefined, thinkingLevel: undefined });
           const cr = strip(read), cw = strip(whole);
           if (cr !== cw) throw Object.assign(new Error("context"), { kind: "context", actual: JSON.parse(cr), expected: JSON.parse(cw) });

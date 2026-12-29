@@ -91,7 +91,9 @@ it("fuzz", { timeout: 600_000 }, async () => {
         const msgs = b.full.map((e, k) => [e, k] as const).filter(([e]) => e.type === "message") as any[];
         const inView = new Set(a.view.getBranch().map((e) => e.id));
         const at = msgs.filter(([, k]) => choice[k % choice.length]![0] < 0.4 && a.full[k]);
+        const back = rnd() < 0.5; const bv = b.view.getBranch().filter((e) => e.type === "message"); const bi = bv.length ? b.full.findIndex((e) => e.id === bv[pick(bv.length)]!.id) : -1;
         const go = async (r: any, edit: boolean) => {
+          if (back && bi >= 0) { await r.view.branchAsync(r.full[bi].id); if (r === b) r.whole = !(r.view as any).boundedContextIncomplete && (a.view as any).boundedContextIncomplete; if (r === b) (stats as any).back = ((stats as any).back ?? 0) + 1; }
           const reps = at.map(([, k]) => { const e = r.full[k]; const same = choice[k % choice.length]![1] < mode; return { entryId: e.id, message: same ? e.message : { ...e.message, content: typeof e.message.content === "string" ? `R${e.message.content}` : [{ type: "text", text: `R${text(e.message)}` }] } }; });
           if (edit) for (const [, k] of at) { const live: any = r.view.getEntry(r.full[k].id); if (live) live.message.content = "edited"; }
           const before = r.view.getEntries().length;
@@ -103,7 +105,9 @@ it("fuzz", { timeout: 600_000 }, async () => {
         if (!at.length) continue;
         const ra = await go(a, false), rb = await go(b, false);
         stats.total++; if (ra.changed) stats.omitted++; if ((b.full.length)) stats.truncated += at.some(([, k]) => !inView.has(a.full[k]!.id)) ? 1 : 0;
-        if (JSON.stringify(ra) !== JSON.stringify(rb)) bad.push({ kind: "differs", shuffle, round, maxEvents, at: at.map(([e]: any) => text(e.message)).join(), a: JSON.stringify(ra), b: JSON.stringify(rb), rows: chat.map((e) => `${e.id}<${e.parentId}:${e.type}${e.firstKeptEntryId ? `>${e.firstKeptEntryId}` : ""}`).join(" ") });
+        if (back && rb.live.length > ra.live.length && JSON.stringify(rb.live.slice(-ra.live.length || rb.live.length)) === JSON.stringify(ra.live)) { (stats as any).more = ((stats as any).more ?? 0) + 1; rb.live = ra.live; }
+        if ((b as any).whole) (stats as any).wholeLoaded = ((stats as any).wholeLoaded ?? 0) + 1;
+        else if (JSON.stringify(ra) !== JSON.stringify(rb)) bad.push({ kind: "differs", shuffle, round, maxEvents, at: at.map(([e]: any) => text(e.message)).join(), a: JSON.stringify(ra), b: JSON.stringify(rb), rows: chat.map((e) => `${e.id}<${e.parentId}:${e.type}${e.firstKeptEntryId ? `>${e.firstKeptEntryId}` : ""}`).join(" ") });
         const c = await run(true);
         const live0 = c.full.map((e: any) => e.type === "message" ? text(e.message) : e.type);
         const reps = c.full.filter((e) => e.type === "message").map((e: any) => ({ entryId: e.id, message: JSON.parse(JSON.stringify(e.message)) }));
