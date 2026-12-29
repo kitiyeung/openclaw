@@ -1,12 +1,13 @@
 // Reads before each reply in a long chat, through a real Gateway and a scripted model.
 // Usage: node bench.mjs <OpenClaw checkout with a build> <work dir> <case> <arm> <port>
-//   case: reset | none | order | rewrite     arm: baseline | previous | candidate
+//   case: reset | none | order | reply | rewrite     arm: baseline | previous | candidate
 // Prepare once: git apply bench.patch && pnpm openclaw --version
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 const [repo, work, name, arm, portText] = process.argv.slice(2);
@@ -50,6 +51,13 @@ function seed(dir) {
     add(answer("FIRST KEPT answer"));
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
     for (let i = old; i < old + 10; i++) turn(i);
+  } else if (name === "reply") {
+    // A saved model snapshot, an archived message, then a kept question. The file holds the reply before both.
+    add({ type: "custom", customType: "model-snapshot", data: { timestamp: at, provider: "stub", modelApi: "openai-completions", modelId: "stub" } }, "snapshot");
+    const side = (e, id, parent) => ({ ...e, id, parentId: parent, timestamp, appendMode: "side" });
+    rows.push(side(answer("KEPT reply"), "reply", "kept"), side(user("ARCHIVED"), "archived", "snapshot"), side(user("KEPT question"), "kept", "archived"));
+    rows.push(side({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 }, "summary", "reply"));
+    rows.push({ type: "leaf", id: "leaf", parentId: "summary", targetId: "summary", appendParentId: "summary", timestamp });
   } else if (name !== "order") {
     for (let i = old; i < old + 140; i++) turn(i);
   } else {
@@ -74,7 +82,7 @@ const state = path.join(run, "state");
 if (process.env.REWRITE_AT) env.BENCH_REWRITE_AT = process.env.REWRITE_AT;
 Object.assign(env, { HOME: path.join(run, "home"), OPENCLAW_STATE_DIR: state, OPENCLAW_CONFIG_PATH: path.join(state, "openclaw.json"), OPENCLAW_GATEWAY_TOKEN: "throwaway-token" });
 if (arm === "baseline") env.BENCH_BASELINE = "1";
-if (arm === "previous") env.BENCH_PREVIOUS_HEAD = "1";
+if (arm === "previous") env[name === "reply" ? "BENCH_ANY_ORDER" : "BENCH_PREVIOUS_HEAD"] = "1";
 const config = {
   gateway: { mode: "local", port, auth: { mode: "token", token: "throwaway-token" } },
   models: { mode: "merge", providers: { stub: { baseUrl: `http://127.0.0.1:${port + 1}/v1`, apiKey: "stub", api: "openai-completions", models: [{ id: "stub", name: "stub", input: ["text"], contextWindow: 1_000_000 }] } } },
@@ -166,7 +174,7 @@ try {
     const from = Date.now();
     const seen = asked.length;
     const { runId } = await client.request("chat.send", { sessionKey: "agent:main:long", message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
-    const done = await client.request("agent.wait", { runId, timeoutMs: 60_000 }, { timeoutMs: 65_000 });
+    const done = await client.request("agent.wait", { runId, timeoutMs: 60_000 }, { timeoutMs: 65_000 }).catch((e) => ({ status: `no answer: ${e.message}` }));
     const to = Date.now();
     await sleep(1_000);
     const request = asked[seen];
@@ -174,11 +182,12 @@ try {
     turns.push({
       status: done.status,
       toModelMs: request && request.at - from,
-      messages: request?.messages.length,
+      messages: request?.messages.length ?? 0,
       ...(name === "rewrite" ? { keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
     });
+    if (done.status !== "ok") break;
   }
   const strip = (m) => JSON.stringify(m).replaceAll(run, "RUN").replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?|\d\d:\d\d(:\d\d)?/g, "T");
   fs.appendFileSync(path.join(work, "requests.jsonl"), JSON.stringify({ name, arm, requests: asked.map((a) => a.messages.map(strip)) }) + "\n");
@@ -196,7 +205,13 @@ try {
     const edge = texts.findIndex((t) => t.startsWith("FIRST KEPT question"));
     stored = { branchMessages: texts.length, edge: texts.slice(edge - 3, edge + 2).map((t) => t.slice(0, 40)), sent: texts.filter((t) => /turn \d$/.test(t)).map((t) => t.slice(-6)) };
   }
-  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), turns, ...(stored ? { maintained, stored } : {}) }));
+  let modelSnapshots;
+  if (name === "reply") {
+    const db = new DatabaseSync(path.join(state, "agents/main/agent/openclaw-agent.sqlite"), { readOnly: true });
+    modelSnapshots = db.prepare("SELECT count(*) AS n FROM transcript_event_identities i JOIN transcript_events e USING (session_id, seq) WHERE i.event_type = 'custom' AND e.event_json LIKE '%\"model-snapshot\"%'").get().n;
+    db.close();
+  }
+  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), turns, ...(name === "reply" ? { modelSnapshots } : {}), ...(stored ? { maintained, stored } : {}) }));
 } finally {
   if (profileDir) {
     fs.writeFileSync(path.join(profileDir, "stop"), "");

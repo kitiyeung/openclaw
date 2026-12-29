@@ -10,11 +10,14 @@ pnpm install && pnpm openclaw --version
 ```
 
 - `bench.mjs <checkout> <work folder> <case> <arm> <port>` does one run.
-- Cases: `reset` (24,000 old entries, a reset, 560 newer ones), `order` (two compactions that the file holds in the reverse of the chat order), `none` (3,360 entries, no reset or compaction), `rewrite` (24,000 old entries, a stored background result, an archived message, then the first message that a compaction keeps; the small context engine in `engine.mjs` rewrites the stored result in its foreground maintenance).
-- Arms: `candidate` is the pull request. `baseline` is the same build with the change off. `previous` leaves out the reload before a rewrite, as in the reviewed commit `a944aab8adb`.
+- Cases: `reset` (24,000 old entries, a reset, 560 newer ones), `order` (two compactions that the file holds in the reverse of the chat order), `reply` (24,000 old entries, then a model setting, an archived message and a kept question whose reply is stored before it), `none` (3,360 entries, no reset or compaction), `rewrite` (24,000 old entries, a stored background result, an archived message, then the first message that a compaction keeps; the small context engine in `engine.mjs` rewrites the stored result in its foreground maintenance).
+- Arms: `candidate` is the pull request. `baseline` is the same build with the change off. `previous` switches one safeguard off, to show what it prevents: the reload before a rewrite in `rewrite`, the check of the stored order in `reply`.
+- `order` is the time in ms of the check that the chat is stored in its own order.
 - `loaded` counts the entries whose content was read and decoded, `held` the ones reused from memory. A line with `"read":"memory"` needed no database read.
 - `rewrite` prints `stored`: the saved chat, opened again after the runs, at the edge of the kept part.
 - `PROFILE_DIR=<folder> node bench.mjs ... reset <arm> <port>` writes CPU profiles of the main thread and, through `worker-profile.mjs`, of each worker thread. `threads.mjs <folder>` sums the ones of the threads that read the chat database, `top.mjs <folder>` lists every thread.
 - `summary.mjs <work folder>` prints the median, the p95 (nearest rank) and the range.
 
 Rule, written before the series of five: the change counts as a win when the median time of the reads falls by half or more in the first message, and no median of "message to model" gets worse. It counts as a regression when the messages sent to the model differ between the arms.
+
+`random-chats.test.ts` compares the shorter read with the original one on random small chats. Copy it to `src/config/sessions/`, change `SEED` for another series, and run it with `pnpm vitest run`. The session's own `model` and `thinkingLevel` fields are not compared, because a reply does not take its model from them.

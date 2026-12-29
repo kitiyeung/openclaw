@@ -12,21 +12,21 @@ index 07e7a4afc32..63d128ee4f6 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/agents/sessions/session-manager-hydration.ts b/src/agents/sessions/session-manager-hydration.ts
-index 838ec058256..4ddffc9bc81 100644
+index 7e1867bc9a4..1eecafe8f02 100644
 --- a/src/agents/sessions/session-manager-hydration.ts
 +++ b/src/agents/sessions/session-manager-hydration.ts
-@@ -290,6 +290,9 @@ export class SessionManagerHydration extends SessionManagerCore {
+@@ -293,6 +293,9 @@ export class SessionManagerHydration extends SessionManagerCore {
    }
  
-   async loadRewriteHistory(): Promise<void> {
+   async [sessionManagerLoadRewriteHistory](): Promise<void> {
 +    if (process.env.BENCH_PREVIOUS_HEAD) {
 +      return;
 +    }
      const target = this.persistenceTarget;
-     const omitsReplaced = "omitReplacedMessages" in (this.boundedContextLimits ?? {});
-     if (target && this.boundedHistoryTruncated && omitsReplaced) {
+     if (target && this.replacedMessagesOmitted) {
+       await withoutSessionTranscriptReadFence(() => this.hydrateSessionTarget(target, "rewrite"));
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 8b4e56e0b26..2463a09000a 100644
+index b4e3651d46a..18cc2544c57 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 @@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
@@ -37,13 +37,26 @@ index 8b4e56e0b26..2463a09000a 100644
      const readFence = options.ignoreReadFence
        ? undefined
        : resolveSqliteSessionTranscriptReadFence({
-@@ -833,6 +834,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -454,7 +455,11 @@ export function createSessionTranscriptActiveContextReader(
+       options.omitReplacedMessages && limits && selection.truncated
+         ? selection.selectedRows.find(isReplaced)
+         : undefined;
+-    const omitsReplaced = newestReplaced && !hasForkRowsStoredBeforeParents(projection);
++    const benchOrderStart = performance.now();
++    const omitsReplaced =
++      newestReplaced &&
++      (Boolean(process.env.BENCH_ANY_ORDER) || !hasForkRowsStoredBeforeParents(projection));
++    const benchOrder = performance.now() - benchOrderStart;
+     const selectedRows = omitsReplaced
+       ? selection.selectedRows.filter((row) => !isReplaced(row))
+       : selection.selectedRows;
+@@ -845,6 +850,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
 +    if (limits) {
 +      process.stderr.write(
-+        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), examined: selectedRows.length + selection.replacedCount + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
++        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), examined: selection.selectedRows.length + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
 +      );
 +    }
      const version = projection.version;
