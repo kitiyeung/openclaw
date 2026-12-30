@@ -1,0 +1,88 @@
+Reads of the first two messages in compact-reply on 204b576be6d, with a trace line for each unscoped write of the agent database.
+Milliseconds are counted from the first read. PAUSE is the wait between two messages; the main runs use 1000.
+The first three reads are message 1, the rest is message 2.
+
+== candidate PAUSE=5000
+0 READ sqlite 207.5 loaded 5 held 0
+168 READ sqlite 151.7 loaded 5 held 0
+885 READ sqlite 100.3 loaded 8 held 0
+3060 memory index tables published in the agent database 
+7014 READ sqlite 96.9 loaded 12 held 0
+7085 READ memory None loaded 0 held None
+
+== candidate PAUSE=5000
+0 READ sqlite 167.8 loaded 5 held 0
+152 READ sqlite 126.3 loaded 5 held 0
+854 READ sqlite 88.2 loaded 8 held 0
+2998 memory index tables published in the agent database 
+7030 READ sqlite 91.8 loaded 12 held 0
+7115 READ memory None loaded 0 held None
+
+== candidate PAUSE=5000
+0 READ sqlite 199.3 loaded 5 held 0
+143 READ sqlite 113.7 loaded 5 held 0
+826 READ sqlite 107.1 loaded 8 held 0
+3007 memory index tables published in the agent database 
+7043 READ sqlite 92.9 loaded 12 held 0
+7120 READ memory None loaded 0 held None
+
+== baseline PAUSE=340
+0 READ sqlite 430.1 loaded 10001 held 0
+470 READ sqlite 343.4 loaded 10001 held 0
+1348 READ sqlite 307.5 loaded 10001 held 0
+3167 memory index tables published in the agent database 
+3263 READ sqlite 126.6 loaded 3 held 9998
+3599 READ sqlite 302.2 loaded 10001 held 0
+
+== baseline PAUSE=340
+0 READ sqlite 452 loaded 10001 held 0
+432 READ sqlite 345 loaded 10001 held 0
+1331 READ sqlite 341.2 loaded 10001 held 0
+3021 memory index tables published in the agent database 
+3723 READ sqlite 352.2 loaded 10001 held 0
+
+== baseline PAUSE=360
+0 READ sqlite 476.2 loaded 10001 held 0
+440 READ sqlite 346.4 loaded 10001 held 0
+1189 READ sqlite 276.9 loaded 10001 held 0
+2975 memory index tables published in the agent database 
+3076 READ sqlite 128.6 loaded 3 held 9998
+3386 READ sqlite 288.2 loaded 10001 held 0
+
+== baseline PAUSE=380
+0 READ sqlite 384.7 loaded 10001 held 0
+406 READ sqlite 324.3 loaded 10001 held 0
+1206 READ sqlite 304.8 loaded 10001 held 0
+2812 memory index tables published in the agent database 
+3369 READ sqlite 319.2 loaded 10001 held 0
+
+== baseline PAUSE=380
+0 READ sqlite 368.1 loaded 10001 held 0
+392 READ sqlite 310.1 loaded 10001 held 0
+1182 READ sqlite 295.3 loaded 10001 held 0
+2948 memory index tables published in the agent database 
+3027 READ sqlite 138.5 loaded 3 held 9998
+3334 READ sqlite 281.6 loaded 10001 held 0
+
+== baseline PAUSE=380
+0 READ sqlite 396.5 loaded 10001 held 0
+459 READ sqlite 374.6 loaded 10001 held 0
+1303 READ sqlite 297.9 loaded 10001 held 0
+3110 memory index tables published in the agent database 
+3194 READ sqlite 119.5 loaded 3 held 9998
+3546 READ sqlite 328.3 loaded 10001 held 0
+
+== baseline PAUSE=400
+0 READ sqlite 363.3 loaded 10001 held 0
+416 READ sqlite 336 loaded 10001 held 0
+1221 READ sqlite 290.1 loaded 10001 held 0
+2976 memory index tables published in the agent database 
+3053 READ sqlite 132 loaded 3 held 9998
+3386 READ sqlite 297.4 loaded 10001 held 0
+
+== baseline PAUSE=420
+0 READ sqlite 362.1 loaded 10001 held 0
+396 READ sqlite 311.7 loaded 10001 held 0
+1256 READ sqlite 326.3 loaded 10001 held 0
+2907 memory index tables published in the agent database 
+3454 READ sqlite 302.2 loaded 10001 held 0

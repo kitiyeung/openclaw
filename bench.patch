@@ -12,10 +12,10 @@ index 07e7a4afc32..63d128ee4f6 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index e1fc4d649aa..b100dc7a729 100644
+index ee71e7866b6..6caf8e800ab 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -240,6 +240,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
@@ -23,7 +23,7 @@ index e1fc4d649aa..b100dc7a729 100644
      const selectedBefore = options.beforeRawSeq;
      const readFence =
        options.ignoreReadFence || selectedBefore !== undefined
-@@ -675,12 +676,14 @@ export function createSessionTranscriptActiveContextReader(
+@@ -676,12 +677,15 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
@@ -35,16 +35,25 @@ index e1fc4d649aa..b100dc7a729 100644
        fitted.rows.some(isReplaced) &&
        !hasForkRowsStoredBeforeParents(projection, { orActiveLabel: true });
 +    const benchOrder = performance.now() - benchOrderStart;
-     const contextRows = omitsReplaced ? fitted.rows.filter((row) => !isReplaced(row)) : fitted.rows;
-     const contextSequences = contextRows.map((row) => row.seq);
-     const serializedBytes = contextRows.reduce(
-@@ -862,6 +865,11 @@ export function createSessionTranscriptActiveContextReader(
++    const benchLookupStart = performance.now();
+     const replies =
+       omitsReplaced && window?.boundaryType === "compaction"
+         ? iterateSqliteQuerySync(
+@@ -711,6 +715,7 @@ export function createSessionTranscriptActiveContextReader(
+         break;
+       }
+     }
++    const benchLookup = performance.now() - benchLookupStart;
+     const contextRows = omitsReplaced
+       ? fitted.rows.filter((row) => row.seq === latestReplySeq || !isReplaced(row))
+       : fitted.rows;
+@@ -894,6 +899,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
 +    if (limits) {
 +      process.stderr.write(
-+        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), examined: bounded.selectedRows.length + Number(bounded.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
++        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), lookup: +benchLookup.toFixed(2), examined: bounded.selectedRows.length + Number(bounded.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
 +      );
 +    }
      const version = projection.version;

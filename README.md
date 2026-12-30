@@ -27,3 +27,5 @@ Rule, written before the series of five: the change counts as a win when the med
 `results/runs.jsonl` holds the runs of commit `a5378ef8207`. An earlier series of the `reset` case on the same build ran while the machine was about twice as slow. It is kept in `results/reset-slow-machine.jsonl`, with its own summary.
 
 The `rewrite` rows in `results/runs.jsonl` and `bench.patch` are from the later head `1989cfe9ede`; the other rows are from `d9919c6da3b`.
+
+Head runs (`204b576be6d`), in `head/`: `compact` (24,000 old entries, two kept messages, a compaction, 560 newer ones), `compact-reply` (24,000 old entries that end with a reply, one kept question, a compaction). `PAUSE=<ms>` sets the wait between messages. `pause-runs.txt` shows how that wait moves the extra read; its trace lines came from a separate debug build, and the patch does not print them.

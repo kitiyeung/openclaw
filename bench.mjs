@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 
 const [repo, work, name, arm, portText] = process.argv.slice(2);
 const port = Number(portText);
-const TURNS = name === "reset" || name === "compact" ? 5 : 3;
+const TURNS = name === "reset" || name.startsWith("compact") ? 5 : 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function seed(dir) {
@@ -51,6 +51,10 @@ function seed(dir) {
     add(answer("FIRST KEPT answer"));
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
     for (let i = old; i < old + 10; i++) turn(i);
+  } else if (name === "compact-reply") {
+    // The last model reply is just before the first kept message, and nothing answered that message.
+    add(user("FIRST KEPT question"), "kept");
+    add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
   } else if (name === "compact") {
     // Kept messages, the compaction that keeps them, then newer turns.
     add(user("FIRST KEPT question"), "kept");
@@ -187,14 +191,14 @@ try {
     const { runId } = await client.request("chat.send", { sessionKey: "agent:main:long", message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
     const done = await client.request("agent.wait", { runId, timeoutMs: 60_000 }, { timeoutMs: 65_000 }).catch((e) => ({ status: `no answer: ${e.message}` }));
     const to = Date.now();
-    await sleep(1_000);
+    await sleep(Number(process.env.PAUSE ?? 1_000));
     const request = asked[seen];
     const text = JSON.stringify(request?.messages) ?? "";
     turns.push({
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
-      ...(name === "rewrite" || name === "compact" ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
+      ...(name === "rewrite" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
       ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
