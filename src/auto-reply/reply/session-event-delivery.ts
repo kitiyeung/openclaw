@@ -179,11 +179,11 @@ export function createSessionEventReplyDelivery(params: {
           !target ||
           metadata?.precedingInputAnswer
         ) {
-          return;
+          return undefined;
         }
         if (params.sourceReplyDelivered()) {
           params.onDelivered?.();
-          return;
+          return undefined;
         }
         route = resolveExecExitDelivery(
           params.options,
@@ -196,7 +196,7 @@ export function createSessionEventReplyDelivery(params: {
         ) {
           state.deliveryError =
             "Background command update withheld because the original conversation or its delivery policy changed.";
-          return;
+          return undefined;
         }
       } else {
         route = state.channelRoute;
