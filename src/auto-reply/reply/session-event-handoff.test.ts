@@ -303,6 +303,20 @@ describe("session event target custody", () => {
     },
   );
 
+  it("tells the dispatcher that a waiting request has not taken an early part", async ({
+    receiptState: { env },
+  }) => {
+    const target = await captureTarget("main", sessionKey, { env });
+    const waiting = { finals: [], hasAnswer: () => true, send: async () => true, deliver: vi.fn() };
+    let early: unknown;
+    dispatch.mockImplementationOnce(async ({ dispatcherOptions }) => {
+      early = await dispatcherOptions.deliver({ text: "answer" }, { kind: "block" });
+      return { queuedFinal: false, counts: { tool: 0, block: 0, final: 0 } };
+    });
+    await enqueueCompletion(target, { readYieldedSourceReplies: () => new Set([waiting]) }).settled;
+    expect(early).toEqual({ visibleReplySent: false });
+  });
+
   it("closes the waiting requests when the wait they were passed to is stopped", async ({
     receiptState: { env },
   }) => {

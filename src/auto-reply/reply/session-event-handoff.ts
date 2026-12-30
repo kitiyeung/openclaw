@@ -726,8 +726,9 @@ export function enqueueSessionEventForHost(
     }
   };
   const deliverReply = async (payload: ReplyPayload, kind: "block" | "final") => {
-    await deliver(payload, kind);
+    const outcome = await deliver(payload, kind);
     deliveredReplies.push(payload);
+    return outcome;
   };
   const deliver: typeof delivery.deliver = async (payload, kind) => {
     if (
