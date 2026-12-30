@@ -227,37 +227,40 @@ describe("followup queue collect routing", () => {
     },
   );
 
-  it("keeps the answer's receipt when another collected source fails", async () => {
-    const q = createQueueCase();
-    for (const [prompt, deliver] of [
-      ["first", vi.fn().mockRejectedValue(new Error("first source is gone"))],
-      [
-        "last",
-        Object.assign(vi.fn(), {
-          deliverWithReceipt: vi.fn().mockResolvedValue({ visibleReplySent: true }),
-        }),
-      ],
-    ] as const) {
-      q.add({
-        ...createRun({ prompt, originatingChannel: "webchat" }),
-        queuedFollowupReplyDisposition: { kind: "deliver", deliver },
-      });
-    }
-    await q.drain();
-    const owner = q.calls[0]?.queuedFollowupReplyDisposition;
-    if (owner?.kind !== "deliver") {
-      throw new Error("Collected execution lost its source delivery owner");
-    }
-    await expect(
-      owner.deliver.deliverWithReceipt!({
-        kind: "queued-followup",
+  it.each(["a receipt", "only the ordinary callback"] as const)(
+    "keeps the answer's receipt when another collected source fails and the owner has %s",
+    async (owned) => {
+      const q = createQueueCase();
+      const receipt = { visibleReplySent: true };
+      const primary = Object.assign(
+        vi.fn(),
+        owned === "a receipt" && { deliverWithReceipt: vi.fn().mockResolvedValue(receipt) },
+      );
+      for (const [prompt, deliver] of [
+        ["first", vi.fn().mockRejectedValue(new Error("first source is gone"))],
+        ["last", primary],
+      ] as const) {
+        q.add({
+          ...createRun({ prompt, originatingChannel: "webchat" }),
+          queuedFollowupReplyDisposition: { kind: "deliver", deliver },
+        });
+      }
+      await q.drain();
+      const owner = q.calls[0]?.queuedFollowupReplyDisposition;
+      if (owner?.kind !== "deliver") {
+        throw new Error("Collected execution lost its source delivery owner");
+      }
+      const batch = {
+        kind: "queued-followup" as const,
         runId: "batch-execution",
         originatingChannel: "webchat",
         payloads: [{ text: "done" }],
-        completion: { kind: "completed" },
-      }),
-    ).resolves.toEqual({ visibleReplySent: true });
-  });
+        completion: { kind: "completed" as const },
+      };
+      await expect(owner.deliver.deliverWithReceipt!(batch)).resolves.toEqual(receipt);
+      await expect(owner.deliver(batch)).rejects.toThrow("first source is gone");
+    },
+  );
 
   it("carries queued local cron-authority unavailability through a collect batch", async () => {
     const q = createQueueCase();

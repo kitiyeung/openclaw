@@ -41,6 +41,11 @@ import {
   registerAgentRunContext,
   releaseAgentRunContext,
 } from "../../infra/agent-run-registry.js";
+import {
+  cancelExecRequestOwners,
+  createExecRequestOwner,
+  withExecRequestOwners,
+} from "../../infra/exec-request-context.js";
 import { GatewayOperatorAccessUnavailableError } from "../../infra/operator-authority-error.js";
 import {
   registerSessionBindingAdapter,
@@ -297,6 +302,42 @@ describe("session event target custody", () => {
       }
     },
   );
+
+  it("closes the waiting requests when the wait they were passed to is stopped", async ({
+    receiptState: { env },
+  }) => {
+    const target = await captureTarget("main", sessionKey, { env });
+    const request = createExecRequestOwner({
+      runId: "second-command",
+      agentId: "main",
+      sessionKey,
+    });
+    const settleTask = [vi.fn().mockRejectedValue(new Error("store is full")), vi.fn()];
+    const waiting = new Set(
+      settleTask.map((deliver) => ({
+        finals: [],
+        hasAnswer: () => false,
+        send: vi.fn(),
+        deliver: Object.assign(deliver, { ownsCompletion: () => true, onYielded: vi.fn() }),
+      })),
+    );
+    dispatch.mockImplementationOnce(async ({ replyOptions }) => {
+      replyOptions!.onQueuedFollowupReplyBatch!.onYielded!("second-command");
+      expect(settleTask[1]).not.toHaveBeenCalled();
+      cancelExecRequestOwners([request]);
+      return { queuedFinal: false, counts: { tool: 0, block: 0, final: 0 } };
+    });
+    await enqueueCompletion(
+      target,
+      withExecRequestOwners({ readYieldedSourceReplies: () => waiting }, [request]),
+    ).settled;
+    for (const deliver of settleTask) {
+      expect(deliver).toHaveBeenCalledOnce();
+      expect(deliver.mock.calls[0]).toMatchObject([
+        { payloads: [], completion: { kind: "aborted" } },
+      ]);
+    }
+  });
 
   it("refuses a pending stable occurrence without acknowledging committed input", async ({
     nativeState: { env },

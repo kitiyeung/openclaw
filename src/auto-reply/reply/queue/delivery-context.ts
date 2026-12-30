@@ -349,13 +349,12 @@ function collectReplyDisposition(
     batch: QueuedFollowupReplyBatch,
     wantsReceipt: boolean,
   ): Promise<QueuedFollowupReplyReceipt> => {
-    // An ordinary turn ends on the callback itself; only a caller that asks gets a receipt.
     const answerOwner = async (): Promise<QueuedFollowupReplyReceipt | undefined> => {
       if (wantsReceipt && deliver?.deliverWithReceipt) {
         return deliver.deliverWithReceipt(batch);
       }
       await deliver?.(batch);
-      return undefined;
+      return wantsReceipt ? { visibleReplySent: true } : undefined;
     };
     if (batch.completion.kind === "progress") {
       return (await answerOwner()) ?? { visibleReplySent: true };

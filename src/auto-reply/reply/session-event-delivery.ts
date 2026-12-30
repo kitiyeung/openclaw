@@ -28,13 +28,11 @@ type SessionEventDeliveryParams = Pick<
   | "assertCurrent"
 >;
 
-// What the reply dispatcher reads as "handed over, not yet confirmed".
 const UNCONFIRMED_ANSWER = {
   visibleReplySent: false,
   suppression: { reason: "adapter_returned_no_identity" },
 } as const;
 
-// A waiting request takes only finals, so the final must still carry what this reply holds.
 const WITHHELD_PROGRESS = { visibleReplySent: false } as const;
 
 async function prepareSessionEventDelivery(
@@ -121,7 +119,6 @@ export function createSessionEventReplyDelivery(params: {
       const current = conversation();
       return current !== undefined && !current.route?.channel;
     },
-    // A buffered answer counts only once the waiting task has stored it.
     async confirmSources() {
       const replies = [...(params.options.readYieldedSourceReplies?.() ?? [])];
       const results = await Promise.allSettled(
@@ -130,7 +127,6 @@ export function createSessionEventReplyDelivery(params: {
       const failed = results.find((result) => result.status === "rejected");
       const taken = results.some((result) => result.status === "fulfilled" && result.value);
       state.delivered ||= taken;
-      // One task's refused write is its own failure; another task may hold the answer.
       if (failed) {
         state.deliveryError = formatErrorMessage(failed.reason);
       }
@@ -139,7 +135,6 @@ export function createSessionEventReplyDelivery(params: {
           try {
             await settleReplyPendingFinalDelivery(payload, "delivered", ["unknown"]);
           } catch (error) {
-            // The task holds the answer. The wake must still settle, or later results wait for it.
             state.deliveryError = formatErrorMessage(error);
           }
         }
@@ -167,13 +162,11 @@ export function createSessionEventReplyDelivery(params: {
       const saved = params.options.execDelivery;
       const sourceReplies = params.options.readYieldedSourceReplies?.();
       if (sourceReplies?.size) {
-        // The "still running" status is not the answer that the request waits for.
         if (kind === "final" && !metadata?.continuationStatus) {
           sourceReplies.forEach((reply) => reply.finals.push(payload));
           if (terminalAnswer) {
             state.answerConfirmed = false;
           }
-          // confirmSources records the delivery once the waiting task has stored the answer.
           return UNCONFIRMED_ANSWER;
         }
         return WITHHELD_PROGRESS;

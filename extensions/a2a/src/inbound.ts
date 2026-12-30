@@ -118,7 +118,6 @@ export async function dispatchA2aInbound(params: {
     completion: RunCompletion,
   ): Promise<TaskAnswer> => {
     if (completion.kind !== "completed") {
-      // Other notices can carry host diagnostics, which a peer must not read.
       const notice =
         completion.kind === "failed" && completion.noticeIsPeerSafe ? completion.notice : undefined;
       await params.store.fail(params.taskId, notice ?? `Agent run ${completion.kind}`);
@@ -129,8 +128,6 @@ export async function dispatchA2aInbound(params: {
       .map((payload) => payload.text)
       .filter(Boolean)
       .join("\n\n");
-    // The store resolves a refused write as a failed task. A task that was already
-    // finished before this answer is not such a refusal.
     const open =
       params.store.get(params.taskId, params.peerName)?.status.state === "TASK_STATE_WORKING";
     const task = await params.store.complete(params.taskId, text);
@@ -146,7 +143,6 @@ export async function dispatchA2aInbound(params: {
       activeRuns.delete(route.sessionKey);
     }
     run.completion = completion;
-    // Each task writes on its own, so one failed write must not stop or hide another.
     const results = await Promise.allSettled([
       ...(own ? [own] : []),
       ...run.steered.map((settleSteered) => settleSteered(completion)),
@@ -165,24 +161,26 @@ export async function dispatchA2aInbound(params: {
     }
     return answers;
   };
-  const settleBatch = async (batch: QueuedReplyBatch) => {
+  const settleBatch = async (batch: QueuedReplyBatch): Promise<TaskAnswer[]> => {
     if (batch.completion.kind === "progress") {
-      return { visibleReplySent: false };
+      return [];
     }
     run.finals.push(...batch.payloads);
-    const answers = await finishRun(batch.completion, settle(batch.payloads, batch.completion));
-    const visibleReplySent = answers.includes("stored");
-    if (!visibleReplySent && answers.includes("refused")) {
-      throw new Error("The A2A task did not store the answer.");
-    }
-    return { visibleReplySent };
+    return finishRun(batch.completion, settle(batch.payloads, batch.completion));
   };
   const deliverQueuedReply: NonNullable<GetReplyOptions["onQueuedFollowupReplyBatch"]> = async (
     batch,
   ) => {
     await settleBatch(batch);
   };
-  deliverQueuedReply.deliverWithReceipt = settleBatch;
+  deliverQueuedReply.deliverWithReceipt = async (batch) => {
+    const answers = await settleBatch(batch);
+    const visibleReplySent = answers.includes("stored");
+    if (!visibleReplySent && answers.includes("refused")) {
+      throw new Error("The A2A task did not store the answer.");
+    }
+    return { visibleReplySent };
+  };
   deliverQueuedReply.ownsCompletion = (channel) => channel === "a2a";
   deliverQueuedReply.onYielded = () => {
     completionRetained = true;
@@ -208,7 +206,6 @@ export async function dispatchA2aInbound(params: {
       ctxPayload,
       delivery: {
         deliver: async (payload, info) => {
-          // The task still waits, so this reply is not its answer and must not count as sent.
           if (completionRetained) {
             return { visibleReplySent: false, suppression: { reason: "channel_transform" } };
           }

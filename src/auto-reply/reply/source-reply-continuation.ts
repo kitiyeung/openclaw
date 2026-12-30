@@ -123,7 +123,6 @@ export function prepareSourceReplyContinuation(
       if (source.deliver.deliverWithReceipt) {
         return await source.deliver.deliverWithReceipt(owned);
       }
-      // A callback without a receipt has delivered the reply.
       await source.deliver(owned);
       return { visibleReplySent: true };
     };
@@ -137,7 +136,6 @@ export function prepareSourceReplyContinuation(
       });
     const reply: YieldedSourceReply = {
       finals: [],
-      // Media and host notices give a waiting request nothing to show.
       hasAnswer: () =>
         reply.finals.some(
           (payload) =>
@@ -146,7 +144,6 @@ export function prepareSourceReplyContinuation(
             isReplyPayloadTerminalContent(payload),
         ),
       send: async () => {
-        // Another command can still bring the text, so this wake does not close the request.
         if (handover.signal.aborted || (!reply.hasAnswer() && reply.awaitsOtherCommands?.())) {
           return false;
         }
@@ -154,7 +151,6 @@ export function prepareSourceReplyContinuation(
       },
       deliver: Object.assign(deliver, {
         ownsCompletion: source.deliver.ownsCompletion,
-        // The next wait owns the task now, so a command left from this one must not take its reply.
         onYielded: () => handover.abort(),
       }),
     };

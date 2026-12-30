@@ -741,6 +741,27 @@ export function enqueueSessionEventForHost(
   };
   const sources = () => [...(options.readYieldedSourceReplies?.() ?? [])];
   let handedOff = false;
+  const closeStoppedSources = async (runId: string) => {
+    const results = await Promise.allSettled(
+      sources().map(async (reply) =>
+        reply.deliver({
+          kind: "queued-followup",
+          runId,
+          originatingChannel: undefined,
+          payloads: [],
+          completion: { kind: "aborted" },
+        }),
+      ),
+    );
+    for (const result of results) {
+      if (result.status === "rejected") {
+        log.warn("Could not close a stopped request", {
+          occurrenceId,
+          error: formatErrorMessage(result.reason),
+        });
+      }
+    }
+  };
   const answerSourcesOr = (
     fallback: (batch: QueuedFollowupReplyBatch) => Promise<void>,
   ): QueuedFollowupReplyDelivery => {
@@ -772,6 +793,7 @@ export function enqueueSessionEventForHost(
         onYielded: (runId: string) => {
           handedOff = true;
           sources().forEach((reply) => reply.deliver.onYielded?.(runId));
+          signal.addEventListener("abort", () => void closeStoppedSources(runId), { once: true });
         },
       },
     );

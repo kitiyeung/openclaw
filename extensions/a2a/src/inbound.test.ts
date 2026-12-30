@@ -156,7 +156,7 @@ describe("A2A channel inbound dispatch", () => {
     },
   );
 
-  it("does not report delivery of an answer that the task store refused", async () => {
+  it("reports a refused answer only to a caller that asks for a receipt", async () => {
     fixture.dispatch.mockImplementation(async (turn) => dispatched(turn, "followup"));
     await fixture.run();
     vi.spyOn(fixture.store, "complete").mockResolvedValue({
@@ -164,15 +164,16 @@ describe("A2A channel inbound dispatch", () => {
       status: { state: "TASK_STATE_FAILED", timestamp: fixture.task.status.timestamp },
     });
     const [turn] = fixture.dispatch.mock.calls[0]!;
-    await expect(
-      turn.replyOptions?.onQueuedFollowupReplyBatch?.deliverWithReceipt?.({
-        kind: "queued-followup",
-        runId: "successor",
-        originatingChannel: "a2a",
-        payloads: [{ text: "answer too large to store" }],
-        completion: { kind: "completed" },
-      }),
-    ).rejects.toThrow("did not store the answer");
+    const deliver = turn.replyOptions?.onQueuedFollowupReplyBatch;
+    const batch = {
+      kind: "queued-followup" as const,
+      runId: "successor",
+      originatingChannel: "a2a",
+      payloads: [{ text: "answer too large to store" }],
+      completion: { kind: "completed" as const },
+    };
+    await expect(deliver?.(batch)).resolves.toBeUndefined();
+    await expect(deliver?.deliverWithReceipt?.(batch)).rejects.toThrow("did not store the answer");
   });
 
   it("completes a media-only answer without reporting visible text", async () => {
