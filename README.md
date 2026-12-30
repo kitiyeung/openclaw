@@ -11,7 +11,7 @@ pnpm install && pnpm openclaw --version
 
 - `bench.mjs <checkout> <work folder> <case> <arm> <port>` does one run.
 - Cases: `compact` (24,000 old entries, two kept messages, a compaction, 560 newer ones), `reset` (24,000 old entries, a reset, 560 newer ones), `order` (two compactions that the file holds in the reverse of the chat order), `reply` (24,000 old entries, then a model setting, an archived message and a kept question whose reply is stored before it), `label` (24,000 old entries, a reset, 560 newer ones, a question with no answer, and a label on a message from before the reset), `none` (3,360 entries, no reset or compaction), `rewrite` (24,000 old entries, a stored background result, an archived message, then the first message that a compaction keeps; the small context engine in `engine.mjs` rewrites the stored result in its foreground maintenance).
-- Arms: `candidate` is the pull request. `baseline` is the same build with the change off. `previous` switches one safeguard off, to show what it prevents: the full read before a rewrite in `rewrite`, the check of the stored order in `reply`, the check for labels in `label`.
+- Arms: `candidate` is the pull request. `baseline` is the same build with the change off.
 - `order` is the time in ms of the checks for labels and for the stored order.
 - `loaded` counts the entries whose content was read and decoded, `held` the ones reused from memory. A line with `"read":"memory"` needed no database read.
 - `rewrite` prints `stored`: the saved chat, opened again after the runs, at the edge of the kept part.
