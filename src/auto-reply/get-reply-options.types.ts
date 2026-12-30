@@ -109,24 +109,15 @@ export type QueuedFollowupReplyBatch = {
         kind: "failed";
         error: string;
         notice?: string;
-        /** The notice is fixed text that holds no host detail, so an outside peer may read it. */
-        noticeIsPeerSafe?: true;
         stopReason?: string;
         errorKind?: "timeout";
       }
     | { kind: "aborted"; stopReason?: string };
 };
 
-export type QueuedFollowupReplyReceipt = { visibleReplySent: boolean };
-
 export type QueuedFollowupReplyDelivery = ((
   batch: QueuedFollowupReplyBatch,
 ) => Promise<void> | void) & {
-  /**
-   * Opt in to say whether the source took the reply. A caller that needs the answer calls
-   * this instead of the callback itself; without it, a resolved callback has delivered.
-   */
-  deliverWithReceipt?: (batch: QueuedFollowupReplyBatch) => Promise<QueuedFollowupReplyReceipt>;
   ownsCompletion?: (originatingChannel: string | undefined) => boolean;
   onYielded?: (runId: string) => void;
   createSourceRetry?: () => QueuedFollowupReplyDelivery;
@@ -172,6 +163,7 @@ type ProgressCallbackResult = boolean | void;
 
 type GroupHistoryPart = Pick<HistoryEntry, "body" | "structuredContext" | "timestamp"> & {
   id?: string;
+  forwarded?: true;
   omission?: "marked" | "hidden";
 };
 

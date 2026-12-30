@@ -420,7 +420,10 @@ async function fixture(
     recorder?: UserTurnTranscriptRecorder;
     persistToolResultProjections?: () => Promise<void>;
     replayCurrentTranscript?: true | "with_tool_failure_instruction";
-    beforeBoundaryCompaction?: () => Promise<string>;
+    beforeBoundaryCompaction?: Parameters<
+      typeof createRequestBoundaryCompaction
+    >[0]["beforeBoundaryCompaction"];
+    modelSwitch?: Parameters<typeof createRequestBoundaryCompaction>[0]["modelSwitch"];
     projectedHistory?: true;
     shortenedHistory?: true;
     onFallbackRequested?: Parameters<
@@ -507,6 +510,7 @@ async function fixture(
           reserveTokens: settingsManager.getCompactionReserveTokens(),
           isToolBoundarySafe: options.isToolBoundarySafe ?? (() => options.toolSafe ?? true),
           projectedHistory: options.projectedHistory,
+          modelSwitch: options.modelSwitch,
           shortenedHistory: options.shortenedHistory,
           runId: "warm-run",
           timeoutMs: options.timeoutMs ?? 30_000,
@@ -3020,7 +3024,11 @@ describe("idle summary held by keep-warm", () => {
       callableToolNames?: ReadonlySet<string>;
       config?: OpenClawConfig;
       toolSafe?: boolean;
-      beforeBoundaryCompaction?: () => Promise<string>;
+      beforeBoundaryCompaction?: NonNullable<
+        Parameters<typeof fixture>[0]
+      >["beforeBoundaryCompaction"];
+      modelSwitch?: NonNullable<Parameters<typeof fixture>[0]>["modelSwitch"];
+      extension?: NonNullable<Parameters<typeof fixture>[0]>["extension"];
       summary?: string;
       resolveOutputTokens?: NonNullable<Parameters<typeof fixture>[0]>["resolveOutputTokens"];
     } = {},
@@ -3064,6 +3072,8 @@ describe("idle summary held by keep-warm", () => {
         callableToolNames: options.callableToolNames,
         toolSafe: options.toolSafe,
         beforeBoundaryCompaction: options.beforeBoundaryCompaction,
+        modelSwitch: options.modelSwitch,
+        extension: options.extension,
         resolveOutputTokens: options.resolveOutputTokens,
       })),
     };
@@ -3170,22 +3180,31 @@ describe("idle summary held by keep-warm", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("compacts at once when background summaries are turned off during one", async () => {
+  it.each([
+    { name: "background summaries are turned off during one", idle: false, tokensBefore: 7_000 },
+    { name: "the running summary covers too little", idle: true, tokensBefore: 100 },
+  ])("compacts at once when $name", async ({ idle, tokensBefore }) => {
     const f = await idleSession({
       endedAt: Date.now(),
-      config: { agents: { defaults: { compaction: { idle: false } } } },
+      tokensBefore,
+      config: { agents: { defaults: { compaction: { idle } } } },
     });
     const cancel = vi.fn();
-    promptCacheKeepWarmState.early.set(idleKey, {
+    promptCacheKeepWarmState.summaries.set(idleKey, {
       route: { provider: model.provider, model: model.id },
       sent: {
         throughEntryId: expectDefined(heldFor(f.manager), "held summary").source.entryId,
+        tokensBefore,
         ended: new Promise<void>(() => {}),
         end: () => {},
       },
       cancel,
       cancelIfReplaced: () => {},
-      done: new Promise<boolean>(() => {}),
+      signal: new AbortController().signal,
+      onAttempt: () => {},
+      onProgress: () => {},
+      end: () => {},
+      done: new Promise<void>(() => {}),
     });
     try {
       replies = ["summary"];
@@ -3194,7 +3213,7 @@ describe("idle summary held by keep-warm", () => {
       expect(requests.map(isSummaryRequest)).toEqual([true]);
       expect(compactionEntries(f.manager)).toHaveLength(1);
     } finally {
-      promptCacheKeepWarmState.early.delete(idleKey);
+      promptCacheKeepWarmState.summaries.delete(idleKey);
     }
   });
 
@@ -3221,16 +3240,21 @@ describe("idle summary held by keep-warm", () => {
       content: [{ type: "text", text: evidence }],
       details: {},
     });
-    promptCacheKeepWarmState.early.set(idleKey, {
+    promptCacheKeepWarmState.summaries.set(idleKey, {
       route: { provider: model.provider, model: model.id },
       sent: {
         throughEntryId: expectDefined(heldFor(f.manager), "held summary").source.entryId,
+        tokensBefore: 7_000,
         ended: new Promise<void>(() => {}),
         end: () => {},
       },
       cancel: vi.fn(),
       cancelIfReplaced: () => {},
-      done: new Promise<boolean>(() => {}),
+      signal: new AbortController().signal,
+      onAttempt: () => {},
+      onProgress: () => {},
+      end: () => {},
+      done: new Promise<void>(() => {}),
     });
     try {
       replies = ["tool", "done"];
@@ -3240,7 +3264,7 @@ describe("idle summary held by keep-warm", () => {
       expect(compactionEntries(f.manager)).toHaveLength(0);
       expect(heldFor(f.manager)).toBeDefined();
     } finally {
-      promptCacheKeepWarmState.early.delete(idleKey);
+      promptCacheKeepWarmState.summaries.delete(idleKey);
     }
   });
 
@@ -3526,6 +3550,34 @@ describe("idle summary held by keep-warm", () => {
     expect(heldFor(f.manager)).toBe(held);
     expect(compactionEntries(f.manager)).toHaveLength(0);
     expect(requests).toHaveLength(0);
+  });
+
+  it("asks a plugin once when it cancels the compaction that applies a held summary", async () => {
+    const before = vi.fn().mockReturnValueOnce({ cancel: true });
+    const f = await idleSession({
+      endedAt: Date.now(),
+      extension(api) {
+        api.on("session_before_compact", before);
+      },
+    });
+    await expect(f.prepareRequest(7_000)).resolves.toBeUndefined();
+    expect(before).toHaveBeenCalledOnce();
+    expect(compactionEntries(f.manager)).toHaveLength(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("saves the notes of a switched chat on the account that served it", async () => {
+    const checkpoint = vi.fn(async () => "flushed");
+    const previous = { provider: model.provider, model: model.id, authProfileId: "work" };
+    const f = await idleSession({
+      endedAt: Date.now(),
+      beforeBoundaryCompaction: checkpoint,
+      modelSwitch: { previous, previousAvailable: true },
+    });
+    expectDefined(heldFor(f.manager), "held summary").notesDue = true;
+    await expect(f.prepareRequest(7_000)).rejects.toThrow();
+    expect(checkpoint).toHaveBeenCalledExactlyOnceWith(previous);
+    expect(compactionEntries(f.manager)).toHaveLength(1);
   });
 
   it("applies a held summary without the threshold memory checkpoint", async () => {

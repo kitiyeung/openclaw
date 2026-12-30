@@ -80,6 +80,7 @@ import {
   markProcessAwaitedByYield,
   processSessionInstanceId,
   recordNotifyOnExitRemoval,
+  releaseExitWait,
   settleNotifyOnExit,
   tail,
   type ProcessSession,
@@ -138,6 +139,9 @@ export function prepareExecExitNotification(
       }
       bindGatewayContextResolver(target, gatewayContextResolver);
       session.notifySessionTarget = target;
+      if (replyOnExit) {
+        session.replyOnExit = true;
+      }
       session.execDelivery = captureExecExitDelivery(
         target,
         session.notifyDeliveryContext,
@@ -711,11 +715,13 @@ async function notifyOnExit(
             options: {
               ...eventOptions,
               readYieldedSourceReplies: () => {
+                session.exitInWake = true;
                 session.yieldedSourceReplies?.forEach((reply) => sourceReplies.add(reply));
                 return sourceReplies;
               },
               peekYieldedSourceReplies: () => new Set(session.yieldedSourceReplies ?? []),
             },
+            onStartFailed: () => releaseExitWait(session),
           };
           const release = holdRequester(authority);
           session.exitNoticeStored = stored;

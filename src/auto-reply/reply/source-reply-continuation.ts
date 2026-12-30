@@ -9,10 +9,7 @@ import { acquireTranscriptLease } from "../../config/sessions/transcript-lease.j
 import { formatErrorMessage } from "../../infra/errors.js";
 import { defaultRuntime } from "../../runtime.js";
 import { isInternalMessageChannel } from "../../utils/message-channel.js";
-import type {
-  QueuedFollowupReplyBatch,
-  QueuedFollowupReplyReceipt,
-} from "../get-reply-options.types.js";
+import type { QueuedFollowupReplyBatch } from "../get-reply-options.types.js";
 import {
   isHostNoticePayload,
   isReplyPayloadTerminalContent,
@@ -104,28 +101,28 @@ export function prepareSourceReplyContinuation(
     let releaseCallbacks: (() => void) | undefined;
     const handover = new AbortController();
     let answered = false;
-    const deliver = async (
-      batch: QueuedFollowupReplyBatch,
-    ): Promise<QueuedFollowupReplyReceipt> => {
+    const select = (payloads: ReplyPayload[]) =>
+      suppressReply ? [] : selectSourceDeliverablePayloads(payloads, followupRun.run);
+    const answersIn = (payloads: ReplyPayload[]) =>
+      payloads.filter(
+        (payload) =>
+          Boolean(payload.text?.trim()) &&
+          !isHostNoticePayload(payload) &&
+          isReplyPayloadTerminalContent(payload),
+      );
+    const deliver = async (batch: QueuedFollowupReplyBatch) => {
       if (batch.completion.kind === "progress" || answered) {
-        return { visibleReplySent: false };
+        return undefined;
       }
       answered = true;
       using resources = new DisposableStack();
       resources.defer(() => releaseCallbacks?.());
       if (signal.aborted) {
-        return { visibleReplySent: false };
+        return undefined;
       }
-      const payloads = suppressReply
-        ? []
-        : selectSourceDeliverablePayloads(batch.payloads, followupRun.run);
-      const owned = { ...batch, payloads };
-      if (source.deliver.deliverWithReceipt) {
-        return await source.deliver.deliverWithReceipt(owned);
-      }
-      // A callback without a receipt has delivered the reply.
-      await source.deliver(owned);
-      return { visibleReplySent: true };
+      const payloads = select(batch.payloads);
+      await source.deliver({ ...batch, payloads });
+      return answersIn(payloads);
     };
     const deliverAnswer = (answer: QueuedFollowupReplyBatch["completion"]) =>
       deliver({
@@ -137,26 +134,29 @@ export function prepareSourceReplyContinuation(
       });
     const reply: YieldedSourceReply = {
       finals: [],
-      // Media and host notices give a waiting request nothing to show.
-      hasAnswer: () =>
-        reply.finals.some(
-          (payload) =>
-            Boolean(payload.text?.trim()) &&
-            !isHostNoticePayload(payload) &&
-            isReplyPayloadTerminalContent(payload),
-        ),
+      hasAnswer: () => answersIn(select(reply.finals)).length > 0,
       send: async () => {
-        // Another command can still bring the text, so this wake does not close the request.
         if (handover.signal.aborted || (!reply.hasAnswer() && reply.awaitsOtherCommands?.())) {
-          return false;
+          return undefined;
         }
-        return (await deliverAnswer({ kind: "completed" })).visibleReplySent;
+        return deliverAnswer({ kind: "completed" });
       },
-      deliver: Object.assign(deliver, {
-        ownsCompletion: source.deliver.ownsCompletion,
-        // The next wait owns the task now, so a command left from this one must not take its reply.
-        onYielded: () => handover.abort(),
-      }),
+      deliver: Object.assign(
+        async (batch: QueuedFollowupReplyBatch) => {
+          const taken = await deliver(batch);
+          if (
+            !taken?.length &&
+            batch.completion.kind === "completed" &&
+            answersIn(batch.payloads).length
+          ) {
+            throw new Error("The waiting request did not take this answer.");
+          }
+        },
+        {
+          ownsCompletion: source.deliver.ownsCompletion,
+          onYielded: () => handover.abort(),
+        },
+      ),
     };
     const wake = waitForExecYieldWake(
       runId,
@@ -177,13 +177,9 @@ export function prepareSourceReplyContinuation(
       await deliverAnswer(
         resumed
           ? { kind: "completed" }
-          : {
-              kind: "failed",
-              error: "The command did not resume the chat.",
-              notice:
-                "The awaited command ended without an answer. Check its result before retrying.",
-              noticeIsPeerSafe: true,
-            },
+          : reply.wasStopped?.()
+            ? { kind: "aborted" }
+            : { kind: "failed", error: "The command did not resume the chat." },
       );
     };
   };

@@ -5,12 +5,17 @@ import {
   markExitNoticeAdopted,
   markProcessAwaitedByYield,
   settleNotifyOnExit,
+  type ProcessSession,
 } from "../../agents/bash-process-registry.js";
 import { createProcessSessionFixture } from "../../agents/bash-process-registry.test-helpers.js";
-import type {
-  QueuedFollowupReplyBatch,
-  QueuedFollowupReplyDelivery,
-} from "../get-reply-options.types.js";
+import {
+  cancelExecRequestOwners,
+  createExecRequestOwner,
+  withExecRequestOwners,
+  type ExecRequestOwner,
+} from "../../infra/exec-request-context.js";
+import type { QueuedFollowupReplyDelivery } from "../get-reply-options.types.js";
+import { setReplyPayloadMetadata, type ReplyPayload } from "../reply-payload.js";
 import type { AgentTurnExecutionResult } from "./agent-runner-execution.types.js";
 import { settleReplyPendingFinalDelivery } from "./dispatch-from-config.pending-final.js";
 import { replyCallbackCustody } from "./reply-callback-custody.js";
@@ -18,474 +23,395 @@ import {
   resolveReplyDispatchDeliveryOutcome,
   shouldRetryReplyDispatch,
 } from "./reply-dispatch-outcome.js";
-import type { YieldedSourceReply } from "./session-event-contract.js";
 import { createSessionEventReplyDelivery } from "./session-event-delivery.js";
 import { prepareSourceReplyContinuation } from "./source-reply-continuation.js";
 import { createMockFollowupRun } from "./test-helpers.js";
 
-// The record write is the one part that a test cannot fail from outside.
-vi.mock("./dispatch-from-config.pending-final.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./dispatch-from-config.pending-final.js")>();
-  return {
-    ...actual,
-    settleReplyPendingFinalDelivery: vi.fn(actual.settleReplyPendingFinalDelivery),
-  };
-});
+vi.mock("./dispatch-from-config.pending-final.js", async (original) => ({
+  ...(await original<typeof import("./dispatch-from-config.pending-final.js")>()),
+  settleReplyPendingFinalDelivery: vi.fn(),
+}));
 
 const sessionKey = "agent:main:a2a:default:direct:peer:ctx";
 const yielded = {
   outcome: { kind: "settled", status: "ok", result: { meta: { yielded: true } } },
 } as unknown as AgentTurnExecutionResult;
 
-// The wake that passes a request on hands the next wait a callback like the one a channel sets.
-const asCallback = ({ deliver }: YieldedSourceReply): QueuedFollowupReplyDelivery =>
-  Object.assign(
-    async (batch: QueuedFollowupReplyBatch) => {
-      await deliver(batch);
-    },
-    {
-      deliverWithReceipt: deliver,
-      ownsCompletion: deliver.ownsCompletion,
-      onYielded: deliver.onYielded,
-    },
+const request = () => Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
+
+function startCommand(id: string, runId: string, owners?: ExecRequestOwner[]) {
+  const command = withExecRequestOwners(
+    createProcessSessionFixture({ id, backgrounded: true }),
+    owners,
   );
+  command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
+  command.startedByRunId = runId;
+  addSession(command);
+  return command;
+}
 
-it.each(["answers", "yields again", "is lost", "is shared"] as const)(
-  "keeps the source request open until the command's wake %s",
-  async (wake) => {
-    const reply = () => Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
-    const [source, second] = [reply(), reply()];
-    const startCommand = async (runId: string, deliver: QueuedFollowupReplyDelivery) => {
-      const command = createProcessSessionFixture({ id: runId, backgrounded: true });
-      command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-      addSession(command);
-      await markProcessAwaitedByYield(command, runId);
-      const followupRun = createMockFollowupRun({
-        originatingChannel: "a2a",
-        queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver },
-      });
-      await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
-      return command;
-    };
-    const finish = (command: Awaited<ReturnType<typeof startCommand>>, text?: string) => {
-      command.yieldedSourceReplies?.forEach(({ finals }) =>
-        finals.push(...(text ? [{ text }] : [])),
-      );
-      if (wake !== "is lost") {
-        markExitNoticeAdopted(command);
-      }
-      settleNotifyOnExit(command);
-      deleteSession(command.id);
-    };
-    let command = await startCommand("first", source);
-    if (wake === "is shared") {
-      await markProcessAwaitedByYield(command, "later");
-      finish(await startCommand("later", second), "other");
-      await vi.waitFor(() => expect(second).toHaveBeenCalledOnce());
-    }
-    if (wake === "yields again") {
-      const next = await startCommand("second", asCallback([...command.yieldedSourceReplies!][0]!));
-      finish(command);
-      command = next;
-    }
-    await new Promise(setImmediate);
-    expect(source).not.toHaveBeenCalled();
-    finish(command, wake === "is lost" ? undefined : "answer");
-    await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
-    expect(source.mock.calls[0]![0]).toMatchObject(
-      wake === "is lost"
-        ? { payloads: [], completion: { kind: "failed", notice: expect.stringContaining("retry") } }
-        : { payloads: [{ text: "answer" }], completion: { kind: "completed" } },
-    );
-    expect(second).toHaveBeenCalledTimes(wake === "is shared" ? 1 : 0);
-  },
-);
-
-it("keeps the request open when the first wake answers nothing", async () => {
-  const source = Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
-  const start = (id: string) => {
-    const command = createProcessSessionFixture({ id, backgrounded: true });
-    command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-    command.startedByRunId = "quiet-run";
-    addSession(command);
-    return command;
-  };
-  const commands = [start("quiet-first"), start("quiet-second")];
+async function yieldFor(
+  runId: string,
+  deliver: QueuedFollowupReplyDelivery,
+  commands: ProcessSession[],
+  release?: () => void,
+  sendPolicy: "allow" | "deny" = "allow",
+  abortSignal?: AbortSignal,
+) {
   for (const command of commands) {
-    await markProcessAwaitedByYield(command, "quiet-run");
+    await markProcessAwaitedByYield(command, runId);
   }
   const followupRun = createMockFollowupRun({
     originatingChannel: "a2a",
-    queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
+    abortSignal,
+    queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy, deliver },
   });
-  await prepareSourceReplyContinuation({ followupRun, sessionKey }, "quiet-run")?.settle(yielded);
-  const finish = (command: (typeof commands)[number], text?: string) => {
-    command.yieldedSourceReplies?.forEach(({ finals }) => finals.push(...(text ? [{ text }] : [])));
-    markExitNoticeAdopted(command);
-    settleNotifyOnExit(command);
-    deleteSession(command.id);
-  };
+  if (release) {
+    Object.assign(followupRun, { [replyCallbackCustody]: { retain: () => release } });
+  }
+  await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
+}
 
-  finish(commands[0]!);
+function wakeDelivery(command: ProcessSession) {
+  command.exitInWake = true;
+  const waiting = new Set(command.yieldedSourceReplies);
+  const onDelivered = vi.fn();
+  const delivery = createSessionEventReplyDelivery({
+    options: {
+      agentId: "main",
+      sessionKey,
+      source: "exec",
+      readYieldedSourceReplies: () => waiting,
+    },
+    agentId: "main",
+    sessionKey,
+    signal: new AbortController().signal,
+    target: () => undefined,
+    route: () => undefined,
+    prepareCurrent: async () => {},
+    assertCurrent: () => {},
+    assertEffectCurrent: () => {},
+    sourceReplyDelivered: () => false,
+    onDelivered,
+  });
+  return { delivery, onDelivered };
+}
+
+async function finish(command: ProcessSession, payload?: ReplyPayload, resumed = true) {
+  const wake = wakeDelivery(command);
+  if (payload) {
+    await wake.delivery.deliver(payload, "final");
+  }
+  if (resumed) {
+    await wake.delivery.confirmSources();
+    markExitNoticeAdopted(command);
+  }
+  settleNotifyOnExit(command);
+  deleteSession(command.id);
   await new Promise(setImmediate);
+  return wake;
+}
+
+it("answers the source request when the command's wake answers", async () => {
+  const [source, release] = [request(), vi.fn()];
+  const command = startCommand("single", "single-run");
+  await yieldFor("single-run", source, [command], release);
+  expect(source.onYielded).toHaveBeenCalledOnce();
   expect(source).not.toHaveBeenCalled();
-  const [waiting] = commands[1]!.yieldedSourceReplies!;
-  finish(commands[1]!, "both results");
-  await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
-  expect(source.mock.calls[0]![0]).toMatchObject({ payloads: [{ text: "both results" }] });
-  // A later wake that still holds the request has nothing left to hand it.
-  await expect(waiting!.send()).resolves.toBe(false);
+  expect(release).not.toHaveBeenCalled();
+
+  const { delivery, onDelivered } = await finish(command, { text: "answer" });
+  expect(source).toHaveBeenCalledOnce();
+  expect(source.mock.calls[0]![0]).toMatchObject({
+    payloads: [{ text: "answer" }],
+    completion: { kind: "completed" },
+  });
+  expect(release).toHaveBeenCalledOnce();
+  expect(delivery.delivered).toBe(true);
+  expect(onDelivered).toHaveBeenCalledOnce();
 });
 
-it.each(["then answers", "then answers nothing"] as const)(
-  "keeps the request open when the first wake has only a file and the second %s",
-  async (second) => {
-    const source = Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
-    const start = async (id: string) => {
-      const command = createProcessSessionFixture({ id, backgrounded: true });
-      command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-      command.startedByRunId = `file-${second}`;
-      addSession(command);
-      await markProcessAwaitedByYield(command, `file-${second}`);
-      return command;
-    };
-    const commands = [await start(`a-${second}`), await start(`b-${second}`)];
-    const followupRun = createMockFollowupRun({
-      originatingChannel: "a2a",
-      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
-    });
-    await prepareSourceReplyContinuation({ followupRun, sessionKey }, `file-${second}`)?.settle(
-      yielded,
-    );
-    const finish = (command: (typeof commands)[number]) => {
-      markExitNoticeAdopted(command);
-      settleNotifyOnExit(command);
-      deleteSession(command.id);
-    };
-    const [waiting] = commands[0]!.yieldedSourceReplies!;
-    const file = { mediaUrl: "file:///tmp/chart.png" };
-
-    waiting!.finals.push(file);
-    await expect(waiting!.send()).resolves.toBe(false);
-    finish(commands[0]!);
-    await new Promise(setImmediate);
-    expect(source).not.toHaveBeenCalled();
-
-    if (second === "then answers") {
-      waiting!.finals.push({ text: "answer" });
-      await expect(waiting!.send()).resolves.toBe(true);
+it.each(["request", "command"])(
+  "reports a stop of the %s that ends the wait as aborted",
+  async (stopped) => {
+    const source = request();
+    const owner = createExecRequestOwner({ runId: `stop-${stopped}`, sessionKey });
+    const command = startCommand(stopped, `stop-${stopped}`, [owner]);
+    await yieldFor(`stop-${stopped}`, source, [command]);
+    if (stopped === "request") {
+      cancelExecRequestOwners([owner]);
+    } else {
+      command.requestCancelled = true;
     }
-    finish(commands[1]!);
-    await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
-    expect(source.mock.calls[0]![0]).toMatchObject({
-      payloads: second === "then answers" ? [file, { text: "answer" }] : [file],
-      completion: { kind: "completed" },
-    });
+    await finish(command, undefined, false);
+    expect(source.mock.calls).toMatchObject([[{ payloads: [], completion: { kind: "aborted" } }]]);
   },
 );
 
-it("keeps the callback's owner until its receipt settles", async () => {
-  const stored = Promise.withResolvers<{ visibleReplySent: boolean }>();
-  const source = Object.assign(vi.fn(), {
-    ownsCompletion: () => true,
-    onYielded: vi.fn(),
-    deliverWithReceipt: vi.fn(() => stored.promise),
-  });
-  const command = createProcessSessionFixture({ id: "slow-store", backgrounded: true });
-  command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-  addSession(command);
-  await markProcessAwaitedByYield(command, "slow-store");
-  const followupRun = createMockFollowupRun({
-    originatingChannel: "a2a",
-    queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
-  });
-  const release = vi.fn();
-  Object.assign(followupRun, { [replyCallbackCustody]: { retain: () => release } });
-  await prepareSourceReplyContinuation({ followupRun, sessionKey }, "slow-store")?.settle(yielded);
-  const [waiting] = command.yieldedSourceReplies!;
-  waiting!.finals.push({ text: "answer" });
-
-  const sent = waiting!.send();
-  await new Promise(setImmediate);
-  expect(release).not.toHaveBeenCalled();
-  stored.resolve({ visibleReplySent: true });
-  await expect(sent).resolves.toBe(true);
-  expect(release).toHaveBeenCalledOnce();
-  markExitNoticeAdopted(command);
-  settleNotifyOnExit(command);
-  deleteSession(command.id);
-});
-
-it("frees the other commands when a wake passes the request to a new command", async () => {
-  const source = Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
-  const start = async (id: string, runId: string) => {
-    const command = createProcessSessionFixture({ id, backgrounded: true });
-    command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-    command.startedByRunId = runId;
-    addSession(command);
-    await markProcessAwaitedByYield(command, runId);
-    return command;
-  };
-  const wait = async (runId: string, deliver: QueuedFollowupReplyDelivery) => {
-    const followupRun = createMockFollowupRun({
-      originatingChannel: "a2a",
-      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver },
-    });
-    await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
-  };
-  const finish = (command: Awaited<ReturnType<typeof start>>) => {
-    markExitNoticeAdopted(command);
-    settleNotifyOnExit(command);
-    deleteSession(command.id);
-  };
-  const first = await start("first-of-two", "two-commands");
-  const sibling = await start("sibling", "two-commands");
-  await wait("two-commands", source);
-  const [passedOn] = sibling.yieldedSourceReplies!;
-  const next = await start("next", "first-wake");
-  await wait("first-wake", asCallback(passedOn!));
-
-  // The sibling's own reply takes its normal route, because no task waits for it now.
-  expect([...sibling.yieldedSourceReplies!]).toEqual([]);
-  finish(first);
-  finish(sibling);
-  await new Promise(setImmediate);
-  expect(source).not.toHaveBeenCalled();
-  const [waiting] = next.yieldedSourceReplies!;
-  waiting!.finals.push({ text: "new answer" });
-  await expect(passedOn!.send()).resolves.toBe(false);
-  await expect(waiting!.send()).resolves.toBe(true);
+it("fails the source request when the command ends without a wake", async () => {
+  const source = request();
+  const command = startCommand("lost", "lost-run");
+  await yieldFor("lost-run", source, [command]);
+  await finish(command, undefined, false);
   expect(source).toHaveBeenCalledOnce();
-  expect(source.mock.calls[0]).toMatchObject([{ payloads: [{ text: "new answer" }] }]);
-  finish(next);
+  expect(source.mock.calls[0]![0]).toMatchObject({ payloads: [], completion: { kind: "failed" } });
 });
 
 it.each([
-  ["took the answer", { visibleReplySent: true }, true],
-  ["took nothing", { visibleReplySent: false }, false],
-  ["reports nothing, as plugins do today,", undefined, true],
-] as const)("tells the wake when the source %s", async (_label, receipt, sent) => {
-  // A callback that opts in is asked for its receipt; any other has delivered once it resolves.
-  const source = Object.assign(vi.fn(), {
-    ownsCompletion: () => true,
-    onYielded: vi.fn(),
-    ...(receipt && { deliverWithReceipt: vi.fn(async () => receipt) }),
-  });
-  const command = createProcessSessionFixture({ id: "receipt", backgrounded: true });
-  command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-  addSession(command);
-  await markProcessAwaitedByYield(command, "receipt-run");
-  const followupRun = createMockFollowupRun({
-    originatingChannel: "a2a",
-    queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver: source },
-  });
-  await prepareSourceReplyContinuation({ followupRun, sessionKey }, "receipt-run")?.settle(yielded);
-  const [waiting] = command.yieldedSourceReplies!;
-  waiting!.finals.push({ text: "answer" });
-  await expect(waiting!.send()).resolves.toBe(sent);
-  markExitNoticeAdopted(command);
-  settleNotifyOnExit(command);
-  deleteSession(command.id);
+  ["nothing", undefined],
+  ["only a file", { mediaUrl: "file:///tmp/chart.png" }],
+] as const)("keeps the request open when the first of two wakes has %s", async (label, first) => {
+  const source = request();
+  const commands = ["a", "b"].map((id) => startCommand(`${id}-${label}`, label));
+  await yieldFor(label, source, commands);
+  const { delivery } = await finish(commands[0]!, first);
+  expect(source).not.toHaveBeenCalled();
+  expect(delivery.delivered).toBe(false);
+  await finish(commands[1]!, { text: "both results" });
+  expect(source).toHaveBeenCalledOnce();
+  expect(source.mock.calls[0]![0].payloads.at(-1)).toMatchObject({ text: "both results" });
+});
+
+it("moves the request to the next command when the wake yields again", async () => {
+  const source = request();
+  const commands = [startCommand("first", "two"), startCommand("sibling", "two")];
+  await yieldFor("two", source, commands);
+  const [passedOn] = commands[0]!.yieldedSourceReplies!;
+  const next = startCommand("next", "first-wake");
+  await yieldFor("first-wake", passedOn!.deliver, [next]);
+
+  expect([...commands[1]!.yieldedSourceReplies!]).toEqual([]);
+  await finish(commands[0]!);
+  await finish(commands[1]!, { text: "sibling reply" });
+  expect(source).not.toHaveBeenCalled();
+  await finish(next, { text: "new answer" });
+  expect(source).toHaveBeenCalledOnce();
+  expect(source.mock.calls[0]![0]).toMatchObject({ payloads: [{ text: "new answer" }] });
 });
 
 it("gives a later request only the answer of its own command", async () => {
-  const reply = () => Object.assign(vi.fn(), { ownsCompletion: () => true, onYielded: vi.fn() });
-  const start = (id: string, runId: string) => {
-    const command = createProcessSessionFixture({ id, backgrounded: true });
-    command.notifySessionTarget = { sessionId: "origin", generation: "origin", sessionKey };
-    command.startedByRunId = runId;
-    addSession(command);
-    return command;
-  };
-  const wait = async (runId: string, deliver: QueuedFollowupReplyDelivery) => {
-    const followupRun = createMockFollowupRun({
-      originatingChannel: "a2a",
-      queuedFollowupReplyDisposition: { kind: "deliver", sendPolicy: "allow", deliver },
-    });
-    await prepareSourceReplyContinuation({ followupRun, sessionKey }, runId)?.settle(yielded);
-  };
-  const finish = (command: ReturnType<typeof start>, text: string) => {
-    command.yieldedSourceReplies?.forEach(({ finals }) => finals.push({ text }));
-    markExitNoticeAdopted(command);
-    settleNotifyOnExit(command);
-    deleteSession(command.id);
-  };
-  const [first, second] = [reply(), reply()];
-  const older = start("older", "run-a");
-  await markProcessAwaitedByYield(older, "run-a");
-  await wait("run-a", first);
-  const newer = start("newer", "run-b");
-  await markProcessAwaitedByYield(older, "run-b");
-  await markProcessAwaitedByYield(newer, "run-b");
-  await wait("run-b", second);
+  const [first, second] = [request(), request()];
+  const older = startCommand("older", "run-a");
+  await yieldFor("run-a", first, [older]);
+  const newer = startCommand("newer", "run-b");
+  await yieldFor("run-b", second, [older, newer]);
 
-  finish(older, "older answer");
-  await vi.waitFor(() => expect(first).toHaveBeenCalledOnce());
+  await finish(older, { text: "older answer" });
+  expect(first).toHaveBeenCalledOnce();
   expect(second).not.toHaveBeenCalled();
-  finish(newer, "newer answer");
-  await vi.waitFor(() => expect(second).toHaveBeenCalledOnce());
-  expect(second.mock.calls[0]![0]).toMatchObject({ payloads: [{ text: "newer answer" }] });
+  await finish(newer, { text: "newer answer" });
+  expect(second.mock.calls).toMatchObject([[{ payloads: [{ text: "newer answer" }] }]]);
 });
 
-it.each(["stores", "rejects"] as const)(
-  "counts the wake's answer as delivered only when the task %s it",
-  async (store) => {
-    const stored = Promise.withResolvers<boolean>();
-    const onDelivered = vi.fn();
-    const sources = new Set([
-      {
-        finals: [] as { text: string }[],
-        deliver: vi.fn(),
-        hasAnswer: () => true,
-        send: () => stored.promise,
-      },
-    ]);
-    const delivery = createSessionEventReplyDelivery({
-      options: {
-        agentId: "main",
-        sessionKey,
-        source: "exec",
-        readYieldedSourceReplies: () => sources,
-      },
-      agentId: "main",
-      sessionKey,
-      signal: new AbortController().signal,
-      target: () => undefined,
-      route: () => undefined,
-      prepareCurrent: async () => {},
-      assertCurrent: () => {},
-      assertEffectCurrent: () => {},
-      sourceReplyDelivered: () => false,
-      onDelivered,
-    });
-    // The reply dispatcher must not record the buffered answer as sent.
-    await expect(delivery.deliver({ text: "answer" }, "final")).resolves.toMatchObject({
-      visibleReplySent: false,
-      suppression: { reason: "adapter_returned_no_identity" },
-    });
-    const confirmed = delivery.confirmSources();
-    expect(delivery.delivered).toBe(false);
-    expect(onDelivered).not.toHaveBeenCalled();
-    if (store === "stores") {
-      stored.resolve(true);
-    } else {
-      stored.reject(new Error("store is full"));
+it("waits for an earlier turn's command when its own command gives no answer", async () => {
+  const source = request();
+  const earlier = startCommand("earlier", "closed-run");
+  const own = startCommand("own", "open-run");
+  await yieldFor("open-run", source, [earlier, own]);
+  await finish(own);
+  expect(source).not.toHaveBeenCalled();
+  await finish(earlier, { text: "answer" });
+  expect(source.mock.calls).toMatchObject([[{ payloads: [{ text: "answer" }] }]]);
+});
+
+it("keeps an earlier command when a later request yields in the same chat", async () => {
+  const [source, later] = [request(), request()];
+  const earlier = startCommand("kept-earlier", "kept-closed");
+  const own = startCommand("kept-own", "kept-run");
+  await yieldFor("kept-run", source, [earlier, own]);
+  const laterOwn = startCommand("later-own", "later-run");
+  await yieldFor("later-run", later, [earlier, own, laterOwn]);
+  await finish(own);
+  expect(source).not.toHaveBeenCalled();
+  await finish(earlier, { text: "answer" });
+  expect(source.mock.calls).toMatchObject([[{ payloads: [{ text: "answer" }] }]]);
+  expect(later).not.toHaveBeenCalled();
+  await finish(laterOwn, { text: "later answer" });
+  expect(later.mock.calls).toMatchObject([[{ payloads: [{ text: "later answer" }] }]]);
+});
+
+it("records only the payloads that the request took as delivered", async () => {
+  const source = request();
+  const command = startCommand("mixed", "mixed-run");
+  await yieldFor("mixed-run", source, [command]);
+  const { delivery } = wakeDelivery(command);
+  const [text, file] = [{ text: "answer" }, { mediaUrl: "file:///chart.png" }];
+  await delivery.deliver(text, "final");
+  await delivery.deliver(file, "final");
+  await delivery.confirmSources();
+  expect(vi.mocked(settleReplyPendingFinalDelivery).mock.calls.slice(-2)).toEqual([
+    [text, "delivered", ["unknown"]],
+    [file, "suppressed", ["unknown"]],
+  ]);
+});
+
+it("records a file as suppressed when the request took no text", async () => {
+  const source = request();
+  const command = startCommand("file-only", "file-run");
+  await yieldFor("file-run", source, [command]);
+  const { delivery, onDelivered } = wakeDelivery(command);
+  const file = { mediaUrl: "file:///chart.png" };
+  await delivery.deliver(file, "final");
+  await delivery.confirmSources();
+  expect(source).toHaveBeenCalledOnce();
+  expect(vi.mocked(settleReplyPendingFinalDelivery).mock.lastCall).toEqual([
+    file,
+    "suppressed",
+    ["unknown"],
+  ]);
+  expect(delivery.delivered).toBe(false);
+  expect(onDelivered).not.toHaveBeenCalled();
+});
+
+it.each(["closes", "keeps"] as const)(
+  "%s the record of a file when two commands end in the same wake",
+  async (end) => {
+    const [source, other] = [request(), request()];
+    if (end === "keeps") {
+      other.mockRejectedValue(new Error("store is full"));
     }
-    await confirmed;
-    expect(delivery.delivered).toBe(store === "stores");
-    expect(onDelivered).toHaveBeenCalledTimes(store === "stores" ? 1 : 0);
+    const commands = ["one", "two"].map((id) => startCommand(`${end}-${id}`, `${end}-run`));
+    await yieldFor(`${end}-run`, source, commands);
+    await yieldFor(`${end}-later`, other, commands);
+    commands[1]!.exitInWake = true;
+    const { delivery } = wakeDelivery(commands[0]!);
+    const file = { mediaUrl: "file:///chart.png" };
+    vi.mocked(settleReplyPendingFinalDelivery).mockClear();
+    await delivery.deliver(file, "final");
+    await delivery.confirmSources();
+    expect(source).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
+    expect(vi.mocked(settleReplyPendingFinalDelivery).mock.calls).toEqual(
+      end === "closes" ? [[file, "suppressed", ["unknown"]]] : [],
+    );
   },
 );
 
-it("records the delivery of one task when another task's write is refused", async () => {
-  const onDelivered = vi.fn();
-  const source = (send: () => Promise<boolean>) => ({
-    hasAnswer: () => true,
-    finals: [] as { text: string }[],
-    deliver: vi.fn(),
-    send,
+it("suppresses a waiting status that the request does not get", async () => {
+  const command = startCommand("status", "status-run");
+  await yieldFor("status-run", request(), [command]);
+  const status = setReplyPayloadMetadata({ text: "waiting" }, { continuationStatus: true });
+  expect(await wakeDelivery(command).delivery.deliver(status, "final")).toEqual({
+    visibleReplySent: false,
+    suppression: { reason: "channel_transform" },
   });
-  const sources = new Set([
-    source(async () => true),
-    source(async () => {
-      throw new Error("store is full");
-    }),
-  ]);
-  const delivery = createSessionEventReplyDelivery({
-    options: {
-      agentId: "main",
-      sessionKey,
-      source: "exec",
-      readYieldedSourceReplies: () => sources,
-    },
-    agentId: "main",
-    sessionKey,
-    signal: new AbortController().signal,
-    target: () => undefined,
-    route: () => undefined,
-    prepareCurrent: async () => {},
-    assertCurrent: () => {},
-    assertEffectCurrent: () => {},
-    sourceReplyDelivered: () => false,
-    onDelivered,
-  });
+});
+
+it("does not wait for a service that the same turn started", async () => {
+  const source = request();
+  const service = startCommand("service", "service-run");
+  service.independentService = true;
+  const command = startCommand("beside-service", "service-run");
+  await yieldFor("service-run", source, [service, command]);
+  await finish(command, undefined, false);
+  expect(source.mock.calls).toMatchObject([[{ completion: { kind: "failed" } }]]);
+});
+
+it("waits for an earlier command when its own turn started only a service", async () => {
+  const source = request();
+  const service = startCommand("only-service", "only-service-run");
+  service.independentService = true;
+  const earlier = startCommand("earlier-command", "closed-run");
+  await yieldFor("only-service-run", source, [service, earlier]);
+  await finish(earlier, { text: "answer" });
+  expect(source.mock.calls).toMatchObject([[{ payloads: [{ text: "answer" }] }]]);
+});
+
+it.each(["rejects it", "still waits"])(
+  "leaves the record open when the request %s",
+  async (reason) => {
+    const source = request();
+    source.mockRejectedValue(new Error("store is full"));
+    const command = startCommand(`open-${reason}`, `run-${reason}`);
+    const other = startCommand(`other-${reason}`, `run-${reason}`);
+    const waits = reason === "still waits";
+    await yieldFor(`run-${reason}`, source, waits ? [command, other] : [command]);
+    const { delivery } = wakeDelivery(command);
+    vi.mocked(settleReplyPendingFinalDelivery).mockClear();
+    await delivery.deliver(waits ? { mediaUrl: "file:///a.png" } : { text: "answer" }, "final");
+    await delivery.confirmSources();
+    expect(settleReplyPendingFinalDelivery).not.toHaveBeenCalled();
+  },
+);
+
+it("ends the request when its own command is stopped while an earlier one runs", async () => {
+  const source = request();
+  const earlier = startCommand("still-running", "closed-run");
+  const own = startCommand("stopped-own", "stopped-run");
+  await yieldFor("stopped-run", source, [earlier, own]);
+  own.requestCancelled = true;
+  await finish(own, undefined, false);
+  expect(source.mock.calls).toMatchObject([[{ completion: { kind: "aborted" } }]]);
+});
+
+it("does not count an answer that the request held back after a second yield", async () => {
+  const source = request();
+  const first = startCommand("denied-first", "denied-two");
+  await yieldFor("denied-two", source, [first], undefined, "deny");
+  const [passedOn] = first.yieldedSourceReplies!;
+  const next = startCommand("denied-next", "denied-wake");
+  await yieldFor("denied-wake", passedOn!.deliver, [next]);
+  await finish(first);
+  const { delivery, onDelivered } = await finish(next, { text: "answer" });
+  expect(source.mock.calls).toMatchObject([[{ payloads: [], completion: { kind: "completed" } }]]);
+  expect(delivery.delivered).toBe(false);
+  expect(onDelivered).not.toHaveBeenCalled();
+});
+
+it("answers every request that waits for a command when one of them rejects", async () => {
+  const [refused, stored] = [request(), request()];
+  refused.mockRejectedValue(new Error("store is full"));
+  const command = startCommand("shared", "run-shared");
+  await yieldFor("run-shared", refused, [command]);
+  await yieldFor("run-later", stored, [command]);
+  const { delivery, onDelivered } = await finish(command, { text: "answer" });
+  expect(refused).toHaveBeenCalledOnce();
+  expect(stored).toHaveBeenCalledOnce();
+  expect(delivery).toMatchObject({ delivered: true, deliveryError: "store is full" });
+  expect(onDelivered).toHaveBeenCalledOnce();
+});
+
+it("does not count an answer that the request's own send policy holds back", async () => {
+  const source = request();
+  const command = startCommand("denied", "denied-run");
+  await yieldFor("denied-run", source, [command], undefined, "deny");
+  const { delivery, onDelivered } = await finish(command, { text: "answer" });
+  expect(source.mock.calls).toMatchObject([[{ payloads: [], completion: { kind: "completed" } }]]);
+  expect(delivery.delivered).toBe(false);
+  expect(onDelivered).not.toHaveBeenCalled();
+});
+
+it("does not count an answer for a request whose channel stopped", async () => {
+  const source = request();
+  const channel = new AbortController();
+  const command = startCommand("closed", "closed-channel");
+  await yieldFor("closed-channel", source, [command], undefined, "allow", channel.signal);
+  const { delivery } = wakeDelivery(command);
   await delivery.deliver({ text: "answer" }, "final");
-  vi.mocked(settleReplyPendingFinalDelivery).mockClear();
+  channel.abort();
   await delivery.confirmSources();
-  expect(delivery.deliveryError).toBe("store is full");
-  expect(delivery.delivered).toBe(true);
-  expect(settleReplyPendingFinalDelivery).toHaveBeenCalledOnce();
-  expect(onDelivered).toHaveBeenCalledOnce();
+  expect(source).not.toHaveBeenCalled();
+  expect(delivery.delivered).toBe(false);
 });
 
-it("settles the wake when the delivery record cannot be written", async () => {
-  const onDelivered = vi.fn();
-  const sources = new Set([
-    {
-      finals: [] as { text: string }[],
-      deliver: vi.fn(),
-      hasAnswer: () => true,
-      send: async () => true,
-    },
-  ]);
-  const delivery = createSessionEventReplyDelivery({
-    options: {
-      agentId: "main",
-      sessionKey,
-      source: "exec",
-      readYieldedSourceReplies: () => sources,
-    },
-    agentId: "main",
-    sessionKey,
-    signal: new AbortController().signal,
-    target: () => undefined,
-    route: () => undefined,
-    prepareCurrent: async () => {},
-    assertCurrent: () => {},
-    assertEffectCurrent: () => {},
-    sourceReplyDelivered: () => false,
-    onDelivered,
-  });
-  await delivery.deliver({ text: "answer" }, "final");
-  vi.mocked(settleReplyPendingFinalDelivery).mockRejectedValueOnce(new Error("database is gone"));
-  await expect(delivery.confirmSources()).resolves.toBeUndefined();
-  expect(delivery.deliveryError).toBe("database is gone");
-  expect(onDelivered).toHaveBeenCalledOnce();
+it("does not count an answer as delivered when the request rejects it", async () => {
+  const source = request();
+  source.mockRejectedValue(new Error("store is full"));
+  const command = startCommand("rejected", "rejected-run");
+  await yieldFor("rejected-run", source, [command]);
+  const { delivery, onDelivered } = await finish(command, { text: "answer" });
+  expect(delivery).toMatchObject({ delivered: false, deliveryError: "store is full" });
+  expect(onDelivered).not.toHaveBeenCalled();
 });
 
-it("leaves a reply sent before the final to be carried by the final", async () => {
-  const onDelivered = vi.fn();
-  const source = {
-    finals: [] as { text: string }[],
-    deliver: vi.fn(),
-    hasAnswer: () => true,
-    send: async () => true,
-  };
-  const delivery = createSessionEventReplyDelivery({
-    options: {
-      agentId: "main",
-      sessionKey,
-      source: "exec",
-      readYieldedSourceReplies: () => new Set([source]),
-    },
-    agentId: "main",
-    sessionKey,
-    signal: new AbortController().signal,
-    target: () => undefined,
-    route: () => undefined,
-    prepareCurrent: async () => {},
-    assertCurrent: () => {},
-    assertEffectCurrent: () => {},
-    sourceReplyDelivered: () => false,
-    onDelivered,
-  });
-  const answer = { text: "answer", mediaUrl: "chart.png" };
+it("keeps the final when a part of the answer was offered before it", async () => {
+  const source = request();
+  const command = startCommand("early", "early-run");
+  await yieldFor("early-run", source, [command]);
+  const { delivery } = wakeDelivery(command);
+  const answer = { text: "answer", mediaUrl: "file:///tmp/chart.png" };
   const early = await delivery.deliver(answer, "block");
-  // Any "delivered" outcome here makes the runner drop the final, and the text with it.
   expect(shouldRetryReplyDispatch(resolveReplyDispatchDeliveryOutcome(early))).toBe(true);
-  expect(source.finals).toEqual([]);
-  await delivery.deliver(answer, "final");
-  await delivery.confirmSources();
-  expect(source.finals).toEqual([answer]);
-  expect(onDelivered).toHaveBeenCalledOnce();
+  await finish(command, answer);
+  expect(source.mock.calls).toMatchObject([[{ payloads: [answer] }]]);
 });

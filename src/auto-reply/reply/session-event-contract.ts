@@ -1,7 +1,4 @@
-import type {
-  AdmittedRunContext,
-  AdmittedRunOperatorAuthority,
-} from "../../agents/admitted-run-context.js";
+import type { AdmittedRunContext } from "../../agents/admitted-run-context.js";
 import type { AgentRunTerminalOutcome } from "../../agents/agent-run-terminal-outcome.js";
 import type {
   MessagingToolSend,
@@ -40,11 +37,7 @@ import type { ReplyOperationObservation } from "../../sessions/reply-operation-s
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
 import type { ToolGrant } from "../../shared/tool-grant.js";
 import type { DeliveryContext } from "../../utils/delivery-context.types.js";
-import type {
-  QueuedFollowupReplyBatch,
-  QueuedFollowupReplyDelivery,
-  QueuedFollowupReplyReceipt,
-} from "../get-reply-options.types.js";
+import type { QueuedFollowupReplyDelivery } from "../get-reply-options.types.js";
 import type { ReplyPayload } from "../reply-payload.js";
 import type { NormalizeReplySkipReason } from "./normalize-reply-skip-reason.js";
 
@@ -83,15 +76,16 @@ export type SessionEventOutcome = {
   admissionDeferredReason?: CronRunOutcome["admissionDeferredReason"];
 };
 export type YieldedSourceReply = {
-  deliver: ((batch: QueuedFollowupReplyBatch) => Promise<QueuedFollowupReplyReceipt>) &
-    Pick<QueuedFollowupReplyDelivery, "ownsCompletion" | "onYielded">;
+  deliver: QueuedFollowupReplyDelivery;
   finals: ReplyPayload[];
   /** True when `finals` hold text that the waiting task can show as its answer. */
   hasAnswer: () => boolean;
   /** Set by the command wait: true while a command besides the one that woke is awaited. */
   awaitsOtherCommands?: () => boolean;
-  /** Hands `finals` to the waiting task; false when no task took them. */
-  send: () => Promise<boolean>;
+  /** Set by the command wait: true when the request that owns an awaited command was stopped. */
+  wasStopped?: () => boolean;
+  /** Settles the waiting task; returns the `finals` it took, or undefined when it did not settle. */
+  send: () => Promise<ReplyPayload[] | undefined>;
 };
 export type SessionEventReceipt = {
   id: string;
@@ -164,6 +158,7 @@ export type SessionEventOptions = {
   resumesRunId?: string;
   execResultStored?: boolean;
   readYieldedSourceReplies?: () => ReadonlySet<YieldedSourceReply>;
+  /** The replies that still wait; unlike the read, it keeps none for the turn. */
   peekYieldedSourceReplies?: () => ReadonlySet<YieldedSourceReply>;
   execDelivery?: ExecExitDelivery;
   completedToolCall?: InputProvenance["completedToolCall"];
@@ -200,7 +195,11 @@ export type SessionEventOptions = {
   suppressErrorDelivery?: true;
   replyExpectation?: "optional";
   assertCurrent?: () => void;
-  recoverScriptWake?: { row: SessionPendingInputRow; origin: ScriptWakeOrigin };
+  recoverScriptWake?: {
+    row: SessionPendingInputRow;
+    origin: ScriptWakeOrigin;
+    converted: boolean;
+  };
   recoverQueuedInput?: SessionPendingInputRow;
 };
 
@@ -219,10 +218,6 @@ export type ScheduledSessionAutomation = {
     inheritDefaultFallbacksForAgentStringModel: boolean;
     sessionModelOverrideSource?: "auto" | "user";
   };
-  operatorAuthority?: AdmittedRunOperatorAuthority;
-  readmitOperator?: (
-    signal: AbortSignal,
-  ) => Promise<Pick<ScheduledSessionAutomation, "operatorAuthority">>;
   admissionSource: NonNullable<AdmittedRunContext["admissionSource"]>;
   executionIdentity?: import("../../cron/service/state.js").CronExecutionIdentityAdmission;
   deliveryAttemptFence?:
@@ -272,6 +267,7 @@ export type SessionEventExecution = {
   requesterOrigin?: RequesterOrigin;
   requesterSteerEligible?: true;
   pinnedWidgetAuthoring?: true;
+  onDelivered?: () => Promise<void>;
   prepareInput?: (
     recorder: UserTurnTranscriptRecorder,
     sourceSignal?: AbortSignal,

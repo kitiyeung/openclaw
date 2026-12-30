@@ -41,6 +41,11 @@ import {
   registerAgentRunContext,
   releaseAgentRunContext,
 } from "../../infra/agent-run-registry.js";
+import {
+  cancelExecRequestOwners,
+  createExecRequestOwner,
+  withExecRequestOwners,
+} from "../../infra/exec-request-context.js";
 import { GatewayOperatorAccessUnavailableError } from "../../infra/operator-authority-error.js";
 import {
   registerSessionBindingAdapter,
@@ -246,57 +251,68 @@ describe("session event target custody", () => {
     },
   );
 
-  it.for([
-    ["one stored it", [true, "refused"], { visibleReplySent: true }],
-    ["none could use it", [false, false], { visibleReplySent: false }],
-    ["none stored it", [false, "refused"], undefined],
-  ] as const)(
-    "reports the later answer of a wake that yielded again when %s",
-    async ([, outcomes, receipt], { receiptState: { env } }) => {
+  it.for(["answers", "is stopped"] as const)(
+    "settles every waiting request when the next wait %s",
+    async (end, { receiptState: { env } }) => {
       const target = await captureTarget("main", sessionKey, { env });
+      const request = createExecRequestOwner({
+        runId: "second-command",
+        agentId: "main",
+        sessionKey,
+      });
+      const settleTask = [vi.fn().mockRejectedValue(new Error("store is full")), vi.fn()];
       const waiting = new Set(
-        outcomes.map((outcome) => ({
+        settleTask.map((deliver) => ({
           finals: [],
           hasAnswer: () => false,
-          send: vi.fn(),
-          deliver: Object.assign(
-            vi.fn(async () => {
-              if (outcome === "refused") {
-                throw new Error("store is full");
-              }
-              return { visibleReplySent: outcome };
-            }),
-            { ownsCompletion: () => true, onYielded: vi.fn() },
-          ),
+          send: async () => [],
+          deliver: Object.assign(deliver, { ownsCompletion: () => true, onYielded: vi.fn() }),
         })),
       );
-      dispatch.mockResolvedValueOnce({
-        queuedFinal: false,
-        counts: { tool: 0, block: 0, final: 0 },
+      const answer = {
+        kind: "queued-followup" as const,
+        runId: "second-command",
+        originatingChannel: "a2a",
+        payloads: [{ text: "answer" }],
+        completion: { kind: "completed" as const },
+      };
+      dispatch.mockImplementationOnce(async ({ replyOptions }) => {
+        const deliver = replyOptions!.onQueuedFollowupReplyBatch!;
+        expect(deliver.ownsCompletion!("a2a")).toBe(true);
+        deliver.onYielded!("second-command");
+        expect(settleTask[1]).not.toHaveBeenCalled();
+        if (end === "answers") {
+          await deliver(answer);
+        } else {
+          cancelExecRequestOwners([request]);
+        }
+        return { queuedFinal: false, counts: { tool: 0, block: 0, final: 0 } };
       });
-      await enqueueCompletion(target, { readYieldedSourceReplies: () => waiting }).settled;
-      const deliver = dispatch.mock.calls[0]![0].replyOptions!.onQueuedFollowupReplyBatch!;
-      const requests = [...waiting];
-      deliver.onYielded!("second-command");
-      expect(deliver.ownsCompletion!("a2a")).toBe(true);
-      const answer = (async () =>
-        deliver.deliverWithReceipt!({
-          kind: "queued-followup",
-          runId: "second-command",
-          originatingChannel: "a2a",
-          payloads: [{ text: "answer" }],
-          completion: { kind: "completed" },
-        }))();
-      if (receipt) {
-        await expect(answer).resolves.toEqual(receipt);
-      } else {
-        await expect(answer).rejects.toThrow("store is full");
-      }
-      for (const { deliver: request } of requests) {
-        expect(request).toHaveBeenCalledOnce();
+      await enqueueCompletion(
+        target,
+        withExecRequestOwners({ readYieldedSourceReplies: () => waiting }, [request]),
+      ).settled;
+      for (const deliver of settleTask) {
+        expect(deliver.mock.calls[0]).toMatchObject([
+          end === "answers" ? answer : { payloads: [], completion: { kind: "aborted" } },
+        ]);
       }
     },
   );
+
+  it("tells the dispatcher that a waiting request has not taken an early part", async ({
+    receiptState: { env },
+  }) => {
+    const target = await captureTarget("main", sessionKey, { env });
+    const waiting = { finals: [], hasAnswer: () => true, send: async () => [], deliver: vi.fn() };
+    let early: unknown;
+    dispatch.mockImplementationOnce(async ({ dispatcherOptions }) => {
+      early = await dispatcherOptions.deliver({ text: "answer" }, { kind: "block" });
+      return { queuedFinal: false, counts: { tool: 0, block: 0, final: 0 } };
+    });
+    await enqueueCompletion(target, { readYieldedSourceReplies: () => new Set([waiting]) }).settled;
+    expect(early).toEqual({ visibleReplySent: false });
+  });
 
   it("refuses a pending stable occurrence without acknowledging committed input", async ({
     nativeState: { env },

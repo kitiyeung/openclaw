@@ -33,7 +33,7 @@ import {
   renderPendingOutput,
 } from "./bash-process-output.js";
 import type { ExecOutputTrimPlan } from "./bash-tools.exec-output-trim.js";
-import { hasExitWake } from "./bash-tools.exec-output.js";
+import { canWakeOnExit, hasExitWake } from "./bash-tools.exec-output.js";
 import { clampWithDefault, readEnvInt } from "./bash-tools.shared.js";
 import type { PrivateTempFileStream } from "./sessions/tools/private-temp-file.js";
 import { isSuccessfulExecExit } from "./tool-error-summary.js";
@@ -117,9 +117,12 @@ export interface ProcessSession {
   resumeOwnerRunId?: string;
   yieldWakeListeners?: Set<(adopted: boolean) => void>;
   yieldedSourceReplies?: Set<YieldedSourceReply>;
+  /** True once a wake turn has this exit, so that turn answers for the command. */
+  exitInWake?: true;
   runWaitsForExit?: true;
   notifyOnExit?: boolean;
   notifyOnExitEmptySuccess?: boolean;
+  replyOnExit?: true;
   exitNotified?: boolean;
   exitNoticeStored?: boolean;
   terminalPollObserved?: boolean;
@@ -317,6 +320,31 @@ export function listUnclaimedExecExits(chat: ExecChat, scopeKey: string | undefi
   );
 }
 
+const exitsInDelivery = new Map<ProcessSession, { replyPromised: boolean }>();
+
+function isExitReplyPromised(session: ProcessSession): boolean {
+  return (
+    session.replyOnExit === true &&
+    session.backgrounded &&
+    !session.cancellationRequested &&
+    canWakeOnExit(session)
+  );
+}
+
+export function isExitResultAwaited(session: ProcessSession, chatAnswered = false): boolean {
+  return (
+    (session.resumesYieldedRun === true && !chatAnswered) ||
+    (exitsInDelivery.get(session)?.replyPromised ?? isExitReplyPromised(session))
+  );
+}
+
+export function listAwaitedExitsInDelivery(): ProcessSession[] {
+  const finalizing = listFinishedSessions().filter((session) => session.finalizing === true);
+  return [...new Set([...finalizing, ...exitsInDelivery.keys()])].filter((session) =>
+    isExitResultAwaited(session),
+  );
+}
+
 export function hasExecYieldWake(chat: ExecChat): boolean {
   if (
     hasPendingExitWake(chat) ||
@@ -346,7 +374,7 @@ export function onBackgroundProcessesChanged(listener: (target: ProcessChange) =
   };
 }
 
-function queueProcessChange(session: ProcessSession) {
+function queueProcessChange(session: ProcessSession, delayMs = 5_000) {
   const sessionKey = session.scopeKey ?? session.sessionKey;
   if (!sessionKey || changeListeners.size === 0) {
     return;
@@ -356,6 +384,10 @@ function queueProcessChange(session: ProcessSession) {
     agents.add(session.agentId);
   } else {
     pendingChanges.set(sessionKey, new Set([session.agentId]));
+  }
+  if (delayMs === 0) {
+    clearTimeout(changeTimer);
+    changeTimer = undefined;
   }
   changeTimer ??= runInDetachedAsyncContext(() =>
     setTimeout(() => {
@@ -367,7 +399,7 @@ function queueProcessChange(session: ProcessSession) {
           notifyListeners(changeListeners, { sessionKey: changedSessionKey, agentId });
         }
       }
-    }, 5_000).unref(),
+    }, delayMs).unref(),
   );
 }
 
@@ -387,17 +419,28 @@ export function waitForExecYieldWake(
   }
   const listenerSets: Set<(adopted: boolean) => void>[] = [];
   const wake = createDeferredCore<boolean>();
-  // A yield also arms commands that earlier turns left running. A waiting request takes
-  // only its own command's answer, unless its turn started none and joined another's.
-  const own = sourceReply
-    ? Array.from(sessions.keys()).filter((session) =>
-        matchesExecRequestTurn({ runId: session.startedByRunId }, { runId }),
-      )
-    : [];
-  const waiting = own.length ? own : Array.from(sessions.keys());
-  let pending = waiting.length;
+  const awaited = Array.from(sessions.keys());
+  const commands = sourceReply ? awaited.filter((session) => !session.independentService) : [];
+  const own = commands.filter((session) =>
+    matchesExecRequestTurn({ runId: session.startedByRunId }, { runId }),
+  );
+  const waiting: ProcessSession[] = [];
+  const owners: ExecRequestOwner[] = [];
+  let pending = 0;
+  const earlierCommands = () =>
+    commands.filter(
+      (session) =>
+        session.yieldWaiterRunId &&
+        !waiting.includes(session) &&
+        !session.yieldedSourceReplies?.size,
+    );
   if (sourceReply) {
-    sourceReply.awaitsOtherCommands = () => pending > 1;
+    sourceReply.awaitsOtherCommands = () =>
+      earlierCommands().length > 0 ||
+      waiting.some((session) => !session.exitInWake && session.yieldWakeListeners?.has(settled));
+    sourceReply.wasStopped = () =>
+      waiting.some((session) => session.requestCancelled) ||
+      owners.some((owner) => owner.signal.aborted);
   }
   const finish = (adopted: boolean) => {
     abortListener[Symbol.dispose]();
@@ -410,22 +453,30 @@ export function waitForExecYieldWake(
     wake.resolve(adopted);
   };
   const settled = (adopted: boolean) => {
-    // A wake that read its result but left the waiting request without an answer does not
-    // end the wait while other awaited commands can still answer it.
     const answered = adopted && (sourceReply?.hasAnswer() ?? true);
-    if (--pending === 0 || answered) {
+    pending -= 1;
+    if (!answered && pending === 0 && !sourceReply?.wasStopped?.()) {
+      awaitCommands(earlierCommands());
+    }
+    if (answered || pending === 0) {
       finish(adopted);
     }
   };
   const abortListener = addAbortListener(signal, () => finish(false));
-  for (const session of waiting) {
-    const listeners = (session.yieldWakeListeners ??= new Set());
-    listeners.add(settled);
-    listenerSets.push(listeners);
-    if (sourceReply) {
-      (session.yieldedSourceReplies ??= new Set()).add(sourceReply);
+  const awaitCommands = (added: ProcessSession[]) => {
+    pending += added.length;
+    for (const session of added) {
+      waiting.push(session);
+      const listeners = (session.yieldWakeListeners ??= new Set());
+      listeners.add(settled);
+      listenerSets.push(listeners);
+      if (sourceReply) {
+        owners.push(...(session.wakeOwners ?? readExecRequestOwners(session) ?? []));
+        (session.yieldedSourceReplies ??= new Set()).add(sourceReply);
+      }
     }
-  }
+  };
+  awaitCommands([own, commands].find((found) => found.length > 0) ?? awaited);
   return wake.promise;
 }
 
@@ -459,16 +510,16 @@ export function markProcessAwaitedByYield(session: ProcessSession, runId?: strin
     yieldWaiters.set(runId, waiters);
     session.yieldWaiterRunId = runId;
   }
-  const rearm = session.resumesYieldedRun === false;
-  if (!session.resumesYieldedRun) {
-    session.resumesYieldedRun = true;
-    queueProcessChange(session);
+  if (session.resumesYieldedRun) {
+    return undefined;
   }
+  const rearm = session.resumesYieldedRun === false;
+  session.resumesYieldedRun = true;
+  queueProcessChange(session, 0);
   if (rearm) {
     exitWakeRecorder?.backgrounded(session);
-    return session.durable?.setWakeRetired?.(false);
   }
-  return undefined;
+  return session.durable?.setWakeRetired?.(false);
 }
 
 export function listOwnedYieldWaits(runId: string): ProcessSession[] {
@@ -498,7 +549,7 @@ export function retireExecExitWakes(sessions: readonly ProcessSession[]) {
       writes.push(write);
     }
     removeNotifyOnExit(session);
-    queueProcessChange(session);
+    queueProcessChange(session, 0);
   }
   return writes;
 }
@@ -821,6 +872,9 @@ export function settleExecSessionFinalization(session: ProcessSession): void {
   }
   if (!pendingYieldWakes.has(session)) {
     releaseYieldWaiter(session);
+    if (session.exited && isExitResultAwaited(session)) {
+      queueProcessChange(session, 0);
+    }
   }
   const active = activeExecSessions.get(session.id);
   if (active?.session === session) {
@@ -867,12 +921,22 @@ export function recordNotifyOnExitRemoval(
 }
 
 export function beginNotifyOnExit(session: ProcessSession) {
+  exitsInDelivery.set(session, { replyPromised: isExitReplyPromised(session) });
   if (session.yieldWaiterRunId || session.wakeOwners) {
     pendingYieldWakes.add(session);
   }
 }
 
+export function releaseExitWait(session: ProcessSession) {
+  const awaited = isExitResultAwaited(session);
+  exitsInDelivery.delete(session);
+  if (awaited) {
+    queueProcessChange(session, 0);
+  }
+}
+
 export function settleNotifyOnExit(session: ProcessSession) {
+  releaseExitWait(session);
   pendingYieldWakes.delete(session);
   releaseYieldWaiter(session);
   delete session.notifyOnExitRemoval;
@@ -1115,6 +1179,7 @@ function resetProcessRegistryForTests() {
   }
   activeExecSessions.clear();
   yieldWaiters.clear();
+  exitsInDelivery.clear();
   observeDurableProcesses = undefined;
   stopSweeper();
 }

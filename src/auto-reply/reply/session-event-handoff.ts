@@ -726,9 +726,9 @@ export function enqueueSessionEventForHost(
     }
   };
   const deliverReply = async (payload: ReplyPayload, kind: "block" | "final") => {
-    await deliver(payload, kind);
+    const outcome = await deliver(payload, kind);
     deliveredReplies.push(payload);
-    await attachDeliveredMedia();
+    return outcome;
   };
   const deliver: typeof delivery.deliver = async (payload, kind) => {
     if (
@@ -740,43 +740,48 @@ export function enqueueSessionEventForHost(
     }
     return delivery.deliver(payload, kind);
   };
-  const sources = () => [...(options.readYieldedSourceReplies?.() ?? [])];
-  let handedOff = false;
-  const answerSourcesOr = (
-    fallback: (batch: QueuedFollowupReplyBatch) => Promise<void>,
-  ): QueuedFollowupReplyDelivery => {
-    const settleBatch = async (batch: QueuedFollowupReplyBatch) => {
-      if (!handedOff || !sources().length) {
-        await fallback(batch);
-        return { visibleReplySent: true };
-      }
-      const results = await Promise.allSettled(
-        sources().map(async (reply) => reply.deliver(batch)),
-      );
-      const visibleReplySent = results.some(
-        (result) => result.status === "fulfilled" && result.value.visibleReplySent,
-      );
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed && !visibleReplySent) {
-        throw failed.reason;
-      }
-      return { visibleReplySent };
-    };
-    return Object.assign(
-      async (batch: QueuedFollowupReplyBatch) => {
-        await settleBatch(batch);
-      },
+  const waitingReplies = () => [...(options.readYieldedSourceReplies?.() ?? [])];
+  let repliesHandedOff = false;
+  const settleWaitingReplies = async (batch: QueuedFollowupReplyBatch) => {
+    const results = await Promise.allSettled(
+      waitingReplies().map(async (reply) => reply.deliver(batch)),
+    );
+    const failures = results.filter((result) => result.status === "rejected");
+    for (const { reason } of failures) {
+      log.warn("Could not settle a waiting request", {
+        occurrenceId,
+        error: formatErrorMessage(reason),
+      });
+    }
+    if (failures.length > 0 && failures.length === results.length) {
+      throw failures[0]!.reason;
+    }
+  };
+  const handOffWaitingReplies = (runId: string) => {
+    repliesHandedOff = true;
+    waitingReplies().forEach((reply) => reply.deliver.onYielded?.(runId));
+    const stop = () =>
+      settleWaitingReplies({
+        kind: "queued-followup",
+        runId,
+        originatingChannel: undefined,
+        payloads: [],
+        completion: { kind: "aborted" },
+      }).catch(() => undefined);
+    signal.addEventListener("abort", () => void stop(), { once: true });
+  };
+  const orWaitingReplies = (
+    deliverBatch: (batch: QueuedFollowupReplyBatch) => Promise<void>,
+  ): QueuedFollowupReplyDelivery =>
+    Object.assign(
+      (batch: QueuedFollowupReplyBatch) =>
+        repliesHandedOff ? settleWaitingReplies(batch) : deliverBatch(batch),
       {
-        deliverWithReceipt: settleBatch,
         ownsCompletion: (channel: string | undefined) =>
-          sources().some((reply) => reply.deliver.ownsCompletion?.(channel)),
-        onYielded: (runId: string) => {
-          handedOff = true;
-          sources().forEach((reply) => reply.deliver.onYielded?.(runId));
-        },
+          waitingReplies().some((reply) => reply.deliver.ownsCompletion?.(channel)),
+        onYielded: handOffWaitingReplies,
       },
     );
-  };
   signal.addEventListener("abort", onAbort, { once: true });
   const execute = async () => {
     await readAgentDeletionJournalStatusInWorker(agentId, { env }, signal);
@@ -798,6 +803,7 @@ export function enqueueSessionEventForHost(
       createIfMissing: options.createIfMissing,
       assertAcceptanceCurrent: assertOwnerCurrent,
       recoveringScriptWake: recovery ? true : undefined,
+      scheduledRun: options.scheduledAutomation !== undefined,
       recoveryGrant: recovery?.origin.gatewayAccessGrant,
     });
     leaseTarget = target;
@@ -844,7 +850,10 @@ export function enqueueSessionEventForHost(
         }),
       ),
     };
-    if (recovery && (!scriptOrigin || scriptOrigin.policy !== recovery.origin.policy)) {
+    if (
+      recovery &&
+      (!scriptOrigin || (!recovery.converted && scriptOrigin.policy !== recovery.origin.policy))
+    ) {
       throw new Error("The automation follow-up's original conversation or permissions changed.");
     }
     if (
@@ -1002,11 +1011,11 @@ export function enqueueSessionEventForHost(
         ),
         ...resolveSessionEventReplyOptions(options),
         disableBlockStreaming: exec.marked ? true : undefined,
-        operatorAuthority: options.scheduledAutomation?.operatorAuthority ?? operatorAuthority,
+        operatorAuthority,
         admittedSessionSettings: settings,
         senderPermissionMode: permissionCeiling,
         ...projectToolGrant(toolsAllow),
-        ...(sources().length > 0 && { disableBlockStreaming: true }),
+        ...(waitingReplies().length > 0 && { disableBlockStreaming: true }),
         onDeliberateSilentTerminalReply: () => {
           deliverySuppressionReason = "silent";
         },
@@ -1050,6 +1059,7 @@ export function enqueueSessionEventForHost(
             : {}),
           pinnedWidgetAuthoring:
             options.source === "restart" && operatorAuthority ? true : undefined,
+          onDelivered: attachDeliveredMedia,
           prepareInput: async (recorder, sourceSignal) => {
             let stagingSignal = sourceSignal;
             queuedInputSignal = sourceSignal;
@@ -1207,7 +1217,6 @@ export function enqueueSessionEventForHost(
                   signal,
                   assertCurrent: assertEffectCurrent,
                 });
-              await attachDeliveredMedia();
             }
             if (
               conversationResultCommitted &&
@@ -1236,7 +1245,7 @@ export function enqueueSessionEventForHost(
             }
           },
         },
-        onQueuedFollowupReplyBatch: answerSourcesOr(async (batch) => {
+        onQueuedFollowupReplyBatch: orWaitingReplies(async (batch) => {
           if (batch.completion.kind === "failed") {
             failure ??= batch.completion.error;
           } else if (batch.completion.kind === "aborted") {
@@ -1252,6 +1261,9 @@ export function enqueueSessionEventForHost(
                   batch.completion.kind === "progress" ? "block" : "final",
                 );
               }
+            }
+            if (batch.completion.kind !== "progress") {
+              await attachDeliveredMedia();
             }
           } catch (error) {
             failure ??= error instanceof Error ? error : String(error);

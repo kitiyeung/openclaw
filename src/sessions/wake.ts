@@ -7,6 +7,7 @@
  * A turn that fails before it reads the row changes nothing; the loop tries again later.
  * Nothing here is saved. After a restart, startup hands the stored rows back to wakeForOwed.
  */
+import { isAgentRunRestartAbortReason } from "../agents/run-termination.js";
 import type {
   SessionEventOptions,
   SessionEventOutcome,
@@ -68,6 +69,7 @@ export type OwedWake = {
     SessionEventOptions,
     "deliveryContext" | "readYieldedSourceReplies" | "peekYieldedSourceReplies" | "resumesRunId"
   >;
+  onStartFailed?: () => void;
   /** The session the result came from; Stop looks for it there. */
   sessionId: string;
 };
@@ -80,7 +82,12 @@ type OwedWakeReceipt = {
 };
 
 /** One producer's claim on a waiting result. Folded results carry the claims of all their parts. */
-type Part = { withdrawn: boolean; settled: Deferred<boolean> };
+type Part = {
+  withdrawn: boolean;
+  settled: Deferred<boolean>;
+  onStartFailed?: () => void;
+};
+class TurnDeferredError extends Error {}
 type Waiting = Omit<OwedWake, "admit"> & {
   /** The checks of every folded part. Each attempt runs them all, so a retry never gains rights. */
   admits: ReadonlySet<OwedWake["admit"]>;
@@ -90,6 +97,7 @@ type Waiting = Omit<OwedWake, "admit"> & {
    */
   standIn?: ExecRequestOwner;
   parts: Part[];
+  replyReaders: NonNullable<SessionEventOptions["readYieldedSourceReplies"]>[];
   releaseRequest: () => void;
   /** The loop is working on it, so only the loop may end it: its row may already hold others. */
   taken?: boolean;
@@ -127,7 +135,11 @@ export function wakeForOwed(wake: OwedWake): OwedWakeReceipt {
     wake.owed.to.sessionKey,
     wake.requester,
   ]);
-  const part: Part = { withdrawn: false, settled: createDeferredCore() };
+  const part: Part = {
+    withdrawn: false,
+    settled: createDeferredCore(),
+    onStartFailed: wake.onStartFailed,
+  };
   const gateway = getGatewayRestartDrainSignal();
   const loops = loopsByGateway.get(gateway) ?? new Map<string, Waiting[]>();
   loopsByGateway.set(gateway, loops);
@@ -156,9 +168,14 @@ export function wakeForOwed(wake: OwedWake): OwedWakeReceipt {
       admits: new Set([admit]),
       standIn,
       parts: [part],
+      replyReaders: wake.options?.readYieldedSourceReplies
+        ? [wake.options.readYieldedSourceReplies]
+        : [],
       // Stop saves its decision at once; the loop may be asleep and only tidies up afterwards.
-      releaseRequest: holdExecRequestOwners(requestOwners, () =>
-        withhold(wake.owed, stopCause(requestOwners)),
+      releaseRequest: holdExecRequestOwners(
+        requestOwners,
+        () => withhold(wake.owed, stopCause(requestOwners)),
+        gateway,
       ),
     });
   }
@@ -198,6 +215,9 @@ async function wakeUntilEmpty(waiting: Waiting[], gateway: AbortSignal, onEnd: (
     } catch (error) {
       for (const item of waiting) {
         item.taken = false;
+        if (!(error instanceof TurnDeferredError)) {
+          item.parts.forEach((part) => part.onStartFailed?.());
+        }
       }
       // Once the wait stops growing, the reason has been logged often enough.
       if (delayMs < MAX_RETRY_MS) {
@@ -234,6 +254,9 @@ async function wakeOnce(
     if (isStopped(head)) {
       return await end(waiting, head, stopCause(ownersOf(head)));
     }
+    if (gateway.aborted) {
+      return finish(waiting, head, false);
+    }
     const turn = runTurn(head, target);
     // From here on the turn counts as work itself.
     onHandedOver();
@@ -246,7 +269,7 @@ async function wakeOnce(
       return await end(waiting, head, stopCause(ownersOf(head)));
     }
     if (outcome.admissionDeferred) {
-      throw new Error(outcome.error ?? "the turn did not start");
+      throw new TurnDeferredError(outcome.error ?? "the turn did not start");
     }
     if (outcome.status === "completed") {
       // The turn ran and refused the result. Asking again would only repeat that turn.
@@ -369,6 +392,7 @@ async function gather(
     head.admits = admits;
     for (const item of others) {
       head.parts.push(...item.parts);
+      head.replyReaders.push(...item.replyReaders);
       item.releaseRequest();
       waiting.splice(waiting.indexOf(item), 1);
     }
@@ -387,13 +411,12 @@ const turnKey = ({ owed, options }: Waiting) =>
     channelRouteDedupeKey(options?.deliveryContext),
   ]);
 
-/** Results that the same waiting requests await can be answered in one turn. */
 function awaitSameRequests(first: Waiting, next: Waiting): boolean {
-  const read = (options: Waiting["options"]) =>
-    options?.peekYieldedSourceReplies?.() ?? options?.readYieldedSourceReplies?.();
-  const sources = new Set(read(first.options));
-  const nextSources = [...(read(next.options) ?? [])];
-  return sources.size === nextSources.length && nextSources.every((source) => sources.has(source));
+  const requests = first.options?.peekYieldedSourceReplies?.() ?? new Set();
+  const nextRequests = [...(next.options?.peekYieldedSourceReplies?.() ?? [])];
+  return (
+    requests.size === nextRequests.length && nextRequests.every((reply) => requests.has(reply))
+  );
 }
 
 function sharesTurn(first: Waiting, next: Waiting): boolean {
@@ -417,6 +440,8 @@ async function runTurn(item: Waiting, target: SessionEventTarget): Promise<Sessi
         withExecRequestOwners(
           {
             ...item.options,
+            readYieldedSourceReplies: () =>
+              new Set(item.replyReaders.flatMap((read) => [...read()])),
             agentId: owed.to.agentId,
             sessionKey: owed.to.sessionKey,
             source: owed.kind,
@@ -466,12 +491,13 @@ const ownersOf = ({ standIn, options }: Waiting): readonly ExecRequestOwner[] =>
 
 const isWithdrawn = (item: Waiting) => item.parts.every((part) => part.withdrawn);
 
-const isStopped = (item: Waiting) =>
-  isWithdrawn(item) || ownersOf(item).some((owner) => owner.signal.aborted);
+const isStoppedOwner = ({ signal }: ExecRequestOwner) =>
+  signal.aborted && !isAgentRunRestartAbortReason(signal.reason);
+
+const isStopped = (item: Waiting) => isWithdrawn(item) || ownersOf(item).some(isStoppedOwner);
 
 const stopCause = (owners: readonly ExecRequestOwner[]) =>
-  resolveStoppedResultEndCause(owners.find((owner) => owner.signal.aborted)?.signal.reason) ??
-  "user-stop";
+  resolveStoppedResultEndCause(owners.find(isStoppedOwner)?.signal.reason) ?? "user-stop";
 
 async function end(
   waiting: Waiting[],
