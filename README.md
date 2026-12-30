@@ -29,3 +29,5 @@ Rule, written before the series of five: the change counts as a win when the med
 The `rewrite` rows in `results/runs.jsonl` and `bench.patch` are from the later head `1989cfe9ede`; the other rows are from `d9919c6da3b`.
 
 Head runs (`204b576be6d`), in `head/`: `compact` (24,000 old entries, two kept messages, a compaction, 560 newer ones), `compact-reply` (24,000 old entries that end with a reply, one kept question, a compaction). `PAUSE=<ms>` sets the wait between messages. `pause-runs.txt` shows how that wait moves the extra read; its trace lines came from a separate debug build, and the patch does not print them.
+
+Runs on the head with the last repair, in `head2/`: `pending` (about 7,600 old entries that fit the limits, and a large stored background result that pushes the chat over) and one `compact-reply` run of each side.

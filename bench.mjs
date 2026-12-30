@@ -1,6 +1,6 @@
 // Reads before each reply in a long chat, through a real Gateway and a scripted model.
 // Usage: node bench.mjs <OpenClaw checkout with a build> <work dir> <case> <arm> <port>
-//   case: reset | none | order | reply | label | rewrite     arm: baseline | previous | candidate
+//   case: reset | none | order | reply | label | rewrite | compact | compact-reply | pending     arm: baseline | previous | candidate
 // Prepare once: git apply bench.patch && pnpm openclaw --version
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -36,11 +36,16 @@ function seed(dir) {
   const turn = (i) => {
     add(user(`question ${i}`));
     add({ type: "message", message: { ...reply, stopReason: "toolUse", content: [{ type: "toolCall", id: `c${i}`, name: "read", arguments: { path: "a" } }] } });
-    add({ type: "message", message: { role: "toolResult", toolCallId: `c${i}`, toolName: "read", isError: false, timestamp: at, content: [{ type: "text", text: "ok " + "word ".repeat(name === "none" ? 4 : 400) }] } });
+    add({ type: "message", message: { role: "toolResult", toolCallId: `c${i}`, toolName: "read", isError: false, timestamp: at, content: [{ type: "text", text: "ok " + "word ".repeat(name === "none" ? 4 : name === "pending" ? 1_400 : 400) }] } });
     add(answer(`answer ${i}`));
   };
   // "none" stays far below the limits of 10,000 entries and 16 MiB, so no automatic compaction starts.
-  const old = name === "none" ? 700 : 6000;
+  const old = name === "none" ? 700 : name === "pending" ? 1_900 : 6000;
+  if (name === "pending") {
+    // Everything but this stored result fits the limits: the first message is filled up to 16 MiB less 200 KB.
+    add({ type: "message", message: { ...reply, api: "openclaw-transcript", provider: "openclaw", model: "automation-result", stopReason: "stop", excludeFromContext: true, openclawModelPlacement: "pending", content: [{ type: "text", text: "STORED RESULT " + "word ".repeat(80_000) }] } }, "result");
+    add(user("FILLER"), "filler");
+  }
   for (let i = 0; i < old; i++) turn(i);
   if (name === "reset" || name === "label") add({ type: "reset", reason: "reset" });
   if (name === "rewrite") {
@@ -51,6 +56,12 @@ function seed(dir) {
     add(answer("FIRST KEPT answer"));
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
     for (let i = old; i < old + 10; i++) turn(i);
+  } else if (name === "pending") {
+    add(user("FIRST KEPT question"), "kept");
+    add(answer("FIRST KEPT answer"));
+    add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
+    const size = rows.filter((row) => row.id !== "result").reduce((sum, row) => sum + Buffer.byteLength(JSON.stringify(row)) + 1, 0);
+    rows.find((row) => row.id === "filler").message.content += "x".repeat(16 * 1024 * 1024 - 200_000 - size);
   } else if (name === "compact-reply") {
     // The last model reply is just before the first kept message, and nothing answered that message.
     add(user("FIRST KEPT question"), "kept");
@@ -198,7 +209,7 @@ try {
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
-      ...(name === "rewrite" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
+      ...(name === "rewrite" || name === "pending" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work"), ...(name === "pending" ? { result: text.includes("STORED RESULT") } : {}) } : {}),
       ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
