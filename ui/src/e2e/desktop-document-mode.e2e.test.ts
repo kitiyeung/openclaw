@@ -22,7 +22,11 @@ import {
   openChatSidePanelType,
 } from "./chat-side-panel.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
-import { createRfbRawFrame, installScriptedRfbServer } from "./desktop-rfb-test-support.ts";
+import {
+  createRfbCursor,
+  createRfbRawFrame,
+  installScriptedRfbServer,
+} from "./desktop-rfb-test-support.ts";
 
 const suite = createControlUiE2eSuite({
   name: "desktop document mode",
@@ -128,6 +132,7 @@ async function installDesktopClientFake(panel: Locator) {
 }
 
 type DesktopOptions = {
+  realClient?: boolean;
   desktopObserve?: unknown;
   session?: unknown;
   inventoryMethod?: "environments.list" | "environments.status";
@@ -160,7 +165,9 @@ async function startDesktopDocument(page: Page, route: string, options: DesktopO
   const panel = page.locator("openclaw-desktop-panel");
   await panel.waitFor({ state: "attached" });
   const inventoryRequest = await gateway.waitForRequest(inventoryMethod);
-  await installDesktopClientFake(panel);
+  if (!options.realClient) {
+    await installDesktopClientFake(panel);
+  }
   return { gateway, panel, inventoryMethod, inventoryRequest };
 }
 
@@ -720,6 +727,50 @@ suite.define(() => {
       },
     );
   });
+
+  it.each([true, false])(
+    "keeps the browser pointer over a view-only desktop (touch: %s)",
+    async (hasTouch) => {
+      await suite.withPage({ ...desktopContextOptions, hasTouch }, async ({ page }) => {
+        const { gateway, panel } = await startDesktopDocument(page, "focus/desktop", {
+          realClient: true,
+        });
+        const rfb = await installScriptedRfbServer(page);
+        await gateway.resolveDeferred("environments.list", { environments: [gatewayEnvironment] });
+        await button(panel, "Connect").click();
+        await expect.poll(() => rfb.events()).toContain("authenticated:1");
+        const screen = panel.locator(".desktop-surface canvas");
+        await expect.poll(() => screen.evaluate((el) => el.style.pointerEvents)).toBe("none");
+        await rfb.send([createRfbCursor()]);
+        if (hasTouch) {
+          const drawn = page.locator("body > canvas");
+          await expect.poll(() => drawn.evaluate((el: HTMLCanvasElement) => el.width)).toBe(32);
+        } else {
+          await expect.poll(() => screen.evaluate((el) => el.style.cursor)).toMatch(/^url\(/);
+        }
+        const box = (await screen.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        const pointerAt = () =>
+          page.evaluate(
+            ([left, top]) => {
+              const hit = document.querySelector(".desktop-surface")!.getRootNode() as
+                | Document
+                | ShadowRoot;
+              return {
+                cursor: getComputedStyle(hit.elementFromPoint(left!, top!)!).cursor,
+                drawn: [...document.querySelectorAll("body > canvas")].filter(
+                  (el) => getComputedStyle(el).visibility === "visible",
+                ).length,
+              };
+            },
+            [x, y],
+          );
+        await expect.poll(pointerAt).toEqual({ cursor: "auto", drawn: 0 });
+      });
+    },
+  );
 
   it("renders a full-bleed shell-free picker", async () => {
     await suite.withPage(desktopContextOptions, async ({ page }) => {
