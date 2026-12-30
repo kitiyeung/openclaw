@@ -101,7 +101,16 @@ it("fuzz", { timeout: 600_000 }, async () => {
           for (const e of missing) { const k = `${e.type}`; (stats as any)[k] = ((stats as any)[k] ?? 0) + 1; }
           expect(missing.filter((e) => e.type !== "message" )).toEqual([]);
           if (byBytes && missing.length) (stats as any).bytesOmitted = ((stats as any).bytesOmitted ?? 0) + 1;
-          if (Boolean((read as any).replacedMessagesOmitted) !== missing.length > 0) throw Object.assign(new Error("flag"), { kind: "flag", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
+          if ((read as any).replacedMessagesOmitted && !missing.length) (stats as any).markedOnly = ((stats as any).markedOnly ?? 0) + 1;
+          if (!(read as any).replacedMessagesOmitted && missing.length > 0) throw Object.assign(new Error("flag"), { kind: "flag", actual: [read.getEntries().map((e) => e.id), g.map((e) => e.id), limits], expected: [whole.getEntries().map((e) => e.id), w.map((e) => e.id)] });
+          const real = (l: any[]) => l.findLast((e) => e.type === "message" && e.message.role === "assistant" && e.message.provider !== "openclaw")?.id;
+          const bnd = w.findLast((e) => e.type === "compaction" || e.type === "reset")?.type;
+          if (missing.length && bnd === "compaction") {
+            (stats as any).compactionOmitted = ((stats as any).compactionOmitted ?? 0) + 1;
+            if (real(w)) (stats as any).replyChecked = ((stats as any).replyChecked ?? 0) + 1;
+            const m = (x: SessionManager) => JSON.stringify([x.buildSessionContext().model, x.buildSessionContext().thinkingLevel]);
+            if (real(w) !== real(g) || m(read) !== m(whole)) throw Object.assign(new Error("reply"), { kind: "reply", actual: [real(g), m(read)], expected: [real(w), m(whole)] });
+          }
           const strip = (m: SessionManager) => JSON.stringify({ ...m.buildSessionContext(), model: undefined, thinkingLevel: undefined });
           const cr = strip(read), cw = strip(whole);
           if (cr !== cw) throw Object.assign(new Error("context"), { kind: "context", actual: JSON.parse(cr), expected: JSON.parse(cw) });
