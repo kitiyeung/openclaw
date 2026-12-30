@@ -25,3 +25,5 @@ Rule, written before the series of five: the change counts as a win when the med
 `random-rewrites.test.ts` rewrites the same targets in two copies of a random small chat, with and without the change. In about half of them it first goes back to an earlier message in memory, with `branchAsync`.
 
 `results/runs.jsonl` holds the runs of commit `a5378ef8207`. An earlier series of the `reset` case on the same build ran while the machine was about twice as slow. It is kept in `results/reset-slow-machine.jsonl`, with its own summary.
+
+The `rewrite` rows in `results/runs.jsonl` and `bench.patch` are from the later head `1989cfe9ede`; the other rows are from `d9919c6da3b`.

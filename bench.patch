@@ -12,7 +12,7 @@ index 07e7a4afc32..63d128ee4f6 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 18f850ab674..6f807f2fb29 100644
+index e1fc4d649aa..b100dc7a729 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 @@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
@@ -23,7 +23,7 @@ index 18f850ab674..6f807f2fb29 100644
      const selectedBefore = options.beforeRawSeq;
      const readFence =
        options.ignoreReadFence || selectedBefore !== undefined
-@@ -675,6 +676,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -675,12 +676,14 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
@@ -31,15 +31,14 @@ index 18f850ab674..6f807f2fb29 100644
      const omitsReplaced =
        options.omitReplacedMessages &&
        bounded.truncated &&
-@@ -682,6 +684,7 @@ export function createSessionTranscriptActiveContextReader(
+       !projection.hasUnindexedPrefix &&
        fitted.rows.some(isReplaced) &&
-       // A label may point at a replaced message, and a late row loses its link across the gap.
        !hasForkRowsStoredBeforeParents(projection, { orActiveLabel: true });
 +    const benchOrder = performance.now() - benchOrderStart;
      const contextRows = omitsReplaced ? fitted.rows.filter((row) => !isReplaced(row)) : fitted.rows;
      const contextSequences = contextRows.map((row) => row.seq);
      const serializedBytes = contextRows.reduce(
-@@ -863,6 +866,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -862,6 +865,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
