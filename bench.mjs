@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 
 const [repo, work, name, arm, portText] = process.argv.slice(2);
 const port = Number(portText);
-const TURNS = name === "reset" ? 5 : 3;
+const TURNS = name === "reset" || name === "compact" ? 5 : 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function seed(dir) {
@@ -51,6 +51,12 @@ function seed(dir) {
     add(answer("FIRST KEPT answer"));
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
     for (let i = old; i < old + 10; i++) turn(i);
+  } else if (name === "compact") {
+    // Kept messages, the compaction that keeps them, then newer turns.
+    add(user("FIRST KEPT question"), "kept");
+    add(answer("FIRST KEPT answer"));
+    add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
+    for (let i = old; i < old + 140; i++) turn(i);
   } else if (name === "reply") {
     // A saved model snapshot, an archived message, then a kept question. The file holds the reply before both.
     add({ type: "custom", customType: "model-snapshot", data: { timestamp: at, provider: "stub", modelApi: "openai-completions", modelId: "stub" } }, "snapshot");
@@ -188,7 +194,7 @@ try {
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
-      ...(name === "rewrite" ? { keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
+      ...(name === "rewrite" || name === "compact" ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes("FIRST KEPT answer"), summary: text.includes("summary of the old work") } : {}),
       ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),

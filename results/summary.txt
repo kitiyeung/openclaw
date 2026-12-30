@@ -2,24 +2,24 @@
 │ (index) │ arm         │ label                │ metric                │ samples │ median │ p95   │ range         │
 ├─────────┼─────────────┼──────────────────────┼───────────────────────┼─────────┼────────┼───────┼───────────────┤
 │ 0       │ 'baseline'  │ 'cold (message 1)'   │ 'entries loaded'      │ 5       │ 30003  │ 30003 │ '30003-30003' │
-│ 1       │ 'baseline'  │ 'cold (message 1)'   │ 'SQLite read ms'      │ 5       │ 1111   │ 1234  │ '908-1234'    │
-│ 2       │ 'baseline'  │ 'cold (message 1)'   │ 'message to model ms' │ 5       │ 5013   │ 5459  │ '4498-5459'   │
+│ 1       │ 'baseline'  │ 'cold (message 1)'   │ 'SQLite read ms'      │ 5       │ 1161   │ 1877  │ '1111-1877'   │
+│ 2       │ 'baseline'  │ 'cold (message 1)'   │ 'message to model ms' │ 5       │ 7806   │ 9803  │ '7457-9803'   │
 │ 3       │ 'baseline'  │ 'warm (message 2)'   │ 'entries loaded'      │ 5       │ 10001  │ 10001 │ '10001-10001' │
-│ 4       │ 'baseline'  │ 'warm (message 2)'   │ 'SQLite read ms'      │ 5       │ 313    │ 360   │ '293-360'     │
-│ 5       │ 'baseline'  │ 'warm (message 2)'   │ 'message to model ms' │ 5       │ 1142   │ 1285  │ '1013-1285'   │
+│ 4       │ 'baseline'  │ 'warm (message 2)'   │ 'SQLite read ms'      │ 5       │ 331    │ 339   │ '311-339'     │
+│ 5       │ 'baseline'  │ 'warm (message 2)'   │ 'message to model ms' │ 5       │ 1272   │ 1366  │ '1170-1366'   │
 │ 6       │ 'baseline'  │ 'warm (messages 3+)' │ 'entries loaded'      │ 15      │ 3      │ 3     │ '3-3'         │
-│ 7       │ 'baseline'  │ 'warm (messages 3+)' │ 'SQLite read ms'      │ 15      │ 125    │ 150   │ '102-150'     │
-│ 8       │ 'baseline'  │ 'warm (messages 3+)' │ 'message to model ms' │ 15      │ 759    │ 870   │ '611-870'     │
-│ 9       │ 'baseline'  │ 'all'                │ 'load x100'           │ 5       │ 226    │ 303   │ '199-303'     │
+│ 7       │ 'baseline'  │ 'warm (messages 3+)' │ 'SQLite read ms'      │ 15      │ 131    │ 256   │ '117-256'     │
+│ 8       │ 'baseline'  │ 'warm (messages 3+)' │ 'message to model ms' │ 15      │ 870    │ 1133  │ '763-1133'    │
+│ 9       │ 'baseline'  │ 'all'                │ 'load x100'           │ 5       │ 514    │ 560   │ '311-560'     │
 │ 10      │ 'candidate' │ 'cold (message 1)'   │ 'entries loaded'      │ 5       │ 1692   │ 1692  │ '1692-1692'   │
-│ 11      │ 'candidate' │ 'cold (message 1)'   │ 'SQLite read ms'      │ 5       │ 398    │ 435   │ '374-435'     │
-│ 12      │ 'candidate' │ 'cold (message 1)'   │ 'message to model ms' │ 5       │ 3839   │ 4576  │ '3589-4576'   │
+│ 11      │ 'candidate' │ 'cold (message 1)'   │ 'SQLite read ms'      │ 5       │ 455    │ 562   │ '434-562'     │
+│ 12      │ 'candidate' │ 'cold (message 1)'   │ 'message to model ms' │ 5       │ 7196   │ 8129  │ '6516-8129'   │
 │ 13      │ 'candidate' │ 'warm (message 2)'   │ 'entries loaded'      │ 5       │ 572    │ 572   │ '572-572'     │
-│ 14      │ 'candidate' │ 'warm (message 2)'   │ 'SQLite read ms'      │ 5       │ 103    │ 135   │ '100-135'     │
-│ 15      │ 'candidate' │ 'warm (message 2)'   │ 'message to model ms' │ 5       │ 707    │ 745   │ '634-745'     │
+│ 14      │ 'candidate' │ 'warm (message 2)'   │ 'SQLite read ms'      │ 5       │ 127    │ 138   │ '115-138'     │
+│ 15      │ 'candidate' │ 'warm (message 2)'   │ 'message to model ms' │ 5       │ 849    │ 924   │ '760-924'     │
 │ 16      │ 'candidate' │ 'warm (messages 3+)' │ 'entries loaded'      │ 15      │ 2      │ 2     │ '2-2'         │
-│ 17      │ 'candidate' │ 'warm (messages 3+)' │ 'SQLite read ms'      │ 15      │ 91     │ 108   │ '75-108'      │
-│ 18      │ 'candidate' │ 'warm (messages 3+)' │ 'message to model ms' │ 15      │ 537    │ 678   │ '477-678'     │
-│ 19      │ 'candidate' │ 'all'                │ 'load x100'           │ 5       │ 223    │ 280   │ '178-280'     │
+│ 17      │ 'candidate' │ 'warm (messages 3+)' │ 'SQLite read ms'      │ 15      │ 103    │ 141   │ '87-141'      │
+│ 18      │ 'candidate' │ 'warm (messages 3+)' │ 'message to model ms' │ 15      │ 688    │ 855   │ '547-855'     │
+│ 19      │ 'candidate' │ 'all'                │ 'load x100'           │ 5       │ 525    │ 558   │ '382-558'     │
 └─────────┴─────────────┴──────────────────────┴───────────────────────┴─────────┴────────┴───────┴───────────────┘
 runs 10 different request lists 1

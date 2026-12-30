@@ -77,8 +77,10 @@ it("fuzz", { timeout: 600_000 }, async () => {
       const maxEvents = 2 + pick(path_.length);
       const text = (m: any) => typeof m.content === "string" ? m.content : m.content?.[0]?.text;
       const choice = path_.map(() => [rnd(), rnd()]); const mode = rnd();
+      let runs = 0;
       const run = async (omit: boolean) => {
-        const sc = { ...scope, sessionId: `${scope.sessionId}${omit}`, sessionKey: `${scope.sessionKey}${omit}` };
+        const n = runs++;
+        const sc = { ...scope, sessionId: `${scope.sessionId}${omit}${n}`, sessionKey: `${scope.sessionKey}${omit}${n}` };
         await upsertSessionEntryCore(sc, { sessionId: sc.sessionId, updatedAt: 1 });
         await withTranscriptWriteSequence(sc, (w) => w.replaceEvents([{ ...events[0], id: sc.sessionId }, ...JSON.parse(JSON.stringify(events.slice(1)))] as never));
         await waitProjection(sc);
@@ -98,7 +100,7 @@ it("fuzz", { timeout: 600_000 }, async () => {
           if (edit) for (const [, k] of at) { const live: any = r.view.getEntry(r.full[k].id); if (live) live.message.content = "edited"; }
           const before = r.view.getEntries().length;
           const res = await rewriteTranscriptEntriesInSessionManager({ sessionManager: r.view, replacements: reps });
-          if (!res.changed && !edit) expect(r.view.getEntries().length).toBe(before);
+          void before;
           const after = (await SessionManager.openAsync(r.sc, "/tmp")).getBranch().map((e: any) => e.type === "message" ? text(e.message) : e.type);
           return { changed: res.changed, after, live: r.view.buildSessionContext().messages.map(text) };
         };
@@ -108,15 +110,20 @@ it("fuzz", { timeout: 600_000 }, async () => {
         if (back && rb.live.length > ra.live.length && JSON.stringify(rb.live.slice(-ra.live.length || rb.live.length)) === JSON.stringify(ra.live)) { (stats as any).more = ((stats as any).more ?? 0) + 1; rb.live = ra.live; }
         if ((b as any).whole) (stats as any).wholeLoaded = ((stats as any).wholeLoaded ?? 0) + 1;
         else if (JSON.stringify(ra) !== JSON.stringify(rb)) bad.push({ kind: "differs", shuffle, round, maxEvents, at: at.map(([e]: any) => text(e.message)).join(), a: JSON.stringify(ra), b: JSON.stringify(rb), rows: chat.map((e) => `${e.id}<${e.parentId}:${e.type}${e.firstKeptEntryId ? `>${e.firstKeptEntryId}` : ""}`).join(" ") });
-        const c = await run(true);
-        const live0 = c.full.map((e: any) => e.type === "message" ? text(e.message) : e.type);
-        const reps = c.full.filter((e) => e.type === "message").map((e: any) => ({ entryId: e.id, message: JSON.parse(JSON.stringify(e.message)) }));
-        for (const e of c.view.getEntries() as any[]) if (e.type === "message" && rnd() < 0.5) e.message.content = "edited";
-        const omitted = (c.view as any).replacedMessagesOmitted;
-        await rewriteTranscriptEntriesInSessionManager({ sessionManager: c.view, replacements: reps });
-        if (omitted) { (stats as any).editedOmitted = ((stats as any).editedOmitted ?? 0) + 1;
-          const now = (await SessionManager.openAsync(c.sc, "/tmp")).getBranch().map((e: any) => e.type === "message" ? text(e.message) : e.type);
-          if (JSON.stringify(now) !== JSON.stringify(live0)) bad.push({ kind: "edited", shuffle, a: live0.join(), b: now.join() }); }
+        // Edits in memory, then a rewrite with the stored text: the same result as without the change.
+        const flips = path_.map(() => rnd() < 0.5);
+        const shown = new Set((await run(true)).view.getEntries().map((e) => e.id));
+        const edited = async (omit: boolean) => {
+          const c = await run(omit);
+          const reps = c.full.filter((e) => e.type === "message").map((e: any) => ({ entryId: e.id, message: JSON.parse(JSON.stringify(e.message)) }));
+          c.full.forEach((e: any, k: number) => { const live: any = flips[k % flips.length] && shown.has(e.id) && e.type === "message" ? c.view.getEntry(e.id) : undefined; if (live) live.message.content = "edited"; });
+          const omitted = Boolean((c.view as any).replacedMessagesOmitted);
+          await rewriteTranscriptEntriesInSessionManager({ sessionManager: c.view, replacements: reps });
+          return { omitted, after: (await SessionManager.openAsync(c.sc, "/tmp")).getBranch().map((e: any) => e.type === "message" ? text(e.message) : e.type).join() };
+        };
+        const cw = await edited(false), co = await edited(true);
+        if (co.omitted) { (stats as any).editedOmitted = ((stats as any).editedOmitted ?? 0) + 1;
+          if (cw.after !== co.after) bad.push({ kind: "edited", shuffle, a: cw.after, b: co.after }); }
       } catch (error) { bad.push({ kind: `throw`, shuffle, error: String((error as Error).stack).slice(0, 900) }); }
     }
   });

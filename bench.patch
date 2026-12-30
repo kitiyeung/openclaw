@@ -11,33 +11,19 @@ index 07e7a4afc32..63d128ee4f6 100644
        };
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
-diff --git a/src/agents/sessions/session-manager.ts b/src/agents/sessions/session-manager.ts
-index fec3b6bab30..8a790152bec 100644
---- a/src/agents/sessions/session-manager.ts
-+++ b/src/agents/sessions/session-manager.ts
-@@ -299,6 +299,9 @@ export class SessionManager extends SessionManagerBranching {
-     if (!target || !this.boundedContextLimits || !this.replacedMessagesOmitted) {
-       return this;
-     }
-+    if (process.env.BENCH_PREVIOUS_HEAD) {
-+      return this;
-+    }
-     const limits = { ...this.boundedContextLimits, omitReplacedMessages: undefined };
-     return withoutSessionTranscriptReadFence(() => open(target, limits));
-   }
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 02f410abb28..787345813f9 100644
+index 18f850ab674..6f807f2fb29 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -248,6 +248,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -239,6 +239,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
 +    const benchStart = performance.now();
-     const readFence = options.ignoreReadFence
-       ? undefined
-       : resolveSqliteSessionTranscriptReadFence({
-@@ -681,13 +682,15 @@ export function createSessionTranscriptActiveContextReader(
+     const selectedBefore = options.beforeRawSeq;
+     const readFence =
+       options.ignoreReadFence || selectedBefore !== undefined
+@@ -675,6 +676,7 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
@@ -45,17 +31,15 @@ index 02f410abb28..787345813f9 100644
      const omitsReplaced =
        options.omitReplacedMessages &&
        bounded.truncated &&
-       !projection.hasUnindexedPrefix &&
+@@ -682,6 +684,7 @@ export function createSessionTranscriptActiveContextReader(
        fitted.rows.some(isReplaced) &&
--      !hasActiveLabels(projection) &&
--      !hasForkRowsStoredBeforeParents(projection);
-+      (Boolean(process.env.BENCH_ANY_LABEL) || !hasActiveLabels(projection)) &&
-+      (Boolean(process.env.BENCH_ANY_ORDER) || !hasForkRowsStoredBeforeParents(projection));
+       // A label may point at a replaced message, and a late row loses its link across the gap.
+       !hasForkRowsStoredBeforeParents(projection, { orActiveLabel: true });
 +    const benchOrder = performance.now() - benchOrderStart;
-     // Fit first, so the omission leaves every other row as the full selection has it.
      const contextRows = omitsReplaced ? fitted.rows.filter((row) => !isReplaced(row)) : fitted.rows;
      const contextSequences = contextRows.map((row) => row.seq);
-@@ -865,6 +868,11 @@ export function createSessionTranscriptActiveContextReader(
+     const serializedBytes = contextRows.reduce(
+@@ -863,6 +866,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
