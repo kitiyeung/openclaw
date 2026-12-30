@@ -130,6 +130,18 @@ Repeat these steps for every agent that receives audio.
 Do not set `models.providers.openai.apiKey` only for transcription if you use ChatGPT/Codex OAuth for chat. That setting applies to the whole provider.
 </Warning>
 
+## Voice notes with several agents
+
+OpenClaw transcribes a voice note with the accounts of the agent that the chat belongs to. This includes the early transcription that finds a spoken mention in a group. It doesn't use an account that you saved only for another agent, such as your system agent.
+
+If the log says that an agent doesn't have the account set in `tools.media.models`, add the account to that agent. Keep the profile ID that your config names:
+
+```bash
+openclaw models auth paste-api-key --agent AGENT_NAME_HERE --provider openai --profile-id openai:CUSTOM_PROFILE_NAME_HERE
+```
+
+An agent without its own copy can also use the [shared account](/auth-credential-semantics#agent-copy-portability) with the same profile ID.
+
 ## Config examples
 
 ### Provider + CLI fallback (OpenAI + Whisper CLI)

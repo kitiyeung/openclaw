@@ -119,6 +119,7 @@ async function transcribeAudio(
         ctx,
         attachments: cache,
         media,
+        agentId: params.agentDir ? undefined : sessionAgentId,
         agentDir,
         workspaceDir: params.workspaceDir,
         assertCurrent: params.assertCurrent,

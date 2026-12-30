@@ -15,6 +15,12 @@ vi.mock("../plugins/capability-provider-runtime.js", async () => {
   return createEmptyCapabilityProviderMockModule();
 });
 
+const logWarn = vi.hoisted(() => vi.fn());
+vi.mock("../logger.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logger.js")>()),
+  logWarn,
+}));
+
 const authControl = vi.hoisted(() => ({
   forceMissingProvider: false,
   store: { version: 1, profiles: {} } satisfies AuthProfileStore,
@@ -72,6 +78,7 @@ type Expected = { apiKey: string; auth: AudioTranscriptionRequest["auth"] } | { 
 const noAuth = () => ({ kind: "none" as const, source: "media plugin no-auth" });
 
 async function checkAudioCase(params: AudioCase, expected: Expected) {
+  logWarn.mockClear();
   authControl.forceMissingProvider = params.missing ?? true;
   authControl.store = { version: 1, profiles: {} };
   const provider = params.remote ? "remote-audio" : "local-audio";
@@ -90,6 +97,7 @@ async function checkAudioCase(params: AudioCase, expected: Expected) {
     await withEnvAsync(AUTH_ENV, async () => {
       const result = await runMediaFixture("audio", "openclaw-audio-auth", {
         cfg,
+        agentId: "analyst",
         agentDir,
         providerRegistry: buildProviderRegistry({
           [provider]: {
@@ -107,6 +115,13 @@ async function checkAudioCase(params: AudioCase, expected: Expected) {
         expect(result.decision.outcome).toBe("failed");
         expect(result.decision.attachments[0]?.attempts[0]?.reason).toContain(expected.reason);
         expect(requests).toEqual([]);
+        const accountWarnings = logWarn.mock.calls
+          .map(([message]) => String(message))
+          .filter((message) => message.includes('agent "analyst"'));
+        expect(accountWarnings).toEqual(
+          params.profile ? [expect.stringContaining("tools.media.models[0].profile")] : [],
+        );
+        expect(accountWarnings.join("\n")).not.toContain("missing-profile");
       } else {
         expect(result.decision.outcome).toBe("success");
         expect(requests.map(({ apiKey, auth }) => ({ apiKey, auth }))).toEqual([expected]);

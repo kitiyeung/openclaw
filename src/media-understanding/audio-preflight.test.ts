@@ -56,7 +56,11 @@ describe("transcribeFirstAudio", () => {
   });
 
   it.each([
-    { sessionKey: "agent:analyst:telegram:direct:42", expected: analystAgentDir },
+    {
+      sessionKey: "agent:analyst:telegram:direct:42",
+      expected: analystAgentDir,
+      agentId: "analyst",
+    },
     { sessionKey: undefined, expected: undefined },
     {
       sessionKey: "agent:analyst:telegram:direct:42",
@@ -65,14 +69,16 @@ describe("transcribeFirstAudio", () => {
     },
   ])(
     "transcribes with the login folder $expected for session $sessionKey",
-    async ({ sessionKey, agentDir, expected }) => {
+    async ({ sessionKey, agentDir, expected, agentId }) => {
       transcriptOutput("voice note transcript");
       await transcribeFirstAudio({
         ctx: { ...voiceContext(), SessionKey: sessionKey },
         cfg: { agents: { entries: { main: {}, analyst: { agentDir: analystAgentDir } } } },
         agentDir,
       });
-      expect(runCapabilityMock.mock.calls[0]?.[0].agentDir).toBe(expected);
+      const request = runCapabilityMock.mock.calls[0]?.[0];
+      expect(request.agentDir).toBe(expected);
+      expect(request.agentId).toBe(agentId);
     },
   );
 

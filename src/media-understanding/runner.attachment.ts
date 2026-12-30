@@ -10,7 +10,6 @@ import type {
 } from "../../packages/media-understanding-common/src/types.js";
 import { isProviderAuthError } from "../agents/model-auth-runtime-shared.js";
 import type { MsgContext } from "../auto-reply/templating.js";
-import type { MediaUnderstandingModelConfig } from "../config/types.tools.js";
 import { logVerbose, shouldLogVerbose } from "../globals.js";
 import { logWarn } from "../logger.js";
 import {
@@ -25,11 +24,12 @@ function describeModelDecision(decision: MediaUnderstandingModelDecision): strin
   return formatModelDecisionLabel(decision) ?? decision.type;
 }
 
+function isMissingProfileError(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("No credentials found for profile");
+}
+
 function describeFailureCategory(error: unknown): string {
-  if (
-    isProviderAuthError(error) ||
-    (error instanceof Error && error.message.startsWith("No credentials found for profile"))
-  ) {
+  if (isProviderAuthError(error) || isMissingProfileError(error)) {
     return "missing auth";
   }
   const disposition = failedAttachmentDisposition(error);
@@ -77,7 +77,7 @@ export async function runAttachmentEntries(
   let processing: MediaAttachmentProcessing = "omitted";
   let failed: MediaAttachmentDisposition | undefined;
   const recordFailure = async (
-    entry: MediaUnderstandingModelConfig,
+    { entry, configuredModelIndex }: ResolvedMediaModelEntry,
     entryType: "provider" | "cli",
     error: unknown,
     skipMissingAuth = false,
@@ -103,6 +103,16 @@ export async function runAttachmentEntries(
     if (!params.automaticAudio) {
       failedEntries.push(`${describeModelDecision(decision)} (${describeFailureCategory(error)})`);
     }
+    if (
+      capability === "audio" &&
+      params.agentId &&
+      configuredModelIndex !== undefined &&
+      isMissingProfileError(error)
+    ) {
+      logWarn(
+        `media-understanding: agent "${params.agentId}" doesn't have the account set in tools.media.models[${configuredModelIndex}].profile. Add it for that agent: https://docs.openclaw.ai/nodes/audio#voice-notes-with-several-agents`,
+      );
+    }
   };
   for await (const candidate of entries) {
     const { entry } = candidate;
@@ -120,7 +130,7 @@ export async function runAttachmentEntries(
             });
       assertMediaExecutionCurrent(params.execution);
       if (!attempt.ok) {
-        await recordFailure(entry, entryType, attempt.error, params.automaticAudio);
+        await recordFailure(candidate, entryType, attempt.error, params.automaticAudio);
         continue;
       }
       const result = attempt.value;
@@ -159,7 +169,7 @@ export async function runAttachmentEntries(
           logVerbose(`Skipping ${capability} model due to ${err.reason}: ${err.message}`);
         }
       } else {
-        await recordFailure(entry, entryType, err);
+        await recordFailure(candidate, entryType, err);
         if (shouldLogVerbose()) {
           logVerbose(`${capability} understanding failed: ${String(err)}`);
         }
