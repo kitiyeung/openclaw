@@ -117,9 +117,10 @@ export function resolveAnnounceOrigin(
   entry?: Pick<SessionEntry, "delivery">,
   requesterOrigin?: DeliveryContext,
 ): DeliveryContext | undefined {
-  const normalizedRequester = normalizeDeliveryContext(requesterOrigin);
-  const normalizedEntry = deliveryContextFromSession(entry);
-  return mergeAnnounceDeliveryContext(normalizedRequester, normalizedEntry);
+  return mergeAnnounceDeliveryContext(
+    dropSessionKeyTarget(requesterOrigin),
+    dropSessionKeyTarget(deliveryContextFromSession(entry)),
+  );
 }
 
 function resolveBoundConversationOrigin(params: {
@@ -248,11 +249,6 @@ function stripNonDeliverableChannel(context?: DeliveryContext): DeliveryContext 
   return normalizeDeliveryContext(rest);
 }
 
-/**
- * A session key is an internal address (WebChat's own `to`), never an external chat target. A
- * stored route can carry one next to an external channel; trusting it makes the channel reject
- * the completion.
- */
 function dropSessionKeyTarget(context?: DeliveryContext): DeliveryContext | undefined {
   const normalized = normalizeDeliveryContext(context);
   if (
