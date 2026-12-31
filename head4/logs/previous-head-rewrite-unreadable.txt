@@ -1,0 +1,7 @@
+MAINTAIN {"call":0,"canRewrite":true}
+2026-12-31T14:20:31.806+00:00 [agent/embedded] context engine maintain failed (bootstrap): Error: Cannot restore replaced messages after the saved chat was rewritten or moved
+MAINTAIN {"call":1,"canRewrite":true}
+MAINTAIN {"call":2,"canRewrite":true}
+MAINTAIN {"call":3,"canRewrite":true}
+MAINTAIN {"call":4,"canRewrite":true}
+MAINTAIN {"call":5,"canRewrite":true}

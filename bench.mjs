@@ -48,7 +48,7 @@ function seed(dir) {
   }
   for (let i = 0; i < old; i++) turn(i);
   if (name === "reset" || name === "label") add({ type: "reset", reason: "reset" });
-  if (name === "rewrite") {
+  if (name.startsWith("rewrite") || name === "branch-unreadable") {
     // A stored background result, an ordinary archived message, then the first message the compaction keeps.
     add({ type: "message", message: { ...reply, api: "openclaw-transcript", provider: "openclaw", model: "automation-result", stopReason: "stop", excludeFromContext: true, openclawModelPlacement: "pending", content: [{ type: "text", text: "STORED RESULT" }] } }, "result");
     add(user("ARCHIVED BETWEEN"), "between");
@@ -56,6 +56,13 @@ function seed(dir) {
     add(answer("FIRST KEPT answer"));
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
     for (let i = old; i < old + 10; i++) turn(i);
+    // A question that got no answer: the next message branches to the entry before it.
+    if (name === "branch-unreadable") add(user("UNANSWERED question"), "unanswered");
+    if (name.endsWith("-unreadable")) {
+      // The active branch ends at a record of a type that this version does not know.
+      add({ type: "future-metadata" }, "unreadable");
+      rows.push({ type: "leaf", id: "end", parentId: "unreadable", targetId: "unreadable", appendParentId: "unreadable", timestamp });
+    }
   } else if (name === "pending") {
     add(user("FIRST KEPT question"), "kept");
     add(answer("FIRST KEPT answer"));
@@ -128,11 +135,12 @@ const config = {
   agents: { defaults: { workspace: path.join(run, "ws"), model: { primary: "stub/stub" } } },
 };
 if (name === "fork") config.session = { transcriptStorage: "v2" };
-if (name === "rewrite") {
+if (name.startsWith("rewrite")) {
   // A context engine whose foreground maintenance rewrites the stored result once.
   const plugin = path.join(run, "plugin");
   config.plugins = { load: { paths: [plugin] }, slots: { contextEngine: "bench-engine" }, entries: { "bench-engine": { enabled: true } } };
   env.BENCH_PLUGIN = plugin;
+  if (name === "rewrite-moved") Object.assign(env, { BENCH_MOVE_TO: "e24005", BENCH_SDK: pathToFileURL(path.join(repo, "dist/plugin-sdk/agent-sessions.js")).href });
 }
 const cli = path.join(repo, "openclaw.mjs");
 const base = path.join(work, `base-${name}`);
@@ -212,6 +220,7 @@ await new Promise((r) => stub.listen(port + 1, "127.0.0.1", r));
 
 const reads = [];
 const maintained = [];
+const warnings = [];
 const profileDir = process.env.PROFILE_DIR;
 const profile = profileDir ? ["--cpu-prof", `--cpu-prof-dir=${profileDir}`, "--import", pathToFileURL(path.join(import.meta.dirname, "worker-profile.mjs")).href] : [];
 if (profileDir) {
@@ -231,6 +240,7 @@ gateway.stderr.on("data", (d) => {
     if (m) reads.push(JSON.parse(m[1]));
     const e = /ENGINE (\{.*\})/.exec(line);
     if (e) maintained.push(JSON.parse(e[1]));
+    if (/maintain failed|failed before reply|MOVED/.test(line)) warnings.push(line.replace(/\x1b\[\d+m/g, "").replace(/^\S+ /, ""));
   }
 });
 try {
@@ -242,7 +252,9 @@ try {
   for (let i = 0; i < TURNS; i++) {
     const from = Date.now();
     const seen = asked.length;
-    const { runId } = await client.request("chat.send", { sessionKey, message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
+    const { runId } = process.env.SEND === "agent"
+      ? await client.request("agent", { sessionKey, message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 })
+      : await client.request("chat.send", { sessionKey, message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
     const done = await client.request("agent.wait", { runId, timeoutMs: 60_000 }, { timeoutMs: 65_000 }).catch((e) => ({ status: `no answer: ${e.message}` }));
     const to = Date.now();
     await sleep(Number(process.env.PAUSE ?? 1_000));
@@ -253,7 +265,7 @@ try {
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
-      ...(name === "rewrite" || name === "pending" || name === "fork" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work"), ...(name === "pending" ? { result: text.includes("STORED RESULT") } : {}) } : {}),
+      ...(name.startsWith("rewrite") || name.startsWith("branch") || name === "pending" || name === "fork" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work"), ...(name === "pending" ? { result: text.includes("STORED RESULT") } : {}) } : {}),
       ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
@@ -263,7 +275,7 @@ try {
   const strip = (m) => JSON.stringify(m).replaceAll(run, "RUN").replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?|\d\d:\d\d(:\d\d)?/g, "T");
   fs.appendFileSync(path.join(work, "requests.jsonl"), JSON.stringify({ name, arm, requests: asked.map((a) => a.messages.map(strip)) }) + "\n");
   let stored;
-  if (name === "rewrite") {
+  if (name.startsWith("rewrite") || name.startsWith("branch")) {
     // Open the saved chat again and list what its active branch holds at the edge of the kept part.
     const { SessionManager } = await import(pathToFileURL(path.join(repo, "dist/plugin-sdk/agent-sessions.js")));
     Object.assign(process.env, { OPENCLAW_STATE_DIR: state, OPENCLAW_CONFIG_PATH: env.OPENCLAW_CONFIG_PATH });
@@ -274,7 +286,7 @@ try {
     const text = (e) => (typeof e.message.content === "string" ? e.message.content : e.message.content.map((c) => c.text ?? c.type).join(" "));
     const texts = branch.filter((e) => e.type === "message").map(text);
     const edge = texts.findIndex((t) => t.startsWith("FIRST KEPT question"));
-    stored = { branchMessages: texts.length, edge: texts.slice(edge - 3, edge + 2).map((t) => t.slice(0, 40)), sent: texts.filter((t) => /turn \d$/.test(t)).map((t) => t.slice(-6)) };
+    stored = { branchMessages: texts.length, edge: texts.slice(edge - 3, edge + 2).map((t) => t.slice(0, 40)), sent: texts.filter((t) => /turn \d$/.test(t)).map((t) => t.slice(-6)), end: texts.slice(-8).map((t) => t.slice(-24)) };
   }
   let modelSnapshots;
   if (name === "reply") {
@@ -282,7 +294,7 @@ try {
     modelSnapshots = db.prepare("SELECT count(*) AS n FROM transcript_event_identities i JOIN transcript_events e USING (session_id, seq) WHERE i.event_type = 'custom' AND e.event_json LIKE '%\"model-snapshot\"%'").get().n;
     db.close();
   }
-  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), ...(fork ? { fork } : {}), turns, ...(name === "reply" ? { modelSnapshots } : {}), ...(stored ? { maintained, stored } : {}) }));
+  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), ...(fork ? { fork } : {}), turns, ...(name === "reply" ? { modelSnapshots } : {}), ...(stored ? { maintained, warnings, stored } : {}) }));
 } finally {
   if (profileDir) {
     fs.writeFileSync(path.join(profileDir, "stop"), "");
