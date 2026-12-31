@@ -1,0 +1,7 @@
+MAINTAIN {"call":0,"canRewrite":true}
+ENGINE {"changed":true,"bytesFreed":13,"rewrittenEntries":1}
+MAINTAIN {"call":1,"canRewrite":true}
+MAINTAIN {"call":2,"canRewrite":true}
+MAINTAIN {"call":3,"canRewrite":true}
+MAINTAIN {"call":4,"canRewrite":true}
+MAINTAIN {"call":5,"canRewrite":true}

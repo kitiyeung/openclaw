@@ -1,0 +1,54 @@
+== rewrite, change switched off
+message 1: ok; request holds summary true, kept message true, new message true; to model 8186 ms; entries loaded per read 10002, 10002, 10002
+message 2: ok; request holds summary true, kept message true, new message true; to model 4912 ms; entries loaded per read 10002, 10002, 10002
+message 3: ok; request holds summary true, kept message true, new message true; to model 3471 ms; entries loaded per read 10001, 10001, 10001
+rewrite: [{"changed":true,"bytesFreed":13,"rewrittenEntries":1}]
+opened again: 24050 messages; at the edge ["answer 5999","SHORTER RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["ord word word word word ","answer 6009","turn 0","the answer","turn 1","the answer","turn 2","the answer"]
+== rewrite, this head
+message 1: ok; request holds summary true, kept message true, new message true; to model 8538 ms; entries loaded per read 45, 45, 10002, 10002, 46
+message 2: ok; request holds summary true, kept message true, new message true; to model 3607 ms; entries loaded per read 55, 55, 55
+message 3: ok; request holds summary true, kept message true, new message true; to model 2072 ms; entries loaded per read 59, 59, 59
+rewrite: [{"changed":true,"bytesFreed":13,"rewrittenEntries":1}]
+opened again: 24050 messages; at the edge ["answer 5999","SHORTER RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["ord word word word word ","answer 6009","turn 0","the answer","turn 1","the answer","turn 2","the answer"]
+== rewrite-unreadable, change switched off
+message 1: ok; request holds summary true, kept message true, new message true; to model 8311 ms; entries loaded per read 10002, 10002, 10002
+message 2: ok; request holds summary true, kept message true, new message true; to model 3197 ms; entries loaded per read 10002, 10002, 10002
+message 3: ok; request holds summary true, kept message true, new message true; to model 3332 ms; entries loaded per read 10001, 10001, 10001
+rewrite: [{"changed":true,"bytesFreed":13,"rewrittenEntries":1}]
+opened again: 24050 messages; at the edge ["answer 5999","SHORTER RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["ord word word word word ","answer 6009","turn 0","the answer","turn 1","the answer","turn 2","the answer"]
+== rewrite-unreadable, this head
+message 1: ok; request holds summary true, kept message true, new message true; to model 7428 ms; entries loaded per read 46, 46, 10002, 10002, 46
+message 2: ok; request holds summary true, kept message true, new message true; to model 2670 ms; entries loaded per read 55, 55, 55
+message 3: ok; request holds summary true, kept message true, new message true; to model 2581 ms; entries loaded per read 59, 59, 59
+rewrite: [{"changed":true,"bytesFreed":13,"rewrittenEntries":1}]
+opened again: 24050 messages; at the edge ["answer 5999","SHORTER RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["ord word word word word ","answer 6009","turn 0","the answer","turn 1","the answer","turn 2","the answer"]
+== rewrite-moved, change switched off
+message 1: error; request holds summary false, kept message false, new message false; to model - ms; entries loaded per read 10002, 10002
+rewrite: []
+log: MOVED the saved chat to e24005
+log: MOVED chat after the refusal: saved leaf e24005, rewritten entries 0
+log: [agent/embedded] context engine maintain failed (bootstrap): Error: Session transcript changed before rewrite publication
+opened again: 24044 messages; at the edge ["answer 5999","STORED RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["question 6008","toolCall","ord word word word word ","answer 6008","question 6009","toolCall","ord word word word word ","answer 6009"]
+== rewrite-moved, this head
+message 1: error; request holds summary false, kept message false, new message false; to model - ms; entries loaded per read 45, 45, 10002
+rewrite: []
+log: MOVED the saved chat to e24005
+log: MOVED chat after the refusal: saved leaf e24005, rewritten entries 0
+log: [agent/embedded] context engine maintain failed (bootstrap): Error: The saved chat was rewritten or moved to another branch. Refresh the chat and try again.
+opened again: 24044 messages; at the edge ["answer 5999","STORED RESULT","ARCHIVED BETWEEN","FIRST KEPT question","FIRST KEPT answer"]; at the end ["question 6008","toolCall","ord word word word word ","answer 6008","question 6009","toolCall","ord word word word word ","answer 6009"]
+== compact-reply, change switched off
+message 1: ok; request holds summary true, kept message true, new message true; to model 7309 ms; entries loaded per read 10001, 10001, 10001
+message 2: ok; request holds summary true, kept message true, new message true; to model 2339 ms; entries loaded per read 10001, 0
+message 3: ok; request holds summary true, kept message true, new message true; to model 1519 ms; entries loaded per read 3, 0
+message 4: ok; request holds summary true, kept message true, new message true; to model 1428 ms; entries loaded per read 3, 0
+message 5: ok; request holds summary true, kept message true, new message true; to model 1638 ms; entries loaded per read 3, 0
+== compact-reply, this head
+message 1: ok; request holds summary true, kept message true, new message true; to model 6773 ms; entries loaded per read 5, 5, 8
+message 2: ok; request holds summary true, kept message true, new message true; to model 1789 ms; entries loaded per read 12, 0
+message 3: ok; request holds summary true, kept message true, new message true; to model 1278 ms; entries loaded per read 3, 0
+message 4: ok; request holds summary true, kept message true, new message true; to model 1250 ms; entries loaded per read 3, 0
+message 5: ok; request holds summary true, kept message true, new message true; to model 1588 ms; entries loaded per read 3, 0
+requests to the model, rewrite: the same with and without the change
+requests to the model, rewrite-unreadable: the same with and without the change
+requests to the model, rewrite-moved: the same with and without the change
+requests to the model, compact-reply: the same with and without the change
