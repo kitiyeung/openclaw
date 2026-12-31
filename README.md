@@ -31,3 +31,10 @@ The `rewrite` rows in `results/runs.jsonl` and `bench.patch` are from the later 
 Head runs (`204b576be6d`), in `head/`: `compact` (24,000 old entries, two kept messages, a compaction, 560 newer ones), `compact-reply` (24,000 old entries that end with a reply, one kept question, a compaction). `PAUSE=<ms>` sets the wait between messages. `pause-runs.txt` shows how that wait moves the extra read; its trace lines came from a separate debug build, and the patch does not print them.
 
 Runs on the head with the last repair, in `head2/`: `pending` (about 7,600 old entries that fit the limits, and a large stored background result that pushes the chat over) and one `compact-reply` run of each side.
+
+Runs on the last head (`93004682b1d`), in `head3/`: `fork` (a chat with 24,000 old entries, two kept messages, a compaction and 8 newer entries, stored with `session.transcriptStorage: v2`; a Gateway forks it once, and each run starts a new Gateway on a copy and sends five messages to the fork) and one `compact-reply` run of each side. `fork-seed.mts` writes the parent with OpenClaw's own writer, because an imported chat stays in the V1 storage. `fork` in a result line counts the entries that the fork shares, those it stores itself, and its active branch before the first message.
+
+```sh
+git apply bench.patch && pnpm install && pnpm build:runtime
+./run-fork.sh "$PWD" /tmp/fork-chat   # about 5 minutes
+```

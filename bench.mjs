@@ -1,6 +1,6 @@
 // Reads before each reply in a long chat, through a real Gateway and a scripted model.
 // Usage: node bench.mjs <OpenClaw checkout with a build> <work dir> <case> <arm> <port>
-//   case: reset | none | order | reply | label | rewrite | compact | compact-reply | pending     arm: baseline | previous | candidate
+//   case: reset | none | order | reply | label | rewrite | compact | compact-reply | pending | fork     arm: baseline | previous | candidate
 // Prepare once: git apply bench.patch && pnpm openclaw --version
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 
 const [repo, work, name, arm, portText] = process.argv.slice(2);
 const port = Number(portText);
-const TURNS = name === "reset" || name.startsWith("compact") ? 5 : 3;
+const TURNS = name === "fork" || name === "reset" || name.startsWith("compact") ? 5 : 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function seed(dir) {
@@ -66,6 +66,19 @@ function seed(dir) {
     // The last model reply is just before the first kept message, and nothing answered that message.
     add(user("FIRST KEPT question"), "kept");
     add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
+  } else if (name === "fork") {
+    // The parent of the fork: kept messages, a compaction, two newer turns, then the question that the fork leaves out.
+    add(user("FIRST KEPT question"), "kept");
+    add(answer("FIRST KEPT answer"));
+    add({ type: "compaction", summary: "summary of the old work", firstKeptEntryId: "kept", tokensBefore: 100 });
+    for (let i = old; i < old + 2; i++) turn(i);
+    add(user("FORK POINT"), "forkpoint");
+    const file = path.join(dir, "parent.jsonl");
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    const seeded = spawnSync(process.execPath, ["--import", pathToFileURL(path.join(repo, "scripts/tsx.mjs")).href, path.join(import.meta.dirname, "fork-seed.mts"), repo, file, id], { env, encoding: "utf8" });
+    if (seeded.status !== 0) throw new Error(seeded.stdout + seeded.stderr);
+    fs.rmSync(file);
+    return;
   } else if (name === "compact") {
     // Kept messages, the compaction that keeps them, then newer turns.
     add(user("FIRST KEPT question"), "kept");
@@ -114,6 +127,7 @@ const config = {
   models: { mode: "merge", providers: { stub: { baseUrl: `http://127.0.0.1:${port + 1}/v1`, apiKey: "stub", api: "openai-completions", models: [{ id: "stub", name: "stub", input: ["text"], contextWindow: 1_000_000 }] } } },
   agents: { defaults: { workspace: path.join(run, "ws"), model: { primary: "stub/stub" } } },
 };
+if (name === "fork") config.session = { transcriptStorage: "v2" };
 if (name === "rewrite") {
   // A context engine whose foreground maintenance rewrites the stored result once.
   const plugin = path.join(run, "plugin");
@@ -131,6 +145,30 @@ if (env.BENCH_PLUGIN) {
   fs.writeFileSync(path.join(env.BENCH_PLUGIN, "package.json"), JSON.stringify({ name: "bench-engine", version: "1.0.0", type: "module", openclaw: { extensions: ["./index.js"] } }));
   fs.copyFileSync(path.join(import.meta.dirname, "engine.mjs"), path.join(env.BENCH_PLUGIN, "index.js"));
 }
+const connect = async () => {
+  for (let i = 0; ; i++) {
+    if (await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false)) break;
+    if (i > 240) throw new Error("the Gateway did not start");
+    await sleep(500);
+  }
+  await sleep(8_000);
+  const { GatewayClient, startGatewayClientWhenEventLoopReady } = await import(pathToFileURL(path.join(repo, "dist/plugin-sdk/gateway-runtime.js")));
+  let ready;
+  const hello = new Promise((r) => (ready = r));
+  const client = new GatewayClient({ url: `ws://127.0.0.1:${port}`, token: "throwaway-token", clientName: "gateway-client", mode: "backend", role: "operator", scopes: ["operator.admin", "operator.read", "operator.write"], onHelloOk: ready });
+  await startGatewayClientWhenEventLoopReady(client, { clientOptions: {} });
+  await hello;
+  return client;
+};
+const readFork = () => {
+  // What the fork stores itself, what it shares with the parent, and how long its active branch is.
+  const db = new DatabaseSync(path.join(state, "agents/main/agent/openclaw-agent.sqlite"), { readOnly: true });
+  const one = (sql) => db.prepare(sql).get();
+  const { session_id: fork } = one("SELECT DISTINCT session_id FROM transcript_v2_ranges");
+  const result = { shared: one(`SELECT sum(end_seq - first_seq) AS n FROM transcript_v2_ranges WHERE session_id = '${fork}'`).n, own: one(`SELECT count(*) AS n FROM transcript_events WHERE session_id = '${fork}'`).n, active: one(`SELECT active_event_count AS n FROM session_transcript_index_state WHERE session_id = '${fork}'`).n };
+  db.close();
+  return result;
+};
 if (!fs.existsSync(base)) {
   // The import into SQLite is done once for each case; every run starts from a copy.
   fs.mkdirSync(state, { recursive: true });
@@ -138,6 +176,20 @@ if (!fs.existsSync(base)) {
   seed(state);
   const doctor = spawnSync(process.execPath, [cli, "doctor", "--fix", "--non-interactive"], { env, encoding: "utf8" });
   if (doctor.status !== 0) throw new Error(doctor.stdout + doctor.stderr);
+  if (name === "fork") {
+    // The fork itself is made by a Gateway, once. The runs then start a new Gateway on a copy.
+    const first = spawn(process.execPath, [cli, "gateway", "run", "--port", String(port)], { env, stdio: "ignore", detached: true });
+    try {
+      const client = await connect();
+      const forked = await client.request("sessions.fork", { sessionKey: "agent:main:long", entryId: "forkpoint" }, { timeoutMs: 60_000 });
+      fs.writeFileSync(path.join(state, "fork-key"), forked.sessionKey);
+      await sleep(3_000);
+    } finally {
+      first.kill("SIGTERM");
+      await Promise.race([new Promise((r) => first.on("exit", r)), sleep(15_000)]);
+      try { process.kill(-first.pid, "SIGKILL"); } catch {}
+    }
+  }
   fs.cpSync(state, base, { recursive: true });
 } else {
   fs.cpSync(base, state, { recursive: true });
@@ -182,34 +234,26 @@ gateway.stderr.on("data", (d) => {
   }
 });
 try {
-  for (let i = 0; ; i++) {
-    if (await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false)) break;
-    if (i > 240) throw new Error("the Gateway did not start");
-    await sleep(500);
-  }
-  await sleep(8_000);
-  const { GatewayClient, startGatewayClientWhenEventLoopReady } = await import(pathToFileURL(path.join(repo, "dist/plugin-sdk/gateway-runtime.js")));
-  let ready;
-  const hello = new Promise((r) => (ready = r));
-  const client = new GatewayClient({ url: `ws://127.0.0.1:${port}`, token: "throwaway-token", clientName: "gateway-client", mode: "backend", role: "operator", scopes: ["operator.admin", "operator.read", "operator.write"], onHelloOk: ready });
-  await startGatewayClientWhenEventLoopReady(client, { clientOptions: {} });
-  await hello;
+  const client = await connect();
+  const sessionKey = name === "fork" ? fs.readFileSync(path.join(state, "fork-key"), "utf8") : "agent:main:long";
+  const fork = name === "fork" ? readFork() : undefined;
   const load = os.loadavg()[0];
   const turns = [];
   for (let i = 0; i < TURNS; i++) {
     const from = Date.now();
     const seen = asked.length;
-    const { runId } = await client.request("chat.send", { sessionKey: "agent:main:long", message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
+    const { runId } = await client.request("chat.send", { sessionKey, message: `turn ${i}`, deliver: false, idempotencyKey: `t${i}-${from}` }, { timeoutMs: 60_000 });
     const done = await client.request("agent.wait", { runId, timeoutMs: 60_000 }, { timeoutMs: 65_000 }).catch((e) => ({ status: `no answer: ${e.message}` }));
     const to = Date.now();
     await sleep(Number(process.env.PAUSE ?? 1_000));
-    const request = asked[seen];
+    // A new fork also asks the model for a title. Only the request of the reply holds the summary.
+    const request = name === "fork" ? asked.slice(seen).find((a) => JSON.stringify(a.messages).includes("summary of the old work")) : asked[seen];
     const text = JSON.stringify(request?.messages) ?? "";
     turns.push({
       status: done.status,
       toModelMs: request && request.at - from,
       messages: request?.messages.length ?? 0,
-      ...(name === "rewrite" || name === "pending" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work"), ...(name === "pending" ? { result: text.includes("STORED RESULT") } : {}) } : {}),
+      ...(name === "rewrite" || name === "pending" || name === "fork" || name.startsWith("compact") ? { followUp: text.includes(`turn ${i}`), keptMessage: text.includes(name === "compact-reply" ? "FIRST KEPT question" : "FIRST KEPT answer"), summary: text.includes("summary of the old work"), ...(name === "pending" ? { result: text.includes("STORED RESULT") } : {}) } : {}),
       ...(name === "label" ? { interrupted: text.split("INTERRUPTED question").length - 1, repaired: /\w+ orphaned user message[^"\\]*/.exec(fs.readFileSync(path.join(run, "gateway.log"), "utf8"))?.[0] } : {}),
       ...(name === "order" ? { keptByLast: text.includes("KEPT-BY-LAST answer"), keptByBoth: text.includes("KEPT-BY-BOTH answer"), summary: /summary (last|first)/.exec(text)?.[0] } : {}),
       reads: reads.filter((r) => r.at >= from && r.at <= to).map(({ at: _, ...r }) => r),
@@ -238,7 +282,7 @@ try {
     modelSnapshots = db.prepare("SELECT count(*) AS n FROM transcript_event_identities i JOIN transcript_events e USING (session_id, seq) WHERE i.event_type = 'custom' AND e.event_json LIKE '%\"model-snapshot\"%'").get().n;
     db.close();
   }
-  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), turns, ...(name === "reply" ? { modelSnapshots } : {}), ...(stored ? { maintained, stored } : {}) }));
+  console.log(JSON.stringify({ case: name, arm, load: +load.toFixed(2), ...(fork ? { fork } : {}), turns, ...(name === "reply" ? { modelSnapshots } : {}), ...(stored ? { maintained, stored } : {}) }));
 } finally {
   if (profileDir) {
     fs.writeFileSync(path.join(profileDir, "stop"), "");

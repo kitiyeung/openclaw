@@ -1,5 +1,5 @@
 diff --git a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
-index 07e7a4a..63d128e 100644
+index 07e7a4afc32..63d128ee4f6 100644
 --- a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
 +++ b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
 @@ -520,7 +520,7 @@ export async function prepareEmbeddedAttemptSessionManager(
@@ -12,10 +12,10 @@ index 07e7a4a..63d128e 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index eaa0f61..a417c85 100644
+index 645573c38ce..cf63727465e 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -240,6 +240,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -241,6 +241,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
@@ -23,7 +23,7 @@ index eaa0f61..a417c85 100644
      const selectedBefore = options.beforeRawSeq;
      const readFence =
        options.ignoreReadFence || selectedBefore !== undefined
-@@ -676,12 +677,15 @@ export function createSessionTranscriptActiveContextReader(
+@@ -684,12 +685,15 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
@@ -38,8 +38,8 @@ index eaa0f61..a417c85 100644
 +    const benchLookupStart = performance.now();
      const replies =
        omitsReplaced && window?.boundaryType === "compaction"
-         ? iterateSqliteQuerySync(
-@@ -711,6 +715,7 @@ export function createSessionTranscriptActiveContextReader(
+         ? readTranscriptInOrder(
+@@ -731,6 +735,7 @@ export function createSessionTranscriptActiveContextReader(
          break;
        }
      }
@@ -47,7 +47,7 @@ index eaa0f61..a417c85 100644
      const contextRows = omitsReplaced
        ? fitted.rows.filter((row) => row.seq === latestReplySeq || !isReplaced(row))
        : fitted.rows;
-@@ -894,6 +899,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -916,6 +921,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
@@ -60,7 +60,7 @@ index eaa0f61..a417c85 100644
      consume(
        [
 diff --git a/src/config/sessions/session-transcript-hydration.ts b/src/config/sessions/session-transcript-hydration.ts
-index b570466..9059dba 100644
+index b570466c986..9059dba77c7 100644
 --- a/src/config/sessions/session-transcript-hydration.ts
 +++ b/src/config/sessions/session-transcript-hydration.ts
 @@ -301,6 +301,9 @@ export function prepareSessionTranscriptHydration(
