@@ -38,3 +38,13 @@ Runs on the last head (`93004682b1d`), in `head3/`: `fork` (a chat with 24,000 o
 git apply bench.patch && pnpm install && pnpm build:runtime
 ./run-fork.sh "$PWD" /tmp/fork-chat   # about 5 minutes
 ```
+
+Runs on the head `6a7e22c14ce`, in `head5/`: `reset` (five starts of each side in turn, each a cold message and four warm ones), then one start of each side of `compact`, `pending`, `fork`, `order`, `label` and `none`. `requests.txt` has the number of messages and a digest of each model request.
+
+```sh
+git apply bench.patch && pnpm install && pnpm build:runtime
+./run-head.sh "$PWD" /tmp/head-chat   # about 20 minutes, one run at a time
+node requests-digest.mjs /tmp/head-chat
+```
+
+OpenClaw gives the recall of project memory a time budget. In every run but one it ran out in the first message, and the request then has a "Project Memory" section that says so, and a note in the next message that removes it. The first `reset` run with the change was inside the budget and has neither. The last digest of each line leaves the section and the note out.
