@@ -55,6 +55,12 @@ export type CacheTtlProjectionPrefix = Readonly<{
   entries: readonly Readonly<Record<string, unknown>>[];
 }>;
 
+/** A superseded system-prompt checkpoint the bounded read left out; `event` carries navigation only. */
+type SkippedPromptCheckpoint = Readonly<{
+  rawSeq: number;
+  event: TranscriptEvent;
+}>;
+
 export type SessionTranscriptBoundedActiveContext = {
   activeLeafEntryId: string | null;
   version: SessionTranscriptContextVersion;
@@ -71,7 +77,11 @@ export type SessionTranscriptBoundedActiveContext = {
   truncated: boolean;
   omittedAfterBoundary?: true;
   omittedReplacedMessages?: true;
+  /** A user turn follows the `savedEntryId` of the read, in or outside the model context. */
+  newerUserAfterSaved?: true;
+  /** The read omitted nothing except `skippedPromptCheckpoints`. */
   completeActivePath?: true;
+  skippedPromptCheckpoints?: readonly SkippedPromptCheckpoint[];
 };
 
 export type CanonicalSessionValidationResult = {

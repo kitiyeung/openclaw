@@ -400,12 +400,12 @@ export function createSessionTranscriptActiveContextReader(
     const checkpointField = (path: string) =>
       jsonPathValue(projection.database.db, checkpointNavigation, sql.lit(path));
     const promptCheckpoint = /* kysely-allow-raw: stored dependency navigation classifies checkpoints without payload reads. */ sql<
-      number | null
+      string | null
     >`CASE WHEN ${isPostgresSqlConnection(projection.database.db) ? jsonNativeFieldsValid(projection.database.db, checkpointNavigation) : sql.lit(1)}
       THEN CASE WHEN ${checkpointField("$.customType")} = 'openclaw.system-prompt'
         AND ${checkpointField("$.data.restart")}
           <> ${jsonPathValue(projection.database.db, sql.lit('{"value":true}'), sql.lit("$.value"))}
-      THEN 1 END END`;
+      THEN ${checkpointNavigation} END END`;
     const boundarySeq = boundary?.seq;
     const metadata = iterateSqliteQuerySync(
       projection.database.db,
@@ -458,7 +458,7 @@ export function createSessionTranscriptActiveContextReader(
       selection.selectedRows = bounded.selectedRows.filter((row) => !isReplaced(row));
       selection.omittedRow = newestReplaced;
     }
-    const { selectedRows, boundaryReserved } = selection;
+    const { selectedRows, skippedRows, boundaryReserved } = selection;
     const timing = currentSqliteOperationTiming();
     if (timing) {
       timing.hydrationActiveEvents = projection.state.activeEventCount;
@@ -532,7 +532,7 @@ export function createSessionTranscriptActiveContextReader(
                 ),
           )
           .selectFrom("dependency")
-          .select(["event_seq", "navigation_json", "serialized_bytes", "active_position"])
+          .select(["event_seq", "active_position", "navigation_json", "serialized_bytes"])
           .where((eb) =>
             eb.or([
               ...(postgres ? [eb.not(dependencyNative)] : []),
@@ -573,7 +573,7 @@ export function createSessionTranscriptActiveContextReader(
     if (timing) {
       timing.hydrationDependencyRows = dependencyCandidates.length;
     }
-    const settings: Array<{ seq: number; serialized_bytes: number; active_position?: number }> = [];
+    const settings: Array<{ seq: number; serialized_bytes: number; active_position: number }> = [];
     if (limits) {
       for (const type of ["model_change", "thinking_level_change"]) {
         const rows = iterateSqliteQuerySync(
@@ -607,7 +607,7 @@ export function createSessionTranscriptActiveContextReader(
           settings.push({
             seq: row.seq,
             serialized_bytes: row.serialized_bytes + 1,
-            ...("active_position" in row ? { active_position: row.active_position } : {}),
+            active_position: row.active_position,
           });
           break;
         }
@@ -786,19 +786,52 @@ export function createSessionTranscriptActiveContextReader(
         : selection.omittedRow.active_position - Number(sizes.has(selection.omittedRow.event_seq)),
     );
     const savedEntryId = "savedEntryId" in options ? options.savedEntryId : undefined;
-    if (savedEntryId && !parents.has(savedEntryId) && !opaqueParents.has(savedEntryId)) {
-      const saved = executeSqliteQueryTakeFirstSync(
-        projection.database.db,
-        selectActiveTranscriptIdentityRows(projection.database)
-          .select(["identity.seq", "active.active_position"])
-          .where("identity.session_id", "=", projection.resolved.sessionId)
-          .where("identity.event_id", "=", savedEntryId),
-      );
-      if (saved && saved.active_position > omittedPosition) {
-        const previous = asOptionalRecord(rows.findLast((row) => row.seq < saved.seq)?.event);
-        opaqueParents.set(savedEntryId, typeof previous?.id === "string" ? previous.id : null);
-      }
+    const saved = savedEntryId
+      ? executeSqliteQueryTakeFirstSync(
+          projection.database.db,
+          selectActiveTranscriptIdentityRows(projection.database)
+            .select(["identity.seq", "active.active_position"])
+            .where("identity.session_id", "=", projection.resolved.sessionId)
+            .where("identity.event_id", "=", savedEntryId),
+        )
+      : undefined;
+    if (
+      savedEntryId &&
+      saved &&
+      !parents.has(savedEntryId) &&
+      !opaqueParents.has(savedEntryId) &&
+      saved.active_position > omittedPosition
+    ) {
+      const previous = asOptionalRecord(rows.findLast((row) => row.seq < saved.seq)?.event);
+      opaqueParents.set(savedEntryId, typeof previous?.id === "string" ? previous.id : null);
     }
+    // A user turn that is outside the model context is not on the selected branch,
+    // so the caller cannot see from the view that another turn started after the save.
+    const newerUserAfterSaved =
+      saved !== undefined &&
+      Array.from(
+        iterateSqliteQuerySync(
+          projection.database.db,
+          selectActiveTranscriptIdentityRows(projection.database)
+            .innerJoin("transcript_events as event", (join) =>
+              join
+                .onRef("event.session_id", "=", "identity.session_id")
+                .onRef("event.seq", "=", "identity.seq"),
+            )
+            .select(
+              transcriptEventModelNavigationSql(projection.database.db, "event").as(
+                "navigation_json",
+              ),
+            )
+            .where("identity.session_id", "=", projection.resolved.sessionId)
+            .where("identity.event_type", "=", "message")
+            .where("active.active_position", ">", saved.active_position),
+        ),
+      ).some(
+        (row) =>
+          asOptionalRecord(asOptionalRecord(JSON.parse(row.navigation_json))?.message)?.role ===
+          "user",
+      );
     const firstKeptRanges = readBoundedRetentionRanges(
       projection,
       rows,
@@ -808,9 +841,7 @@ export function createSessionTranscriptActiveContextReader(
       new Map([
         ...selectedRows.map((row) => [row.event_seq, row.active_position] as const),
         ...dependencyCandidates.map((row) => [row.seq, row.activePosition] as const),
-        ...settings.flatMap((row) =>
-          row.active_position === undefined ? [] : [[row.seq, row.active_position] as const],
-        ),
+        ...settings.map((row) => [row.seq, row.active_position] as const),
         ...(boundary ? [[boundary.seq, boundary.active_position] as const] : []),
       ]),
     );
@@ -839,11 +870,20 @@ export function createSessionTranscriptActiveContextReader(
       truncated,
       ...(omittedAfterBoundary ? { omittedAfterBoundary: true as const } : {}),
       ...(omitsReplaced ? { omittedReplacedMessages: true as const } : {}),
+      ...(newerUserAfterSaved ? { newerUserAfterSaved: true as const } : {}),
       ...(!truncated &&
       !fence &&
       !projection.hasUnindexedPrefix &&
-      selectedRows.length === projection.state.activeEventCount
+      selectedRows.length + skippedRows.length === projection.state.activeEventCount
         ? { completeActivePath: true as const }
+        : {}),
+      ...(skippedRows.length > 0
+        ? {
+            skippedPromptCheckpoints: skippedRows.map((row) => ({
+              rawSeq: row.event_seq,
+              event: JSON.parse(row.prompt_checkpoint!),
+            })),
+          }
         : {}),
     };
   };

@@ -41,6 +41,8 @@ export type SessionActorTranscriptReplica = {
   } & (
     | {
         rows: SessionActorTranscriptRow[];
+        /** Rows that hold navigation only because the bounded read skipped their payload. */
+        placeholders?: ReadonlySet<unknown>;
         activeLeafEntryId: string | null;
         held?: never;
         exact?: never;
@@ -245,7 +247,8 @@ function contextRows(
     const { events } = context.exact.snapshot;
     return context.exactRows?.map((row, index) => ({ ...row, event: events[index] })) ?? [];
   }
-  return context.rows;
+  const { placeholders } = context;
+  return placeholders ? context.rows.filter((row) => !placeholders.has(row.event)) : context.rows;
 }
 
 function holdContextRows(
@@ -470,7 +473,12 @@ export function seedSessionActorTranscriptContext(
   }));
   let complete: SessionActorTranscriptRow[] | undefined;
   if (rows && !prepared.snapshot.truncated && prepared.snapshot.boundaryCount === 0) {
-    const known = new Map(rows.map((row) => [row.rawSeq, row]));
+    const placeholders = (snapshot.skippedPromptCheckpoints ?? []).map(({ rawSeq, event }) => ({
+      rawSeq,
+      event,
+      serializedBytes: 0,
+    }));
+    const known = new Map([...placeholders, ...rows].map((row) => [row.rawSeq, row]));
     for (const row of current.tail.events) {
       if (row.rawSeq > (rows.at(-1)?.rawSeq ?? -1)) {
         known.set(row.rawSeq, row);
@@ -495,6 +503,9 @@ export function seedSessionActorTranscriptContext(
       ? {
           limits: { ...limits },
           rows: complete,
+          ...(snapshot.skippedPromptCheckpoints && {
+            placeholders: new Set(snapshot.skippedPromptCheckpoints.map((row) => row.event)),
+          }),
           activeLeafEntryId: prepared.snapshot.activeLeafEntryId,
         }
       : window
@@ -571,11 +582,7 @@ export function advanceSessionActorTranscriptReplica(
     const rows = [...retained.context.rows, ...appended];
     const path = simplePath(rows);
     if (path && fits(rows, retained.context.limits)) {
-      next.context = {
-        limits: retained.context.limits,
-        rows,
-        ...path,
-      };
+      next.context = { ...retained.context, rows, ...path };
     }
   }
   if (contiguous && retained.context?.window) {
@@ -643,6 +650,11 @@ export function readSessionActorTranscriptContext(
     ? context.rows.filter((row) => row.rawSeq < admission.rawSeq)
     : context.rows;
   const result = readSessionActorBoundedHistory({ hot, events }, limits);
+  // A fence before the newest checkpoint selects an older one, which may lack its payload here.
+  const { placeholders } = context;
+  if (placeholders && result.snapshot.events.some((event) => placeholders.has(event))) {
+    return undefined;
+  }
   result.snapshot.totalEvents = context.rows.filter(
     (row) => isRecord(row.event) && row.event.type !== "session",
   ).length;

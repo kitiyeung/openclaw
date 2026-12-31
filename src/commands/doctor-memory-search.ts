@@ -5,7 +5,7 @@ import {
 } from "@openclaw/model-catalog-core/provider-id";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { note } from "../../packages/terminal-core/src/note.js";
-import { resolveAgentWorkspaceDir, tryResolveDefaultAgentId } from "../agents/agent-scope.js";
+import { tryResolveDefaultAgentId } from "../agents/agent-scope.js";
 import {
   hasAnyAuthProfileStoreSource,
   hasAuthProfileStoreSourceForProvider,
@@ -17,7 +17,7 @@ import {
   resolveEnvApiKey,
   resolveUsableCustomProviderApiKey,
 } from "../agents/model-auth.js";
-import { formatCliCommand } from "../cli/command-format.js";
+import { formatCliCommand, formatRecoveryCommand } from "../cli/command-format.js";
 import { resolveCommandSecretRefsViaGateway } from "../cli/command-secret-gateway.js";
 import { getMemoryEmbeddingCommandSecretTargetIds } from "../cli/command-secret-targets.js";
 import { captureRuntimeConfig } from "../config/runtime-source-projection.js";
@@ -28,6 +28,7 @@ import { formatErrorMessage } from "../infra/errors.js";
 import { resolveRememberAcrossConversations } from "../memory-host-sdk/host/config-utils.js";
 import { hasConfiguredMemorySecretInput } from "../memory-host-sdk/secret.js";
 import { getMissingLocalMemoryEmbeddingProviderMessage } from "../plugin-sdk/memory-core-bundled-runtime.js";
+import { normalizePluginsConfigWithResolverCore } from "../plugins/config-normalization-shared.js";
 import { normalizePluginsConfig } from "../plugins/config-state.js";
 import {
   OPENAI_COMPATIBLE_EMBEDDING_PROVIDER_ID,
@@ -43,6 +44,7 @@ import {
   resolveActiveMemoryBackendConfig,
 } from "../plugins/memory-runtime.js";
 import { formatOfflinePluginUpdateHint } from "../plugins/offline-plugin-update-hint.js";
+import { createPluginManifestIdNormalizer } from "../plugins/plugin-manifest-id-normalizer.js";
 import { loadPluginRegistrySnapshot } from "../plugins/plugin-registry-snapshot.js";
 import { loadPluginManifestRegistryForPluginRegistry } from "../plugins/plugin-registry.js";
 import {
@@ -125,7 +127,12 @@ function hasActiveAlternateMemoryPluginSlot(cfg: OpenClawConfig): boolean {
   return entry.enabled === true || entry.config !== undefined;
 }
 
-export function usesWorkspaceMemorySystem(cfg: OpenClawConfig, agentId: string): boolean {
+export function usesWorkspaceMemorySystem(
+  cfg: OpenClawConfig,
+  agentId: string,
+  workspaceDir: string,
+  env?: NodeJS.ProcessEnv,
+): boolean {
   const plugins = normalizePluginsConfig(cfg.plugins);
   const memorySlot = plugins.slots.memory;
   if (memorySlot === null || !isMemorySearchEnabled(cfg, agentId)) {
@@ -134,15 +141,21 @@ export function usesWorkspaceMemorySystem(cfg: OpenClawConfig, agentId: string):
   if (!memorySlot || memorySlot === defaultSlotIdForKey("memory")) {
     return true;
   }
-  const plugin = loadPluginManifestRegistryForPluginRegistry({
+  const registry = loadPluginManifestRegistryForPluginRegistry({
     config: cfg,
-    workspaceDir: resolveAgentWorkspaceDir(cfg, agentId),
+    workspaceDir,
+    env,
     includeDisabled: true,
-  }).plugins.find((entry) => entry.id === memorySlot);
+  });
+  const plugin = registry.plugins.find((entry) => entry.id === memorySlot);
   if (!plugin || !hasKind(plugin.kind, "memory")) {
     return true;
   }
-  return !isActivatedManifestOwner({ plugin, normalizedConfig: plugins, rootConfig: cfg });
+  const normalizedConfig = normalizePluginsConfigWithResolverCore(
+    cfg.plugins,
+    createPluginManifestIdNormalizer(registry),
+  );
+  return !isActivatedManifestOwner({ plugin, normalizedConfig, rootConfig: cfg });
 }
 
 function resolveActiveMemoryConversationRecallSupport(
@@ -652,10 +665,10 @@ async function inspectMemorySearchHealthForAgent(
       "",
       "Fix (pick one):",
       `- Set ${envVar} in your environment`,
-      `- Configure credentials: ${formatCliCommand("openclaw configure --section model")}`,
-      `- For keyword-only recall without a key, set memory.search.provider to "none" for this agent (including any agent override), then run ${formatCliCommand(`openclaw memory index --force --agent ${agentId}`)}`,
+      `- Configure credentials: ${formatRecoveryCommand("openclaw configure --section model", opts.env)}`,
+      `- For keyword-only recall without a key, set memory.search.provider to "none" for this agent (including any agent override), then run ${formatRecoveryCommand(`openclaw memory index --force --agent ${agentId}`, opts.env)}`,
       "",
-      `Then rerun: ${formatCliCommand("openclaw doctor")}`,
+      `Then rerun: ${formatRecoveryCommand("openclaw doctor", opts.env)}`,
     ].join("\n"),
   );
 }

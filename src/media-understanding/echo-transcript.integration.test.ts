@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { onTrustedMessageAuditEventForTest as onTrustedMessageAuditEvent } from "../audit/message-audit-events.test-support.js";
 import type { MsgContext } from "../auto-reply/templating.js";
+import {
+  copyConversationBindingRouteFacts,
+  resolveConversationBindingSelection,
+  withConversationBindingRouteFacts,
+} from "../channels/conversation-binding-route-facts.js";
+import { recordInboundSession } from "../channels/session.js";
 import { clearRuntimeConfigSnapshot, setRuntimeConfigSnapshot } from "../config/config.js";
 import { resolveSessionStorePathCore } from "../config/sessions/paths.js";
 import {
@@ -15,10 +21,24 @@ import {
   registerSessionBindingAdapterV2,
   testing as sessionBindingTesting,
 } from "../infra/outbound/session-binding-service.js";
+import type {
+  ConversationRef,
+  SessionBindingRecord,
+} from "../infra/outbound/session-binding.types.js";
 import { createEmptyPluginRegistry } from "../plugins/registry.js";
 import { resetPluginRuntimeStateForTest, setActivePluginRegistry } from "../plugins/runtime.js";
+import { parseAgentSessionKey } from "../routing/session-key.js";
 import { createOutboundTestPlugin, createTestRegistry } from "../test-utils/channel-plugins.js";
-import { captureEchoHistorySession, sendTranscriptEcho } from "./echo-transcript.js";
+import { transcribeFirstAudio } from "./audio-preflight.js";
+import { sendTranscriptEcho } from "./echo-transcript.js";
+
+const runCapabilityMock = vi.hoisted(() => vi.fn());
+
+vi.mock("./runner.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./runner.js")>()),
+  buildProviderRegistry: () => new Map(),
+  runCapability: (...args: unknown[]) => runCapabilityMock(...args),
+}));
 
 describe("Telegram transcript echo durable ownership", () => {
   const fixtures = installDeliveryQueueTmpDirHooks();
@@ -66,19 +86,73 @@ describe("Telegram transcript echo durable ownership", () => {
     vi.unstubAllEnvs();
   });
 
-  function echo(overrides: Partial<MsgContext> = {}, cfg: OpenClawConfig = {}) {
-    return sendTranscriptEcho({
-      cfg,
-      ctx: {
-        Provider: "telegram",
-        AccountId: "account-fixture",
-        OriginatingTo: "telegram:-100123:topic:7",
-        MessageThreadId: 7,
-        MessageSid: "42",
-        ...overrides,
+  function ingressRoute(sessionKey: string, target?: string) {
+    const conversation = {
+      channel: "telegram",
+      accountId: "account-fixture",
+      conversationId: "123",
+    };
+    const agentId = parseAgentSessionKey(sessionKey)?.agentId ?? "alpha";
+    return withConversationBindingRouteFacts(
+      { sessionKey, agentId },
+      target === "unavailable"
+        ? { kind: "unavailable" }
+        : resolveConversationBindingSelection(target ? bindingTo(target, conversation) : null),
+      agentId,
+      conversation,
+    );
+  }
+
+  function bindingTo(target: string, conversation: ConversationRef): SessionBindingRecord {
+    return {
+      bindingId: "binding-fixture",
+      targetSessionKey: target,
+      targetKind: "session",
+      conversation,
+      status: "active",
+      boundAt: 1,
+    };
+  }
+
+  function registerBindings(readTarget: () => string | undefined) {
+    registerSessionBindingAdapterV2({
+      version: 2,
+      channel: "telegram",
+      accountId: "account-fixture",
+      listBySession: () => [],
+      listBySessionAsync: async () => [],
+      inspectByConversationAsync: async () => null,
+      touchAsync: async () => {},
+      inspectByConversationsAsync: async () => ({
+        bindings: [],
+        inspect: () => [],
+        assertCurrent: () => {},
+        dispose: () => {},
+      }),
+      resolveByConversation: () => null,
+      resolveByConversationAsync: async (conversation) => {
+        const target = readTarget();
+        return target ? bindingTo(target, conversation) : null;
       },
-      transcript: "identical synthetic transcript",
+      assertCurrent: () => {},
     });
+  }
+
+  function echo(overrides: Partial<MsgContext> = {}, cfg: OpenClawConfig = {}) {
+    const ctx: MsgContext = {
+      Provider: "telegram",
+      AccountId: "account-fixture",
+      OriginatingTo: "telegram:-100123:topic:7",
+      MessageThreadId: 7,
+      MessageSid: "42",
+      ...overrides,
+    };
+    if (ctx.SessionKey) {
+      const route = ingressRoute(ctx.SessionKey);
+      ctx.AgentId = route.agentId;
+      copyConversationBindingRouteFacts(route, ctx);
+    }
+    return sendTranscriptEcho({ cfg, ctx, transcript: "identical synthetic transcript" });
   }
 
   it("sends once for concurrent processing and a replay after completion", async () => {
@@ -124,6 +198,28 @@ describe("Telegram transcript echo durable ownership", () => {
     return recorded;
   }
 
+  const creator = { type: "human", source: "channel", id: "123", label: "Member" } as const;
+
+  async function startTurn(cfg: OpenClawConfig, sessionKey: string) {
+    const agentId = parseAgentSessionKey(sessionKey)?.agentId ?? "alpha";
+    const storePath = resolveSessionStorePathCore(cfg.session?.store, { agentId });
+    expect(listSessionEntriesCore({ agentId, storePath })).toEqual([]);
+    await recordInboundSession({
+      storePath,
+      sessionKey,
+      ctx: {
+        Provider: "telegram",
+        AccountId: "account-fixture",
+        SessionKey: sessionKey,
+        SessionCreation: { via: "channel", actor: creator, sandbox: "required" },
+      },
+      onRecordError: (error) => {
+        throw error;
+      },
+    });
+    return listSessionEntriesCore({ agentId, storePath })[0]?.entry;
+  }
+
   function multiAgentConfig(topicAgentId = "beta"): OpenClawConfig {
     const match = { channel: "telegram", accountId: "account-fixture" };
     return {
@@ -152,27 +248,34 @@ describe("Telegram transcript echo durable ownership", () => {
       ctx: { OriginatingTo: "telegram:-100123:topic:77", MessageThreadId: 77 },
       sessionKey: "agent:beta:telegram:group:-100123:topic:77",
     },
-  ])("records a first echo once in the session chosen for $name", async ({ ctx, sessionKey }) => {
-    const cfg = multiAgentConfig();
-    const actors = new Set<string>();
-    const unsubscribe = onTrustedMessageAuditEvent((event) => actors.add(event.actorId));
-    try {
-      await echo({ ...ctx, SessionKey: sessionKey }, cfg);
-      await echo({ ...ctx, SessionKey: sessionKey }, cfg);
-    } finally {
-      unsubscribe();
-    }
+  ])(
+    "records a first echo once in the session that the turn creates for $name",
+    async ({ ctx, sessionKey }) => {
+      const cfg = multiAgentConfig();
+      const actors = new Set<string>();
+      const unsubscribe = onTrustedMessageAuditEvent((event) => actors.add(event.actorId));
+      try {
+        await echo({ ...ctx, SessionKey: sessionKey }, cfg);
+        await echo({ ...ctx, SessionKey: sessionKey }, cfg);
+      } finally {
+        unsubscribe();
+      }
 
-    expect(sendText).toHaveBeenCalledOnce();
-    expect([...actors]).toEqual(["gateway"]);
-    expect(await recordedEchoes(cfg)).toEqual([sessionKey]);
-  });
+      expect(sendText).toHaveBeenCalledOnce();
+      expect([...actors]).toEqual(["gateway"]);
+      expect(await startTurn(cfg, sessionKey)).toMatchObject({
+        createdActor: creator,
+        sandbox: "required",
+      });
+      expect(await recordedEchoes(cfg)).toEqual([sessionKey]);
+    },
+  );
 
   it.each([
     { name: "keeps a binding", before: "bound", after: "bound", recorded: true },
     { name: "keeps an unused binding", before: "other", after: "other", recorded: true },
     { name: "is bound to the same session", before: undefined, after: "same", recorded: true },
-    { name: "cannot be read at send time", before: "fails", after: undefined, recorded: false },
+    { name: "had no readable binding", before: "unavailable", after: undefined, recorded: false },
     { name: "is unbound", before: "bound", after: undefined, recorded: false },
     { name: "expires during transcription", before: "expires", after: undefined, recorded: false },
     { name: "gains a binding elsewhere", before: undefined, after: "other", recorded: false },
@@ -188,40 +291,7 @@ describe("Telegram transcript echo durable ownership", () => {
           ? sessionKey
           : keys[(name === "expires" ? "bound" : name) as keyof typeof keys];
       let target = select(before);
-      let fails = before === "fails";
-      registerSessionBindingAdapterV2({
-        version: 2,
-        channel: "telegram",
-        accountId: "account-fixture",
-        listBySession: () => [],
-        listBySessionAsync: async () => [],
-        inspectByConversationAsync: async () => null,
-        touchAsync: async () => {},
-        inspectByConversationsAsync: async () => ({
-          bindings: [],
-          inspect: () => [],
-          assertCurrent: () => {},
-          dispose: () => {},
-        }),
-        resolveByConversation: () => null,
-        resolveByConversationAsync: async (conversation) => {
-          if (fails) {
-            fails = false;
-            throw new Error("binding lookup fixture failure");
-          }
-          return target
-            ? {
-                bindingId: "binding-fixture",
-                targetSessionKey: target,
-                targetKind: "session",
-                conversation,
-                status: "active",
-                boundAt: 1,
-              }
-            : null;
-        },
-        assertCurrent: () => {},
-      });
+      registerBindings(() => target);
       sendText.mockImplementationOnce(async () => {
         target = select(after);
         return { channel: "telegram", messageId: "echo-fixture" };
@@ -232,17 +302,37 @@ describe("Telegram transcript echo durable ownership", () => {
         OriginatingTo: "telegram:123",
         MessageSid: "42",
         SessionKey: sessionKey,
+        AgentId: "alpha",
       };
-      await captureEchoHistorySession(cfg, ctx);
+      const route = ingressRoute(sessionKey, before === "unavailable" ? before : target);
       if (before === "expires") {
-        target = undefined;
+        runCapabilityMock.mockImplementationOnce(async () => {
+          target = undefined;
+          const text = "identical synthetic transcript";
+          return { outputs: [{ kind: "audio.transcription", attachmentIndex: 0, text }] };
+        });
+        await transcribeFirstAudio({
+          route,
+          ctx: { ...ctx, media: [{ path: "/tmp/voice.ogg", contentType: "audio/ogg" }] },
+          cfg: { ...cfg, tools: { media: { audio: { echoTranscript: true } } } },
+        });
+      } else {
+        copyConversationBindingRouteFacts(route, ctx);
+        await sendTranscriptEcho({ ctx, cfg, transcript: "identical synthetic transcript" });
       }
-      await sendTranscriptEcho({ ctx, cfg, transcript: "identical synthetic transcript" });
 
       expect(sendText).toHaveBeenCalledOnce();
+      await startTurn(cfg, sessionKey);
       expect(await recordedEchoes(cfg)).toEqual(recorded ? [sessionKey] : []);
     },
   );
+
+  it("leaves the echo history of a single agent to the chat's own session", async () => {
+    const cfg = { ...multiAgentConfig(), agents: { entries: { alpha: {} } } };
+    await echo({ OriginatingTo: "telegram:-100123", SessionKey: "agent:alpha:fork" }, cfg);
+
+    expect(await recordedEchoes(cfg)).toEqual(["agent:alpha:telegram:group:-100123"]);
+  });
 
   it("does not record an echo whose topic changes agents while it is being sent", async () => {
     const cfg = multiAgentConfig();
@@ -251,9 +341,11 @@ describe("Telegram transcript echo durable ownership", () => {
       setRuntimeConfigSnapshot(multiAgentConfig("alpha"));
       return { channel: "telegram", messageId: "echo-fixture" };
     });
-    await echo({ ...ctx, SessionKey: "agent:beta:direct:123:thread:123:77" }, cfg);
+    const sessionKey = "agent:beta:direct:123:thread:123:77";
+    await echo({ ...ctx, SessionKey: sessionKey }, cfg);
 
     expect(sendText).toHaveBeenCalledOnce();
+    await startTurn(cfg, sessionKey);
     expect(await recordedEchoes(cfg)).toEqual([]);
   });
 

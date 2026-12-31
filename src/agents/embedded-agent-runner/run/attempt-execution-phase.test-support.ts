@@ -1,6 +1,7 @@
 import { expect, onTestFinished, vi } from "vitest";
 import { prepareSystemAgentRunAdmission } from "../../admitted-run-context.js";
 import { agentSessionSetContextReplacementHook } from "../../sessions/agent-session-compaction.js";
+import { SettingsManager } from "../../sessions/settings-manager.js";
 import { sessionManagerReadTranscriptBranch } from "../../sessions/session-manager-view-types.js";
 import type { runEmbeddedAttemptExecutionPhase } from "./attempt-execution-phase.js";
 import { createAttemptNestedToolActivityState } from "./attempt-nested-tool-activity.js";
@@ -120,7 +121,7 @@ export async function createFixture(
       replaySafeTools: new Set([replaySafeTool]),
       trustedLocalMediaToolNames: new Set(["read"]),
       setActiveSessionSystemPrompt: vi.fn(),
-      settingsManager: {},
+      settingsManager: SettingsManager.inMemory(),
     },
     anthropicPayloadLogger: {},
     boundary: { orphanRepair: { removeLeaf: true } },

@@ -158,7 +158,7 @@ type ActivePromptModel = {
   exactGrant?: boolean;
   provider: string;
   modelId: string;
-  model: { id?: string; api: string; baseUrl?: string };
+  model: { id?: string; wireModelId?: string; api: string; baseUrl?: string };
 };
 
 export function matchesSystemPromptModel(
@@ -168,7 +168,7 @@ export function matchesSystemPromptModel(
   return (
     route.provider === active.provider &&
     route.model === active.modelId &&
-    route.wireModel === (active.model.id ?? active.modelId) &&
+    route.wireModel === (active.model.wireModelId ?? active.model.id ?? active.modelId) &&
     route.api === active.model.api &&
     route.baseUrl === (active.model.baseUrl ?? null)
   );

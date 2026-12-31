@@ -3,7 +3,10 @@ import {
   maybeRepairOwnedChromeExtensionNativeHosts,
   collectBrowserReadinessFindings,
 } from "../commands/doctor-browser.js";
-import { hasConfiguredCommandOwners } from "../commands/doctor-command-owner.js";
+import {
+  formatCommandOwnerExample,
+  hasConfiguredCommandOwners,
+} from "../commands/doctor-command-owner.js";
 import {
   checkShellCompletionStatus,
   shellCompletionStatusToHealthFindings,
@@ -91,6 +94,7 @@ const commandOwnerCheck: CoreHealthCheck = {
     if (hasConfiguredCommandOwners(ctx.cfg)) {
       return [];
     }
+    const command = formatCommandOwnerExample();
     return [
       {
         checkId: "core/doctor/command-owner",
@@ -100,8 +104,7 @@ const commandOwnerCheck: CoreHealthCheck = {
         message:
           "No command owner is configured. Owner-only commands (/diagnostics, /export-trajectory, /config, exec approvals) have no allowed sender.",
         path: "commands.ownerAllowFrom",
-        fixHint:
-          "Set commands.ownerAllowFrom to your channel user id, e.g. `openclaw config set commands.ownerAllowFrom '[\"telegram:123456789\"]'`.",
+        fixHint: `Set commands.ownerAllowFrom to your channel user id, e.g. \`${command}\`.`,
       },
     ];
   },
@@ -592,7 +595,7 @@ const workspaceSuggestionsCheck: CoreHealthCheck = {
     "Workspace backup and memory-system suggestions are captured as structured findings.",
   defaultEnabled: false,
   async detect(ctx) {
-    const scopes = resolveDoctorWorkspaceSuggestionScopes(ctx.cfg);
+    const scopes = resolveDoctorWorkspaceSuggestionScopes(ctx.cfg, ctx.env);
     const { collectWorkspaceSuggestionNotes } =
       await import("../commands/doctor-workspace-suggestions.js");
     const findings = await Promise.all(
@@ -601,6 +604,7 @@ const workspaceSuggestionsCheck: CoreHealthCheck = {
         const notes: string[] = [];
         for await (const text of collectWorkspaceSuggestionNotes(workspaceDir, {
           cfg: ctx.cfg,
+          env: ctx.env,
           agentId,
         })) {
           notes.push(text);

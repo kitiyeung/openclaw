@@ -2407,7 +2407,7 @@ describe("chat directive tag stripping for non-streaming final payloads", () => 
       });
     const sourceReply = createMainSourceReply({
       idempotencyKey: mirrorKey,
-      text: "Artifacts ready\n⚠️ report.7z: Delivery failed. Try sending this file again.",
+      text: "Artifacts ready\n⚠️ report.7z: Delivery failed. Try again.",
       mediaUrls: [mediaUrl],
     });
     setReplyPayloadMetadata(sourceReply.payload, {
@@ -4409,6 +4409,17 @@ describe("chat directive tag stripping for non-streaming final payloads", () => 
       { channel: "telegram", to: "telegram:6812765697", accountId: "default", threadId: 42 },
       "agent:main:telegram:direct:6812765697",
       { deliver: true, external: true },
+    ],
+    [
+      "does not inherit a session key stored as the external target",
+      "session-key-target-no-inherit",
+      {
+        channel: "telegram",
+        to: "agent:main:telegram:direct:6812765697",
+        accountId: "default",
+      },
+      "agent:main:telegram:direct:6812765697",
+      { clientMode: GATEWAY_CLIENT_MODES.CLI, deliver: true },
     ],
     [
       "keeps explicit delivery routes for legacy thread sessions",
