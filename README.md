@@ -39,7 +39,7 @@ git apply bench.patch && pnpm install && pnpm build:runtime
 ./run-fork.sh "$PWD" /tmp/fork-chat   # about 5 minutes
 ```
 
-Runs on the head `7d3ab4a426f`, in `head8/` (`head8/restore/` has the rewrite cases and the reply after a compaction, from `run-restore.sh`; the heads before, `e0a37da5d09`, `611ade03b03` and `6a7e22c14ce`, are in `head7/`, `head6/` and `head5/`): `reset` (five starts of each side in turn, each a cold message and four warm ones), then one start of each side of `compact`, `pending`, `fork`, `order`, `label` and `none`. `requests.txt` has the number of messages and a digest of each model request.
+Case `reset` on the head `1dae52d7845`, five starts of each side in turn, is in `head9/`; `bench.patch` applies to that head. Runs on `7d3ab4a426f`, in `head8/` (`head8/restore/` has the rewrite cases and the reply after a compaction, from `run-restore.sh`; the heads before, `e0a37da5d09`, `611ade03b03` and `6a7e22c14ce`, are in `head7/`, `head6/` and `head5/`): `reset` (five starts of each side in turn, each a cold message and four warm ones), then one start of each side of `compact`, `pending`, `fork`, `order`, `label` and `none`. `requests.txt` has the number of messages and a digest of each model request.
 
 ```sh
 git apply bench.patch && pnpm install && pnpm build:runtime

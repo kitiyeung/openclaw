@@ -12,10 +12,10 @@ index 6bb56e28128..fafccbf48fd 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 5f721595ce9..f8230364696 100644
+index caf6dd91e87..2eff7dad811 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -282,6 +282,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -283,6 +283,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
@@ -23,31 +23,37 @@ index 5f721595ce9..f8230364696 100644
      const selectedBefore = options.beforeRawSeq;
      const readFence =
        options.ignoreReadFence || selectedBefore !== undefined
-@@ -739,12 +740,15 @@ export function createSessionTranscriptActiveContextReader(
+@@ -740,12 +741,15 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
 +    const benchOrderStart = performance.now();
-     const omitsReplaced =
+     const mayOmitReplaced =
        options.omitReplacedMessages &&
        (selection.truncated || fitted.truncated) &&
        !projection.hasUnindexedPrefix &&
        fitted.rows.some(isReplaced) &&
-       !hasForkRowsStoredBeforeParents(projection, { orActiveLabel: true });
-+    const benchOrder = performance.now() - benchOrderStart;
+       !hasActiveTranscriptLabel(projection);
++    let benchOrder = performance.now() - benchOrderStart;
 +    const benchLookupStart = performance.now();
      const replies =
-       omitsReplaced && window?.boundaryType === "compaction"
+       mayOmitReplaced && window?.boundaryType === "compaction"
          ? readTranscriptInOrder(
-@@ -786,6 +790,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -787,10 +791,13 @@ export function createSessionTranscriptActiveContextReader(
          break;
        }
      }
 +    const benchLookup = performance.now() - benchLookupStart;
++    const benchScanStart = performance.now();
+     const omitsReplaced =
+       mayOmitReplaced &&
+       fitted.rows.some((row) => row.seq !== latestReplySeq && isReplaced(row)) &&
+       !hasForkRowsStoredBeforeParents(projection);
++    benchOrder += performance.now() - benchScanStart;
      const contextRows = omitsReplaced
        ? fitted.rows.filter((row) => row.seq === latestReplySeq || !isReplaced(row))
        : fitted.rows;
-@@ -971,6 +976,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -976,6 +983,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
