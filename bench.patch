@@ -1,5 +1,5 @@
 diff --git a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
-index 07e7a4afc32..63d128ee4f6 100644
+index 6bb56e28128..fafccbf48fd 100644
 --- a/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
 +++ b/src/agents/embedded-agent-runner/run/attempt-session-prepare.ts
 @@ -520,7 +520,7 @@ export async function prepareEmbeddedAttemptSessionManager(
@@ -12,10 +12,10 @@ index 07e7a4afc32..63d128ee4f6 100644
        const initial = prepareInitialPersistedUserTurnCohort({
          target,
 diff --git a/src/config/sessions/session-accessor.sqlite-active-context-read.ts b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-index 645573c38ce..cf63727465e 100644
+index 5f721595ce9..f8230364696 100644
 --- a/src/config/sessions/session-accessor.sqlite-active-context-read.ts
 +++ b/src/config/sessions/session-accessor.sqlite-active-context-read.ts
-@@ -241,6 +241,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -282,6 +282,7 @@ export function createSessionTranscriptActiveContextReader(
    const limits = normalizeBoundedContextLimits(options);
    const forkFrom = "compaction" in options ? options.forkFrom : undefined;
    return (projection: CurrentTranscriptProjection): SessionTranscriptBoundedActiveContext => {
@@ -23,14 +23,14 @@ index 645573c38ce..cf63727465e 100644
      const selectedBefore = options.beforeRawSeq;
      const readFence =
        options.ignoreReadFence || selectedBefore !== undefined
-@@ -684,12 +685,15 @@ export function createSessionTranscriptActiveContextReader(
+@@ -739,12 +740,15 @@ export function createSessionTranscriptActiveContextReader(
          !dependencySequences.has(seq)
        );
      };
 +    const benchOrderStart = performance.now();
      const omitsReplaced =
        options.omitReplacedMessages &&
-       (bounded.truncated || fitted.truncated) &&
+       (selection.truncated || fitted.truncated) &&
        !projection.hasUnindexedPrefix &&
        fitted.rows.some(isReplaced) &&
        !hasForkRowsStoredBeforeParents(projection, { orActiveLabel: true });
@@ -39,7 +39,7 @@ index 645573c38ce..cf63727465e 100644
      const replies =
        omitsReplaced && window?.boundaryType === "compaction"
          ? readTranscriptInOrder(
-@@ -731,6 +735,7 @@ export function createSessionTranscriptActiveContextReader(
+@@ -786,6 +790,7 @@ export function createSessionTranscriptActiveContextReader(
          break;
        }
      }
@@ -47,13 +47,13 @@ index 645573c38ce..cf63727465e 100644
      const contextRows = omitsReplaced
        ? fitted.rows.filter((row) => row.seq === latestReplySeq || !isReplaced(row))
        : fitted.rows;
-@@ -916,6 +921,11 @@ export function createSessionTranscriptActiveContextReader(
+@@ -971,6 +976,11 @@ export function createSessionTranscriptActiveContextReader(
        ]),
      );
      const omittedAfterBoundary = boundary && omittedPosition > boundary.active_position;
 +    if (limits) {
 +      process.stderr.write(
-+        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), lookup: +benchLookup.toFixed(2), examined: bounded.selectedRows.length + Number(bounded.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
++        `BENCH ${JSON.stringify({ at: Date.now(), read: "sqlite", ms: +(performance.now() - benchStart).toFixed(1), order: +benchOrder.toFixed(1), lookup: +benchLookup.toFixed(2), examined: selection.selectedRows.length + Number(selection.truncated), context: contextSequences.length, loaded: payloadSequences.length, held: heldEntries.size })}\n`,
 +      );
 +    }
      const version = projection.version;

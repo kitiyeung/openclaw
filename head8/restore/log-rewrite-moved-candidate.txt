@@ -1,0 +1,5 @@
+MAINTAIN {"call":0,"canRewrite":true}
+x MOVED the saved chat to e24005
+x MOVED chat after the refusal: saved leaf e24005, rewritten entries 0
+2026-12-31T19:33:22.030+00:00 [agent/embedded] context engine maintain failed (bootstrap): Error: The saved chat was rewritten or moved to another branch. Refresh the chat and try again.
+2026-12-31T19:33:22.856+00:00 [diagnostic] lane task error: lane=main durationMs=4009 error="Session metadata committed, but the operation did not complete; do not replay the append | Session transcript projection is rebuilding: 11111111-1111-4111-8111-111111111111" errorName=SessionMetadataCommittedError taskKind=turn sessionKey=agent:main:long runId=t0-1798745597464 modelFallbackCandidate=true
