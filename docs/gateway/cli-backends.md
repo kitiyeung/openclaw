@@ -174,7 +174,6 @@ OpenClaw talks directly to the installed Claude Code executable. Claude Code own
 
 - **Version.** OpenClaw-managed Claude runs require Claude Code 2.1.299 or newer. Run `claude --version` and `claude update` on the execution host, then restart the Gateway.
 - **Memory.** Before starting another warm process, OpenClaw needs 1024 MiB of available host memory and closes idle processes if needed. On a small VPS, set `agents.defaults.cliLiveSessionMinFreeMiB` to a lower whole number such as `512`, or `0` to skip the check. Lower values increase out-of-memory risk. At most 16 sessions stay warm.
-- **Thinking summaries.** On agent turns that run on the Gateway host, OpenClaw passes `--thinking-display summarized`, so models with adaptive thinking return summarized thinking text instead of empty thinking blocks. Paired-node turns and `/compact` do not get it. [Reasoning visibility](/tools/thinking#reasoning-visibility-reasoning) still decides whether that text reaches a channel. A `--thinking-display` that a CLI backend plugin already puts in `args` is kept.
 - **Tool names.** Claude Code sees OpenClaw tools as `mcp__openclaw__<name>` and can load a deferred one with `select:mcp__openclaw__<name>`.
 - **Permissions.** OpenClaw always uses Claude Code's default permission mode and checks that each native tool is available to the run, even when Claude settings would preapprove it. OpenClaw's exec policy does not gate Claude's own tools or third-party MCP tools Claude calls.
 
@@ -249,11 +248,11 @@ A turn that called a tool and then exceeded the stream output limit (`CLI JSONL 
 
 ## Images
 
-Attached images reach Claude as native image blocks. For other backends, OpenClaw passes image paths through the plugin's image flag, or appends the paths to the prompt. Claude's automatic `@file` expansion is disabled.
+Claude gets attached images as native image blocks, with `@file` expansion disabled. Other backends get image paths via the plugin's image flag or the prompt.
 
-With `tools.fs.workspaceOnly: true`, image paths in prompt text must be inside the agent workspace.
+With `tools.fs.workspaceOnly: true`, image paths in prompts must be in the workspace.
 
-Gemini CLI 0.69.0 through 0.74.1 skip `@` image paths, so the model doesn't see the image ([gemini-cli#30242](https://github.com/google-gemini/gemini-cli/issues/30242)).
+Gemini CLI image turns use ACP mode (`gemini --acp`, 0.34.0+), which skips `@file` text. With Gemini tool hooks or a sandbox configured, they use `@path` references, which 0.69.0+ ignores.
 
 <a id="plugin-owned-defaults" />
 

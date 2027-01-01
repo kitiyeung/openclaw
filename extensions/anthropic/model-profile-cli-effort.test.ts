@@ -75,11 +75,7 @@ async function prepareCli(
     const effort = transport.args.filter(
       (arg, index) => arg.startsWith("--effort") || transport.args[index - 1] === "--effort",
     );
-    const display = transport.args.filter(
-      (arg, index) =>
-        arg.startsWith("--thinking-display") || transport.args[index - 1] === "--thinking-display",
-    );
-    return { display, effort, env };
+    return { effort, env };
   } finally {
     await prepared?.cleanup?.();
   }
@@ -182,11 +178,3 @@ it.each([
     expect(env.MAX_THINKING_TOKENS).toBe(budget);
   }
 });
-
-it.each([[["--thinking-display", "omitted"]], [["--thinking-display=highlights"]]])(
-  "keeps a backend's own thinking display %j",
-  async (configured) => {
-    const { display } = await prepareCli("claude-opus-5-5", undefined, { configured });
-    expect(display).toEqual(configured);
-  },
-);
