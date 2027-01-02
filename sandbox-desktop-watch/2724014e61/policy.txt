@@ -1,0 +1,68 @@
+10:24:20 -- no change, 12 s
+   5.4s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   5.6s pane << environments.session.status {"sandboxBrowser":null}
+   5.6s pane >> environments.status {"environmentId":"gateway"}
+   5.7s pane << environments.status {"id":"gateway","desktop":true}
+   5.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   5.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   6.5s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   6.8s pane viewer 1: ticket redeemed
+   6.9s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   6.9s pane viewer 1: first frame
+   7.4s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   7.4s pane viewer closed: 1005 
+   7.5s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   7.5s sandbox ticket issued, its viewer connection is held back
+  19.5s redeem the ticket after 12.0 s
+  19.5s pane viewer 2: ticket redeemed
+  19.6s pane viewer 2: first frame
+  21.1s result: {"stream":"open","after":1607}
+10:24:41 -- sandbox.browser.enabled set to false while the ticket is held
+   3.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.7s pane << environments.session.status {"sandboxBrowser":null}
+   3.7s pane >> environments.status {"environmentId":"gateway"}
+   3.7s pane << environments.status {"id":"gateway","desktop":true}
+   3.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   3.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   3.8s pane viewer 1: ticket redeemed
+   3.8s pane viewer 1: first frame
+   3.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   4.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   4.0s pane viewer closed: 1005 
+   4.1s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   4.1s sandbox ticket issued, its viewer connection is held back
+   7.5s 10:24:49 config set agents.defaults.sandbox.browser.enabled false --strict-json (exit 0)
+  10.1s redeem the ticket after 6.0 s
+  10.1s pane viewer 2: ticket redeemed
+  10.1s pane viewer closed: 1006 
+  10.1s result: {"stream":"closed","code":1006,"reason":"","after":17}
+  34.4s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  34.4s pane << desktop.observe REFUSED The sandbox browser is turned off for this session. Set `sandbox.browser.enabled` to `true`, let the agent open a page, then reopen Desktop.
+  37.4s Reconnect: Sandbox browser Reconnect Couldn’t connect to the desktop The sandbox browser is turned off for this session. Set `sandbox.browser.enabled` to `true`, let the agent open a page, then reopen Desktop.
+10:25:22 config set agents.defaults.sandbox.browser.enabled true --strict-json (exit 0)
+10:25:22 -- tools.sandbox.tools.deny set to ["browser"] while the ticket is held
+   3.6s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.6s pane << environments.session.status {"sandboxBrowser":null}
+   3.6s pane >> environments.status {"environmentId":"gateway"}
+   3.7s pane << environments.status {"id":"gateway","desktop":true}
+   3.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   3.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   3.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   3.8s pane viewer 1: ticket redeemed
+   3.8s pane viewer 1: first frame
+   3.9s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   3.9s pane viewer closed: 1005 
+   4.0s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   4.0s sandbox ticket issued, its viewer connection is held back
+   7.2s 10:25:30 config set tools.sandbox.tools.deny ["browser"] --strict-json (exit 0)
+  10.0s redeem the ticket after 6.0 s
+  10.0s pane viewer 2: ticket redeemed
+  10.0s pane viewer closed: 1006 
+  10.0s result: {"stream":"closed","code":1006,"reason":"","after":38}
+  34.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  34.4s pane << desktop.observe REFUSED The sandbox tool policy does not allow the browser tool for this session. Allow `browser` in `tools.sandbox.tools`, let the agent open a page, then reopen Desktop.
+  37.3s Reconnect: Sandbox browser Reconnect Couldn’t connect to the desktop The sandbox tool policy does not allow the browser tool for this session. Allow `browser` in `tools.sandbox.tools`, let the agent open a page, then reopen Desktop.
+10:26:03 the deny is removed
+de9a0943db8b openclaw-sbx-browser-shared, Up 9 minutes

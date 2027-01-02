@@ -1,0 +1,37 @@
+10:31:22 -- timeouts["sandbox.browser-lookup"] 15000, Docker silent for 15 s
+   0.1s Docker daemon paused
+   3.6s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.6s pane << environments.session.status {"sandboxBrowser":null}
+   3.6s pane >> environments.status {"environmentId":"gateway"}
+   3.6s pane << environments.status {"id":"gateway","desktop":true}
+   3.6s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.6s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   3.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   3.8s pane viewer 1: ticket redeemed
+   3.8s pane viewer 1: first frame
+  15.9s Docker daemon runs again
+  16.0s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  16.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  16.3s pane viewer closed: 1005 
+  16.4s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  16.4s pane viewer 2: ticket redeemed
+  16.5s pane viewer 2: first frame
+  24.4s pane shows: the sandbox browser, view-only; Sandbox browser button offered
+10:31:50 timeouts unset
+10:32:01 -- default sandbox.browser-lookup (5000 ms), Docker silent for 15 s
+   0.1s Docker daemon paused
+   4.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   5.1s pane << environments.session.status {"sandboxBrowser":null}
+   5.1s pane >> environments.status {"environmentId":"gateway"}
+   5.2s pane << environments.status {"id":"gateway","desktop":true}
+   5.2s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   5.2s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   5.8s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   6.4s pane viewer 1: ticket redeemed
+   6.7s pane viewer 1: first frame
+  10.5s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  11.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  11.0s pane viewer closed: 1005 
+  16.0s pane << desktop.observe REFUSED Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+  16.7s Docker daemon runs again
+  19.0s pane shows: Sandbox browser Reconnect Couldn’t connect to the desktop Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.

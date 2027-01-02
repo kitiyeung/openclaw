@@ -1,0 +1,41 @@
+   3.6s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.7s pane << environments.session.status {"sandboxBrowser":null}
+   3.7s pane >> environments.status {"environmentId":"gateway"}
+   3.7s pane << environments.status {"id":"gateway","desktop":true}
+   3.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   3.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   3.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   3.8s pane viewer 1: ticket redeemed
+   3.8s pane viewer 1: first frame
+   4.0s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   4.0s pane viewer closed: 1005 
+   4.0s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   4.0s pane viewer 2: ticket redeemed
+   4.1s pane viewer 2: first frame
+   7.5s pane shows: the sandbox browser, view-only; Sandbox browser button offered
+   9.0s pane viewer closed: 4006 authority_revoked
+   9.1s sessions.reset: "ok": true
+  12.1s pane text: Sandbox browser Reconnect Desktop disconnected The conversation was reset, or your access changed. Reconnect to open its current browser.
+  12.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  12.4s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  12.4s pane viewer 3: ticket redeemed
+  12.5s pane viewer 3: first frame
+  15.9s pane shows: the sandbox browser, view-only; Sandbox browser button offered
+  17.4s devices remove, 14 Control UI devices
+  19.0s pane viewer closed: 4006 authority_revoked
+  19.4s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  19.5s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  19.5s pane << environments.session.status {"sandboxBrowser":null}
+  19.5s pane >> environments.status {"environmentId":"gateway"}
+  19.6s pane << environments.status {"id":"gateway","desktop":true}
+  19.6s pane << environments.session.status {"sandboxBrowser":null}
+  19.6s pane >> environments.status {"environmentId":"gateway"}
+  19.7s pane << environments.status {"id":"gateway","desktop":true}
+  19.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  19.7s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+  19.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  19.7s pane viewer 4: ticket redeemed
+  19.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  19.8s pane viewer 4: first frame
+  40.4s pane text: Gateway local This computer Take control Click to take control

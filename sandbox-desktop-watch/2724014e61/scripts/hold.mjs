@@ -1,0 +1,13 @@
+// As on a stalled network, the page's own message that gives the ticket back does not leave the page either.
+// A ticket of the sandbox browser is held back in the page, then redeemed. node hold.mjs <seconds to hold> <shell command while it is held> <seconds that Docker stays paused from one second before the redemption> <picture>
+import net from "node:net"; import { log, sh, page, btn, open, text, done } from "./ui.mjs";
+const [, , hold, command = "", paused = "0", pic] = process.argv; net.createServer(s => s.on("error", () => {})).listen(19804, "127.0.0.1").on("error",()=>{});
+const p = await page("pane"); await p.addInitScript(() => { const W = WebSocket; window.W0 = W; const send = W.prototype.send; W.prototype.send = function (d) { if (window.held && typeof d === "string" && d.includes('"desktop.release"')) return; return send.call(this, d); }; window.WebSocket = new Proxy(W, { construct(C, a) { if (window.arm && String(a[0]).includes("/desktop/observe") && !window.held) { window.held = String(a[0]); return new C("ws://127.0.0.1:19804/"); } return new C(...a); } }); });
+await open(p); await btn(p).waitFor(); await p.evaluate(() => { window.arm = true; }); await btn(p).click(); await p.waitForFunction(() => window.held); const at = Date.now(); log("sandbox ticket issued, its viewer connection is held back");
+if (command) log(await sh(command));
+await p.waitForTimeout(Math.max(0, at + hold * 1000 - 1000 - Date.now())); if (+paused) { await sh("pkill -STOP -x dockerd"); setTimeout(() => sh("pkill -CONT -x dockerd"), paused * 1000); log(`Docker daemon paused for ${paused} s`); } await p.waitForTimeout(Math.max(0, at + hold * 1000 - Date.now()));
+log(`redeem the ticket after ${((Date.now() - at) / 1000).toFixed(1)} s`);
+const r = await p.evaluate(() => new Promise(d => { const w = new window.W0(window.held); w.binaryType = "arraybuffer"; const t = performance.now(); let n = 0; w.onopen = () => {}; w.onmessage = e => { n++; if (n === 1) setTimeout(() => d({ stream: "open", after: Math.round(performance.now() - t) }), 1500); }; w.onclose = e => d({ stream: "closed", code: e.code, reason: e.reason, after: Math.round(performance.now() - t) }); }));
+log("result:", JSON.stringify(r));
+if (pic) { await p.evaluate(() => { window.held = "used"; }); await p.getByRole("button", { name: "Reconnect" }).first().waitFor({ timeout: 30000 }); await p.getByRole("button", { name: "Reconnect" }).first().click(); await p.waitForTimeout(3000); log("Reconnect:", await text(p)); await p.screenshot({ path: `${process.env.R}/shots/${pic}.png` }); }
+await sh("pkill -CONT -x dockerd"); await done();

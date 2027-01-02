@@ -1,0 +1,20 @@
+10:21:27 -- repaired head: a ticket redeemed 58 s after issue while Docker answers slowly, so that its 60 s end during the lookup
+   3.5s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.5s pane << environments.session.status {"sandboxBrowser":null}
+   3.5s pane >> environments.status {"environmentId":"gateway"}
+   3.5s pane << environments.status {"id":"gateway","desktop":true}
+   3.5s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.5s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   3.5s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   3.7s pane viewer 1: ticket redeemed
+   3.7s pane viewer 1: first frame
+   3.9s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   4.3s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   4.3s pane viewer closed: 1005 
+   4.3s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   4.4s sandbox ticket issued, its viewer connection is held back
+  61.4s Docker daemon paused for 4 s
+  62.4s redeem the ticket after 58.0 s
+  62.4s pane viewer 2: ticket redeemed
+  65.8s pane viewer 2: first frame
+  67.3s result: {"stream":"open","after":4929}

@@ -1,0 +1,123 @@
+== 1. Upgrade from 2026.12.27 while a shared browser, started by agent-a, keeps running
+10:04:59 Gateway is up: OpenClaw 2026.12.27 (b93f6a2)
+10:05:20 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: de9a0943db8b openclaw-sbx-browser-shared, Up 7 seconds
+10:05:24 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: de9a0943db8b openclaw-sbx-browser-shared, Up 11 seconds
+de9a0943db8b59af889edec961ded944f1089b0a154becc5f25e8ad00b4bea7a started 2027-01-02T10:05:13.120236511Z config 2e275f121a895e0b69da9de7140feb6f1f708c0e80d91308269dae111260850d workspace-label "<no value>"
+10:05:26 Gateway stopped
+10:05:26 browser: de9a0943db8b openclaw-sbx-browser-shared, Up 13 seconds
+10:05:42 Gateway is up: OpenClaw 2026.12.27 (2724014)
+10:05:42 open 1 in the chat of agent-b
+     6.1s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+     6.7s agent-b << environments.session.status {"sandboxBrowser":null}
+     6.7s agent-b >> environments.status {"environmentId":"gateway"}
+     6.7s agent-b << environments.status {"id":"gateway","desktop":true}
+     6.7s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+     6.8s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+     7.0s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+     7.5s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+     7.5s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+     8.4s agent-b << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+     8.5s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+     8.5s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+     8.7s agent-b >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+     8.8s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+     9.7s agent-b >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+    10.1s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+    10.5s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+    10.6s agent-b << desktop.observe REFUSED desktop.observe unavailable during gateway startup
+    11.2s agent-b >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+    14.6s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+    14.6s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+    16.0s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+    17.1s agent-b viewer 1: ticket redeemed
+    19.0s agent-b viewer 1: first frame
+    21.3s agent-b shows: the sandbox browser, view-only; Sandbox browser button offered
+10:06:04 open 1 in the chat of agent-a
+     4.2s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+     4.2s agent-a << environments.session.status {"sandboxBrowser":null}
+     4.2s agent-a >> environments.status {"environmentId":"gateway"}
+     4.2s agent-a << environments.status {"id":"gateway","desktop":true}
+     4.2s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+     4.2s agent-a >> desktop.observe {"source":{"kind":"host"},"control":false}
+     4.2s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     4.3s agent-a viewer 1: ticket redeemed
+     4.3s agent-a viewer 1: first frame
+     5.3s agent-a << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+     6.0s agent-a >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+     6.0s agent-a viewer closed: 1005 
+     7.7s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     7.7s agent-a viewer 2: ticket redeemed
+     7.8s agent-a viewer 2: first frame
+    10.4s agent-a shows: the sandbox browser, view-only; Sandbox browser button offered
+10:06:15 open 2 in the chat of agent-b
+     3.9s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+     4.0s agent-b << environments.session.status {"sandboxBrowser":null}
+     4.0s agent-b >> environments.status {"environmentId":"gateway"}
+     4.0s agent-b << environments.status {"id":"gateway","desktop":true}
+     4.0s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+     4.0s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+     4.0s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     4.0s agent-b viewer 1: ticket redeemed
+     4.1s agent-b viewer 1: first frame
+     5.4s agent-b << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+     6.2s agent-b >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+     6.2s agent-b viewer closed: 1005 
+     7.1s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     7.1s agent-b viewer 2: ticket redeemed
+     7.6s agent-b viewer 2: first frame
+     9.9s agent-b shows: the sandbox browser, view-only; Sandbox browser button offered
+10:06:26 open 2 in the chat of agent-a
+     4.0s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+     4.3s agent-a << environments.session.status {"sandboxBrowser":null}
+     4.3s agent-a >> environments.status {"environmentId":"gateway"}
+     4.4s agent-a << environments.status {"id":"gateway","desktop":true}
+     4.4s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+     4.4s agent-a >> desktop.observe {"source":{"kind":"host"},"control":false}
+     4.4s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     4.5s agent-a viewer 1: ticket redeemed
+     4.5s agent-a viewer 1: first frame
+     6.8s agent-a << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+     7.3s agent-a >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+     7.3s agent-a viewer closed: 1005 
+     8.2s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     8.2s agent-a viewer 2: ticket redeemed
+     8.9s agent-a viewer 2: first frame
+    11.3s agent-a shows: the sandbox browser, view-only; Sandbox browser button offered
+10:06:37 open 3 in the chat of agent-b
+     3.9s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b"}
+     3.9s agent-b << environments.session.status {"sandboxBrowser":null}
+     3.9s agent-b >> environments.status {"environmentId":"gateway"}
+     4.0s agent-b << environments.status {"id":"gateway","desktop":true}
+     4.0s agent-b >> environments.session.status {"sessionKey":"agent:agent-b:main","agentId":"agent-b","includeSandboxBrowser":true}
+     4.0s agent-b >> desktop.observe {"source":{"kind":"host"},"control":false}
+     4.0s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     4.1s agent-b viewer 1: ticket redeemed
+     4.1s agent-b viewer 1: first frame
+     5.9s agent-b << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-b:main"}
+     6.4s agent-b >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-b:main"},"control":false}
+     6.4s agent-b viewer closed: 1005 
+     7.4s agent-b << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     7.4s agent-b viewer 2: ticket redeemed
+     7.9s agent-b viewer 2: first frame
+    10.2s agent-b shows: the sandbox browser, view-only; Sandbox browser button offered
+10:06:48 open 3 in the chat of agent-a
+     3.7s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+     3.8s agent-a << environments.session.status {"sandboxBrowser":null}
+     3.8s agent-a >> environments.status {"environmentId":"gateway"}
+     3.8s agent-a << environments.status {"id":"gateway","desktop":true}
+     3.8s agent-a >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+     3.8s agent-a >> desktop.observe {"source":{"kind":"host"},"control":false}
+     3.8s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     4.0s agent-a viewer 1: ticket redeemed
+     4.0s agent-a viewer 1: first frame
+     6.1s agent-a << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+     7.0s agent-a >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+     7.0s agent-a viewer closed: 1005 
+     7.9s agent-a << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+     7.9s agent-a viewer 2: ticket redeemed
+     8.3s agent-a viewer 2: first frame
+    10.6s agent-a shows: the sandbox browser, view-only; Sandbox browser button offered
+10:07:16 agent-b is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: de9a0943db8b openclaw-sbx-browser-shared, Up 2 minutes
+10:07:31 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: de9a0943db8b openclaw-sbx-browser-shared, Up 2 minutes
+de9a0943db8b59af889edec961ded944f1089b0a154becc5f25e8ad00b4bea7a started 2027-01-02T10:05:13.120236511Z config 2e275f121a895e0b69da9de7140feb6f1f708c0e80d91308269dae111260850d workspace-label "<no value>"
+the same container, start time, settings hash and label as before the upgrade
