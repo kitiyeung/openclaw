@@ -1,0 +1,22 @@
+11:07:29 Gateway is up: OpenClaw 2026.12.27 (10c2fa1)
+11:07:29 -- during the check: no change 
+   7.8s sandbox ticket issued
+   7.8s Docker daemon paused
+   7.8s ticket redeemed, its check waits for Docker
+   8.4s Docker daemon runs again
+  10.0s result: the stream is open
+11:07:40 -- during the check: tools.sandbox.tools.deny ["browser"]
+   4.6s sandbox ticket issued
+   4.6s Docker daemon paused
+   4.6s ticket redeemed, its check waits for Docker
+   8.1s 11:07:48 config set tools.sandbox.tools.deny ["browser"] --strict-json (exit 0)
+   8.7s Docker daemon runs again
+   8.7s result: closed, 1006
+11:07:52 -- during the check: agents.defaults.sandbox.browser.enabled false
+   3.9s sandbox ticket issued
+   3.9s Docker daemon paused
+   3.9s ticket redeemed, its check waits for Docker
+   7.0s 11:07:59 config set agents.defaults.sandbox.browser.enabled false --strict-json (exit 0)
+   7.6s Docker daemon runs again
+   7.6s result: closed, 1006
+11:08:04 Gateway stopped
