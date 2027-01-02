@@ -1,0 +1,78 @@
+14:58:57 Gateway is up: OpenClaw 2026.12.27 (1639b8c)
+14:59:11 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 68f920c71be1 openclaw-sbx-browser-shared, Up 3 seconds
+openclaw-sbx-browser-shared
+openclaw-sbx-shared
+-- pane
+-- pane
+   0.1s Docker daemon paused
+   3.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   4.0s pane << environments.session.status {"sandboxBrowser":null}
+   4.0s pane >> environments.status {"environmentId":"gateway"}
+   4.0s pane << environments.status {"id":"gateway","desktop":true}
+   4.0s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   4.0s pane >> desktop.observe {"source":{"kind":"host"},"control":false}
+   4.0s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   4.1s pane viewer 1: ticket redeemed
+   4.1s pane viewer 1: first frame
+   4.7s pane shows: Host Desktop, view-only; Sandbox browser button not offered
+   4.8s Docker daemon runs again
+   4.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+   7.4s pane shows: Host Desktop, view-only; Sandbox browser button offered
+   7.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+   7.5s 
+   7.6s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+   7.6s pane viewer 2: ticket redeemed
+   7.7s pane viewer 2: first frame
+  11.1s pane shows: the sandbox browser, view-only; Sandbox browser button offered
+  13.4s pane typed while view-only
+  13.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":true}
+  13.6s pane << desktop.observe {"transport":"rfb","control":true,"ticket":"<redacted>"}
+  13.6s pane viewer 3: ticket redeemed
+  13.7s pane viewer 3: first frame
+  13.9s 
+  20.5s pane shows: the sandbox browser, in control; Sandbox browser button offered
+  20.7s pane viewer closed: 1000 desktop stream closed
+  21.4s restart the browser container: openclaw-sbx-browser-shared
+  24.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  24.5s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  24.5s pane viewer 4: ticket redeemed
+  24.6s pane viewer 4: first frame
+  28.0s pane shows: the sandbox browser, view-only; Sandbox browser button offered
+  28.1s Take control offered: true
+-- pop-out
+  31.0s Docker daemon paused
+  31.4s pop-out >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  31.4s pop-out << environments.session.status {"sandboxBrowser":null}
+  31.4s pop-out >> environments.status {"environmentId":"gateway"}
+  31.4s pop-out << environments.status {"id":"gateway","desktop":true}
+  31.4s pop-out >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+  31.4s pop-out >> desktop.observe {"source":{"kind":"host"},"control":false}
+  31.4s pop-out << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  31.5s pop-out viewer 1: ticket redeemed
+  31.5s pop-out viewer 1: first frame
+  32.0s pop-out shows: Host Desktop, view-only; Sandbox browser button not offered
+  32.1s Docker daemon runs again
+  32.1s pop-out << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  34.7s pop-out shows: Host Desktop, view-only; Sandbox browser button offered
+  34.8s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  34.8s pop-out viewer closed: 1005 
+  34.9s pop-out << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  34.9s pop-out viewer 2: ticket redeemed
+  35.0s pop-out viewer 2: first frame
+  38.3s pop-out shows: the sandbox browser, view-only; Sandbox browser button offered
+  40.6s pop-out typed while view-only
+  40.6s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":true}
+  40.7s pop-out << desktop.observe {"transport":"rfb","control":true,"ticket":"<redacted>"}
+  40.7s pop-out viewer 3: ticket redeemed
+  40.8s pop-out viewer 3: first frame
+  41.0s pop-out viewer closed: 1005 
+  47.6s pop-out shows: the sandbox browser, in control; Sandbox browser button offered
+  47.7s pop-out viewer closed: 1000 desktop stream closed
+  48.5s restart the browser container: openclaw-sbx-browser-shared
+  51.5s pop-out >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  51.6s pop-out << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  51.6s pop-out viewer 4: ticket redeemed
+  51.7s pop-out viewer 4: first frame
+  55.1s pop-out shows: the sandbox browser, view-only; Sandbox browser button offered
+  55.2s Take control offered: true
+15:01:07 Gateway stopped

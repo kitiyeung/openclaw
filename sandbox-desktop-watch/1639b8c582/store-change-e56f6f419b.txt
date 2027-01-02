@@ -1,0 +1,25 @@
+14:55:40 config set session.store <dir>/state/first/{agentId}/sessions.json (exit 0)
+14:55:49 Gateway is up: OpenClaw 2026.12.27 (e56f6f4)
+14:56:08 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 5b07e1d55a40 openclaw-sbx-browser-shared, Up 8 seconds
+14:56:10 first store: agent:agent-a:main is conversation 68425d1a
+14:56:13 config set session.store <dir>/state/other/{agentId}/sessions.json (exit 0)
+14:56:18 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 5b07e1d55a40 openclaw-sbx-browser-shared, Up 18 seconds
+14:56:19 other store: agent:agent-a:main is conversation c6cc490b
+14:56:22 config set session.store <dir>/state/first/{agentId}/sessions.json (exit 0)
+14:56:25 first store again: agent:agent-a:main is conversation 68425d1a
+5b07e1d55a40
+14:56:25 -- while the ticket is held: set_ messages.responsePrefix example
+   4.2s 
+   4.3s sandbox ticket issued, its viewer connection is held back
+   7.1s 14:56:32 config set messages.responsePrefix example (exit 0)
+  12.3s redeem the ticket after 8.0 s
+  13.8s result: {"stream":"open","after":1582}
+14:56:39 -- while the ticket is held: set_ session.store '<dir>/state/other/{agentId}/sessions.json'
+   3.7s 
+   3.8s sandbox ticket issued, its viewer connection is held back
+   6.6s 14:56:46 config set session.store <dir>/state/other/{agentId}/sessions.json (exit 0)
+  11.8s redeem the ticket after 8.0 s
+  13.4s result: {"stream":"open","after":1582}
+14:56:54 agent:agent-a:main is conversation c6cc490b
+5b07e1d55a40
+14:56:56 Gateway stopped
