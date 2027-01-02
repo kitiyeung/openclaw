@@ -1,0 +1,40 @@
+15:39:59 Gateway is up: OpenClaw 2026.12.27 (29ddc16)
+15:40:12 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 933434f133d6 openclaw-sbx-browser-shared, Up 3 seconds
+   3.8s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.8s pane << environments.session.status {"sandboxBrowser":null}
+   3.8s pane >> environments.status {"environmentId":"gateway"}
+   3.8s pane << environments.status {"id":"gateway","desktop":false}
+   3.8s the first status has no worker; the lookup request is held back
+   7.8s a worker is attaching to the conversation
+   7.8s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   7.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+   9.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   9.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  10.9s pane shows: Take control Click to take control Starting your device…
+  11.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  11.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  13.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  13.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  15.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  15.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  17.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  17.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  19.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  19.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  21.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  21.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  23.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  23.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  25.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  25.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  27.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  27.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  29.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  29.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  30.5s create ended: { "ok": false, "error": { "type": "gateway_request_error", "code": "INVALID_REQUEST", "message": "The test worker could not start", "retryable": false } }
+  31.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  31.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  33.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  33.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  35.5s pane shows: Take control Click to take control Starting your device…
+15:40:50 Gateway stopped

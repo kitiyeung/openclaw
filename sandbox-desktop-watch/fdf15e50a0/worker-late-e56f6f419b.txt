@@ -1,0 +1,14 @@
+15:30:52 Gateway is up: OpenClaw 2026.12.27 (e56f6f4)
+15:31:07 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: a40ceaba0c0d openclaw-sbx-browser-shared, Up 3 seconds
+   4.0s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   4.1s pane << environments.session.status {"sandboxBrowser":null}
+   4.1s pane >> environments.status {"environmentId":"gateway"}
+   4.1s pane << environments.status {"id":"gateway","desktop":false}
+   4.1s the first status has no worker; the lookup request is held back
+   8.1s a worker is attaching to the conversation
+   8.1s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   8.1s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  11.1s pane shows: Desktop access is off on the computer running OpenClaw. This panel connects to that computer, not the device running your browser. A desktop is available Enable it to view and control the screen of the machine running your Gateway. The desktop server may also be accessible to other devices on your network. The desktop server uses its own password. You may be asked to sign in after enabling access. Enable desktop access in OpenClaw Applies without restarting the Gateway.
+  31.2s create ended: { "ok": false, "error": { "type": "gateway_request_error", "code": "INVALID_REQUEST", "message": "The test worker could not start", "retryable": false } }
+  36.3s pane shows: Desktop access is off on the computer running OpenClaw. This panel connects to that computer, not the device running your browser. A desktop is available Enable it to view and control the screen of the machine running your Gateway. The desktop server may also be accessible to other devices on your network. The desktop server uses its own password. You may be asked to sign in after enabling access. Enable desktop access in OpenClaw Applies without restarting the Gateway.
+15:31:45 Gateway stopped

@@ -1,0 +1,24 @@
+15:37:57 Gateway is up in a container, timeouts default: OpenClaw 2026.12.27 (29ddc16)
+15:38:08 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 338c8e517b29 openclaw-sbx-browser-shared, Up 3 seconds
+15:39:00 Gateway is up in a container, timeouts default: OpenClaw 2026.12.27 (29ddc16)
+   5.4s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   5.8s pane << environments.session.status {"sandboxBrowser":null}
+   5.8s pane >> environments.status {"environmentId":"gateway"}
+   5.9s pane << environments.status {"id":"gateway","desktop":true}
+   5.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   6.4s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  13.7s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  14.2s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  21.3s pane << desktop.observe REFUSED Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+  24.6s pane shows: Sandbox browser Reconnect Couldn’t connect to the desktop Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+15:39:34 Gateway is up in a container, timeouts {"sandbox.mount-inspect":30000}: OpenClaw 2026.12.27 (29ddc16)
+   4.4s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   4.7s pane << environments.session.status {"sandboxBrowser":null}
+   4.7s pane >> environments.status {"environmentId":"gateway"}
+   4.7s pane << environments.status {"id":"gateway","desktop":true}
+   4.7s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   5.0s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  12.4s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  12.9s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  13.0s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  16.7s pane shows: the sandbox browser, view-only; Sandbox browser button offered

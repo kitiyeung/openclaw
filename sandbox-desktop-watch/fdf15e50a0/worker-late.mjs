@@ -1,0 +1,7 @@
+// The page's second status request (the one that asks Docker) waits until a worker starts to attach. node worker-late.mjs <picture>
+import { log, sh, page, open, text, done } from "./ui.mjs"; const [, , pic] = process.argv;
+const p = await page("pane"); await p.addInitScript(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { if (!window.go && typeof d === "string" && d.includes('"includeSandboxBrowser":true')) { (window.later ??= []).push(() => send.call(this, d)); return; } return send.call(this, d); }; });
+await open(p); await p.waitForFunction(() => window.later); log("the first status has no worker; the lookup request is held back");
+const made = sh(`node $OC gateway call environments.session.create --timeout 100000 --json --params '{"sessionKey":"agent:agent-a:main","agentId":"agent-a","profileId":"proof","idempotencyKey":"proof-${Date.now()}"}'`); await p.waitForTimeout(4000); log("a worker is attaching to the conversation");
+await p.evaluate(() => { window.go = true; window.later.forEach(f => f()); }); await p.waitForTimeout(3000); log("pane shows:", await text(p)); await p.screenshot({ path: `${process.env.R}/shots/${pic}-starting.png` });
+log("create ended:", (await made).replace(/\s+/g, " ").slice(-160)); await p.waitForTimeout(5000); log("pane shows:", await text(p)); await p.screenshot({ path: `${process.env.R}/shots/${pic}-failed.png` }); await done();

@@ -1,0 +1,24 @@
+15:35:48 Gateway is up in a container, timeouts default: OpenClaw 2026.12.27 (e56f6f4)
+15:36:00 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 29f849f231e7 openclaw-sbx-browser-shared, Up 3 seconds
+15:36:51 Gateway is up in a container, timeouts default: OpenClaw 2026.12.27 (e56f6f4)
+   4.1s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   4.5s pane << environments.session.status {"sandboxBrowser":null}
+   4.5s pane >> environments.status {"environmentId":"gateway"}
+   4.8s pane << environments.status {"id":"gateway","desktop":true}
+   4.8s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   5.7s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  13.1s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  13.5s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  20.7s pane << desktop.observe REFUSED Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+  23.9s pane shows: Sandbox browser Reconnect Couldn’t connect to the desktop Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+15:37:25 Gateway is up in a container, timeouts {"sandbox.mount-inspect":30000}: OpenClaw 2026.12.27 (e56f6f4)
+   4.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   5.0s pane << environments.session.status {"sandboxBrowser":null}
+   5.0s pane >> environments.status {"environmentId":"gateway"}
+   5.2s pane << environments.status {"id":"gateway","desktop":true}
+   5.2s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   5.4s pane << desktop.observe {"transport":"rfb","control":false,"ticket":"<redacted>"}
+  12.8s pane << environments.session.status {"sandboxBrowser":"sandbox:agent:agent-a:main"}
+  13.1s pane >> desktop.observe {"source":{"kind":"sandbox","sessionKey":"agent:agent-a:main"},"control":false}
+  20.3s pane << desktop.observe REFUSED Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
+  23.5s pane shows: Sandbox browser Reconnect Couldn’t connect to the desktop Docker did not answer in time, so the Gateway cannot check for a sandbox browser. Reopen Desktop to retry.
