@@ -1,0 +1,18 @@
+16:10:05 Gateway is up: OpenClaw 2026.12.27 (81b867c)
+16:10:19 agent-a is asked to open a page (exit 0): "calls":1,"tools":["browser"],"failures":0; browser: 9bd1c131a34e openclaw-sbx-browser-shared, Up 4 seconds
+   0.1s Docker daemon paused
+   3.8s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+   3.9s pane << environments.session.status {"sandboxBrowser":null}
+   3.9s pane >> environments.status {"environmentId":"gateway"}
+   3.9s pane << environments.status {"id":"gateway","desktop":false}
+   3.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a","includeSandboxBrowser":true}
+   3.9s the sandbox lookup waits for Docker
+   7.9s a worker is attaching to the conversation
+   7.9s Docker daemon runs again
+   7.9s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+   9.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  10.0s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+  11.9s pane shows: Take control Click to take control Starting your device…
+  11.9s pane >> environments.session.status {"sessionKey":"agent:agent-a:main","agentId":"agent-a"}
+  12.0s pane << environments.session.status {"sandboxBrowser":null,"worker":"starting"}
+16:10:52 Gateway stopped
